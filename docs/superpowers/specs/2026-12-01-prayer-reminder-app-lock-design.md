@@ -112,7 +112,7 @@ Konfigurasi (bukan literal di kode): URL API, peta negara → metode (default ID
 - Mulai: `waktu_sholat − X menit` (X bisa sama untuk semua sholat atau per sholat).
 - Selesai: saat bukti diberikan, **atau** saat waktu sholat itu habis → status "terlewat".
   - Batas habis (disetujui pengguna): Subuh → **terbit (syuruq)**; Dzuhur → Ashar; Ashar → Maghrib; Maghrib → Isya; Isya → **tengah malam** (pertengahan Maghrib–Subuh).
-  - Tumpang tindih (keputusan saya): bila kunci sholat berikutnya mulai sebelum jendela sekarang selesai, jendela lama ditutup sebagai "terlewat".
+  - Tumpang tindih (keputusan saya, direvisi saat implementasi): jendela tidak dipotong. Bila kunci sholat berikutnya mulai sebelum waktu sholat sekarang habis, kunci tetap menyambung dan yang diminta buktinya adalah sholat yang paling awal belum dibuktikan; sholat itu tetap bisa dibuktikan sampai waktunya habis. (Versi awal — menutup jendela lama sebagai "terlewat" — bisa membuat Maghrib tidak bisa dibuktikan bila jeda Maghrib–Isya pendek.)
 - Tombol/foto bukti baru aktif **setelah waktu sholat masuk** (sholat belum sah sebelum waktunya), walau kunci sudah mulai X menit sebelumnya.
 - **Jamak**: saat buka kunci Dzuhur atau Maghrib ada centang "sekalian jamak" → jendela Ashar/Isya hari itu tidak mengunci, tercatat "jamak".
 - **Mode uzur** (haid/nifas): saklar di pengaturan, aktif sampai dimatikan; selama aktif tidak ada kunci, riwayat tercatat "uzur". Tidak bisa dinyalakan selama jendela kunci aktif.
