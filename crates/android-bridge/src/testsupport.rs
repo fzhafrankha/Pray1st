@@ -1,5 +1,6 @@
 //! Jakarta Engine/App built from core's MyQuran fixture (tests only).
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use prayer_core::testutil::{FakeHttp, wib};
 use prayer_core::{Config, DeviceIdentity, DeviceKind, Engine, Store};
@@ -35,9 +36,12 @@ pub fn jakarta_app(dir: &Path) -> App {
     a
 }
 
-/// `<tmp>/prayer-android-<name>`, emptied.
+/// `<tmp>/prayer-android-<name>-<pid>-<n>`, unique per process and call, emptied.
 pub fn temp_dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("prayer-android-{name}"));
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let n = N.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let d = std::env::temp_dir().join(format!("prayer-android-{name}-{pid}-{n}"));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d

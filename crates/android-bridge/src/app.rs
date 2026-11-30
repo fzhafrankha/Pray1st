@@ -70,9 +70,9 @@ impl App {
             .ok()
             .and_then(|s| debug_target(&s, now, cmd, margin));
         match jump {
-            Some(DebugJump::By(d)) => self.clock.shift(d),
+            Some(DebugJump::By(d)) if self.clock.shift(d) => {}
             Some(DebugJump::Reset) => self.clock.reset(),
-            None => return format!("debug jump={cmd} ignored"),
+            _ => return format!("debug jump={cmd} ignored"),
         }
         let now = self.now();
         let offset = (now - self.clock.to_real(now)).num_seconds();
@@ -153,6 +153,11 @@ mod tests {
     fn debug_jump_shifts_clock_and_reports() {
         let a = jakarta_app(&temp_dir("debug_jump"));
         assert_eq!(a.debug_jump("bogus"), "debug jump=bogus ignored");
+        // Valid Duration, but now() would leave the DateTime range.
+        assert_eq!(
+            a.debug_jump("+9000000000000"),
+            "debug jump=+9000000000000 ignored"
+        );
         assert!(
             a.debug_jump("+90")
                 .starts_with("debug jump=+90 offset=90s now=")

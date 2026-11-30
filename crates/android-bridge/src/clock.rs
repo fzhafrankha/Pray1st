@@ -22,9 +22,15 @@ impl Clock {
         Utc::now() + self.offset()
     }
 
-    pub fn shift(&self, by: Duration) {
+    /// `false` (clock unchanged) when the new offset would put `now()` out of range.
+    pub fn shift(&self, by: Duration) -> bool {
         self.offset_ms
-            .fetch_add(by.num_milliseconds(), Ordering::Relaxed);
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |ms| {
+                let new = ms.checked_add(by.num_milliseconds())?;
+                Utc::now().checked_add_signed(Duration::try_milliseconds(new)?)?;
+                Some(new)
+            })
+            .is_ok()
     }
 
     pub fn reset(&self) {
@@ -64,7 +70,7 @@ pub fn debug_target(
             LockPhase::Locked { end, .. } => *end + margin - now,
             LockPhase::Free => return None,
         },
-        _ if cmd.starts_with(['+', '-']) => Duration::seconds(cmd.parse().ok()?),
+        _ if cmd.starts_with(['+', '-']) => Duration::try_seconds(cmd.parse().ok()?)?,
         _ => return None,
     };
     Some(DebugJump::By(by))
@@ -82,6 +88,21 @@ mod tests {
         c.shift(chrono::Duration::minutes(10));
         let t = wib(1, 12, 0);
         assert_eq!(c.to_real(t), wib(1, 11, 50));
+    }
+
+    #[test]
+    fn out_of_range_shift_is_rejected() {
+        let c = Clock::new();
+        assert!(!c.shift(chrono::Duration::days(365 * 300_000)));
+        assert!(!c.shift(chrono::Duration::MAX));
+        assert_eq!(c.to_real(wib(1, 12, 0)), wib(1, 12, 0)); // offset untouched
+        let _ = c.now(); // still usable
+        let s = phone_engine().snapshot(wib(1, 11, 50)).unwrap();
+        let m = chrono::Duration::seconds(30);
+        assert_eq!(
+            debug_target(&s, wib(1, 11, 50), "+9223372036854775807", m),
+            None
+        );
     }
 
     #[test]

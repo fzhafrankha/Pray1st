@@ -20,7 +20,10 @@ fn guard<T>(name: &str, default: T, f: impl FnOnce() -> T) -> T {
 }
 
 fn jstr(env: &mut JNIEnv, s: &JString) -> String {
-    env.get_string(s).map(Into::into).unwrap_or_default()
+    env.get_string(s).map(Into::into).unwrap_or_else(|e| {
+        log::warn!("jni string unreadable ({e}), using \"\"");
+        String::new()
+    })
 }
 
 /// Creates the process `App` once. Panic default: no-op (logged).
@@ -91,21 +94,26 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_setLocation(
 }
 
 /// Debug clock jump (`lock|prelock|proof|end|reset|+N|-N`); returns the log line.
-/// Panic default: null string.
+/// Panic default: empty string.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_id_prayerreminder_app_Native_debugJump(
     mut env: JNIEnv,
     _this: JObject,
     cmd: JString,
 ) -> jstring {
-    guard("debugJump", std::ptr::null_mut(), || {
+    let line = guard("debugJump", String::new(), || {
         let cmd = jstr(&mut env, &cmd);
         let line = app().map_or_else(
             || format!("debug jump={cmd} ignored"),
             |a| a.debug_jump(&cmd),
         );
         log::info!("{line}");
+        line
+    });
+    // Null only if the JVM cannot allocate even "".
+    guard("debugJump", std::ptr::null_mut(), || {
         env.new_string(line)
+            .or_else(|_| env.new_string(""))
             .map_or(std::ptr::null_mut(), JString::into_raw)
     })
 }
