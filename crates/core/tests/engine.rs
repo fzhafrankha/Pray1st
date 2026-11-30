@@ -286,3 +286,9 @@ fn new_restores_region_from_store() {
     );
     assert!(e.snapshot(wib(1, 9, 0)).unwrap().region.is_some());
 }
+
+#[test]
+fn engine_is_send() {
+    fn assert_send<T: Send>() {}
+    assert_send::<Engine>();
+}

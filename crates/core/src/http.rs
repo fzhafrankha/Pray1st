@@ -4,7 +4,7 @@ use std::time::Duration;
 #[error("http error: {0}")]
 pub struct HttpError(pub String);
 
-pub trait HttpGet {
+pub trait HttpGet: Send + Sync {
     fn get(&self, url: &str) -> Result<String, HttpError>;
 }
 
