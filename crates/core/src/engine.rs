@@ -107,6 +107,9 @@ struct State {
 /// - `is_app_locked`: `always_allowed` apps (WhatsApp, phone, contacts) are fail-open and
 ///   return `Ok(false)` without touching the store. For every other app `Err` is a store
 ///   failure and the shell decides (fail-closed recommended).
+/// - `set_runtime_allowed` / `set_runtime_camera_apps`: in-memory only; each call replaces the
+///   whole list. Runtime-allowed apps (launcher, keyboard, SystemUI) never lock, but cannot
+///   override `never_allowed`. Runtime camera apps get the photo-capture grace like `camera_apps`.
 /// - `submit_photo` / `press_done`: `Err` explains the rejection; `UnlockError::Store` is a
 ///   store failure and nothing was recorded unless the event write succeeded.
 /// - setters: `SettingsError::Locked` / `NotAllowed` are user errors; `Store` is a store failure.
@@ -117,6 +120,16 @@ pub struct Engine {
     device: DeviceIdentity,
     region: Option<Region>,
     capture_started: Option<DateTime<Utc>>,
+    runtime_allowed: Vec<String>,
+    runtime_camera: Vec<String>,
+}
+
+/// How the shell must treat an app, from config lists and the runtime allow-list only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppRule {
+    AlwaysAllowed,
+    NeverAllowed,
+    UserChoice,
 }
 
 impl Engine {
@@ -140,6 +153,8 @@ impl Engine {
             device,
             region,
             capture_started: None,
+            runtime_allowed: Vec::new(),
+            runtime_camera: Vec::new(),
         }
     }
 
@@ -234,23 +249,51 @@ impl Engine {
         })
     }
 
-    /// `always_allowed` apps are decided before any store read, so they are `Ok(false)` even
-    /// when the store fails.
-    pub fn is_app_locked(&mut self, app_id: &str, now: DateTime<Utc>) -> Result<bool, StoreError> {
+    /// Config lists and the runtime allow-list only; never reads the store.
+    /// `never_allowed` beats the runtime list.
+    pub fn app_rule(&self, app_id: &str) -> AppRule {
         let apps = &self.cfg.apps;
         let listed = |list: &[String]| list.iter().any(|a| a == app_id);
         if listed(&apps.always_allowed) {
+            AppRule::AlwaysAllowed
+        } else if listed(&apps.never_allowed) {
+            AppRule::NeverAllowed
+        } else if listed(&self.runtime_allowed) {
+            AppRule::AlwaysAllowed
+        } else {
+            AppRule::UserChoice
+        }
+    }
+
+    /// Replaces the runtime allow-list (launcher, keyboard, SystemUI...). Memory only.
+    pub fn set_runtime_allowed(&mut self, ids: Vec<String>) {
+        self.runtime_allowed = ids;
+    }
+
+    /// Replaces the runtime camera list (grace treated like `apps.camera_apps`). Memory only.
+    pub fn set_runtime_camera_apps(&mut self, ids: Vec<String>) {
+        self.runtime_camera = ids;
+    }
+
+    /// `AlwaysAllowed` apps are decided before any store read, so they are `Ok(false)` even
+    /// when the store fails.
+    pub fn is_app_locked(&mut self, app_id: &str, now: DateTime<Utc>) -> Result<bool, StoreError> {
+        let rule = self.app_rule(app_id);
+        if rule == AppRule::AlwaysAllowed {
             return Ok(false);
         }
         if self.state(now)?.active.is_none() {
             return Ok(false);
         }
+        let apps = &self.cfg.apps;
         let grace = Duration::seconds(apps.photo_capture_grace_secs);
         let in_grace = self.capture_started.is_some_and(|t| now < t + grace);
+        let is_camera = apps.camera_apps.iter().any(|a| a == app_id)
+            || self.runtime_camera.iter().any(|a| a == app_id);
         // never_allowed apps ignore the user's allowed list (R12).
         let user_allowed =
-            !listed(&apps.never_allowed) && self.store.allowed_apps()?.contains(app_id);
-        Ok(!((in_grace && listed(&apps.camera_apps)) || user_allowed))
+            rule != AppRule::NeverAllowed && self.store.allowed_apps()?.contains(app_id);
+        Ok(!((in_grace && is_camera) || user_allowed))
     }
 
     /// Opens the camera grace period (`apps.photo_capture_grace_secs`). Ignored unless this is
@@ -326,7 +369,7 @@ impl Engine {
 
     /// Stored settings, or in-memory defaults (never written until a setter runs).
     /// A corrupt settings row counts as absent (R13); the next setter overwrites it.
-    fn settings(&self) -> Result<Settings, StoreError> {
+    pub fn settings(&self) -> Result<Settings, StoreError> {
         let stored = match self.store.settings() {
             Err(StoreError::Corrupt(_)) => None,
             other => other?,
@@ -492,5 +535,19 @@ mod tests {
         e.set_lead_minutes(Prayer::Ashar, 20, wib(1, 9, 0)).unwrap();
         let s = e.store.settings().unwrap().unwrap();
         assert_eq!(s.lead_minutes, [10, 10, 20, 10, 10]);
+    }
+
+    #[test]
+    fn runtime_allowed_fail_open_on_store_error() {
+        let mut e = phone();
+        e.set_runtime_allowed(vec!["com.google.android.apps.nexuslauncher".into()]);
+        e.store
+            .exec_raw("INSERT INTO events VALUES ('2026-12-01','Subuh','d','Button',0,'garbage')");
+        let t = wib(1, 11, 50);
+        assert!(e.is_app_locked("com.instagram.android", t).is_err());
+        assert!(
+            !e.is_app_locked("com.google.android.apps.nexuslauncher", t)
+                .unwrap()
+        );
     }
 }
