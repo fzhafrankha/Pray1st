@@ -319,3 +319,23 @@ fn invalid_location_rejected_before_any_write() {
     assert_eq!(e.store().history_start().unwrap(), None);
     assert_eq!(e.store().last_location().unwrap(), None);
 }
+
+#[test]
+fn countdown_does_not_announce_a_lock_that_wont_happen() {
+    // Call: `next` stays the next prayer; `until_lock` is None when that window won't lock.
+    let mut e = phone_engine_jakarta();
+    let c = e.snapshot(wib(1, 14, 0)).unwrap().countdown.unwrap();
+    assert_eq!(c.next, key(1, Prayer::Ashar));
+    assert!(c.until_lock.is_some());
+    e.submit_photo(&textured_jpeg(), true, wib(1, 11, 50))
+        .unwrap();
+    let c = e.snapshot(wib(1, 14, 0)).unwrap().countdown.unwrap();
+    assert_eq!(c.next, key(1, Prayer::Ashar));
+    assert_eq!(c.until_lock, None);
+
+    let mut u = phone_engine_jakarta();
+    u.set_uzur(true, wib(1, 9, 0)).unwrap();
+    let c = u.snapshot(wib(1, 10, 0)).unwrap().countdown.unwrap();
+    assert_eq!(c.next, key(1, Prayer::Dzuhur));
+    assert_eq!(c.until_lock, None);
+}

@@ -8,6 +8,8 @@ pub struct Countdown {
     pub next: PrayerKey,
     pub prayer_at: DateTime<Utc>,
     pub until_prayer: chrono::Duration,
+    /// None once the lock has started, or (set by `Engine`) when this window will not lock:
+    /// already unlocked on this device (e.g. jamak) or uzur is on.
     pub until_lock: Option<chrono::Duration>,
 }
 

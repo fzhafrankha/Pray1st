@@ -219,9 +219,16 @@ impl Engine {
             end: w.end,
             proof_open: now >= w.prayer_start,
         });
+        // `next` is always the next prayer; `until_lock` only if that window will lock here.
+        let countdown = countdown(&st.windows, now).map(|mut c| {
+            if st.settings.uzur || is_unlocked(c.next, &st.events, &self.device) {
+                c.until_lock = None;
+            }
+            c
+        });
         Ok(Snapshot {
             phase,
-            countdown: countdown(&st.windows, now),
+            countdown,
             today: st.today,
             region: self.region.clone(),
         })
