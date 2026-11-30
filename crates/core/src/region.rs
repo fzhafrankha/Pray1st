@@ -14,6 +14,9 @@ pub struct KabKota {
     pub lokasi: String,
     pub lat: f64,
     pub lon: f64,
+    /// Timezone at the centroid: myquran times are local to the kabupaten/kota, which can
+    /// differ from the GPS timezone near a WIB/WITA/WIT border (R15).
+    pub tz: Tz,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,7 +70,7 @@ fn split_csv_line(line: &str) -> Vec<String> {
 }
 
 /// Panics on a malformed embedded row (programming error).
-fn parse_kabkota(csv: &str) -> Vec<KabKota> {
+fn parse_kabkota(csv: &str, tz_finder: &tzf_rs::DefaultFinder) -> Vec<KabKota> {
     csv.lines()
         .enumerate()
         .skip(1)
@@ -78,23 +81,34 @@ fn parse_kabkota(csv: &str) -> Vec<KabKota> {
             if f.len() != 5 {
                 bad();
             }
+            let lat: f64 = f[3].parse().unwrap_or_else(|_| bad());
+            let lon: f64 = f[4].parse().unwrap_or_else(|_| bad());
             KabKota {
                 id: f[0].clone(),
                 lokasi: f[1].clone(),
-                lat: f[3].parse().unwrap_or_else(|_| bad()),
-                lon: f[4].parse().unwrap_or_else(|_| bad()),
+                lat,
+                lon,
+                tz: tz_at(tz_finder, lat, lon),
             }
         })
         .collect()
 }
 
+fn tz_at(finder: &tzf_rs::DefaultFinder, lat: f64, lon: f64) -> Tz {
+    finder
+        .get_tz_name(lon, lat)
+        .parse::<Tz>()
+        .unwrap_or(Tz::UTC)
+}
+
 impl RegionResolver {
     pub fn new() -> RegionResolver {
+        let tz_finder = tzf_rs::DefaultFinder::new();
         RegionResolver {
             boundaries: CountryBoundaries::from_reader(BOUNDARIES_ODBL_360X180)
                 .expect("embedded country boundaries are valid"),
-            tz_finder: tzf_rs::DefaultFinder::new(),
-            kabkota: parse_kabkota(KABKOTA_CSV),
+            kabkota: parse_kabkota(KABKOTA_CSV, &tz_finder),
+            tz_finder,
         }
     }
 
@@ -109,11 +123,7 @@ impl RegionResolver {
                     .map(str::to_string)
             })
             .unwrap_or_else(|| UNKNOWN_COUNTRY.to_string());
-        let tz = self
-            .tz_finder
-            .get_tz_name(lon, lat)
-            .parse::<Tz>()
-            .unwrap_or(Tz::UTC);
+        let tz = tz_at(&self.tz_finder, lat, lon);
         let kabkota = if country == INDONESIA {
             self.kabkota
                 .iter()
@@ -153,7 +163,9 @@ mod tests {
 
     #[test]
     fn embedded_csv_parses_fully() {
-        assert_eq!(parse_kabkota(KABKOTA_CSV).len(), 517);
+        let all = parse_kabkota(KABKOTA_CSV, &resolver().tz_finder);
+        assert_eq!(all.len(), 517);
+        assert!(all.iter().all(|k| k.tz.name().starts_with("Asia/")));
     }
 
     #[test]
@@ -198,5 +210,15 @@ mod tests {
     fn haversine_sanity() {
         let d = distance_km((0.0, 0.0), (0.0, 1.0));
         assert!((d - 111.19).abs() < 0.1);
+    }
+
+    #[test]
+    fn kabkota_carries_its_own_tz() {
+        // GPS in Java (WIB) but nearest centroid is Jembrana, Bali (WITA).
+        let r = resolver().resolve(-8.14, 114.40);
+        assert_eq!(r.tz, chrono_tz::Asia::Jakarta);
+        let k = r.kabkota.unwrap();
+        assert_eq!(k.id, "1705");
+        assert_eq!(k.tz, chrono_tz::Asia::Makassar);
     }
 }

@@ -35,7 +35,7 @@ impl ScheduleService<'_> {
             .kabkota
             .as_ref()
             .and_then(|k| {
-                myquran::fetch_month(self.http, &s.myquran_base, &k.id, year, month, region.tz).ok()
+                myquran::fetch_month(self.http, &s.myquran_base, &k.id, year, month, k.tz).ok()
             })
             .or_else(|| {
                 let id = self.cfg.method_for(&region.country).aladhan_id;
@@ -148,6 +148,7 @@ mod tests {
                 lokasi: "KOTA JAKARTA".into(),
                 lat: -6.2088,
                 lon: 106.8456,
+                tz: chrono_tz::Asia::Jakarta,
             }),
             lat: -6.2088,
             lon: 106.8456,
@@ -330,5 +331,30 @@ mod tests {
         svc.ensure_month(&london, 2026, 6).unwrap();
         let jun21 = NaiveDate::from_ymd_opt(2026, 6, 21).unwrap();
         assert_eq!(svc.day(&london, jun21).unwrap().source, Source::Offline);
+    }
+
+    #[test]
+    fn myquran_times_use_kabkota_tz() {
+        // GPS tz is WIB, the kabkota (1705 Jembrana) is WITA: 11:45 means 11:45 UTC+8.
+        let (cfg, store) = (Config::embedded(), Store::open_in_memory().unwrap());
+        let http = FakeHttp::with(
+            "https://api.myquran.com/v2/sholat/jadwal/1705/2026/12",
+            MYQURAN,
+        );
+        let svc = ScheduleService {
+            cfg: &cfg,
+            http: &http,
+            store: &store,
+        };
+        let mut r = jakarta();
+        let k = r.kabkota.as_mut().unwrap();
+        k.id = "1705".into();
+        k.tz = chrono_tz::Asia::Makassar;
+        let d = svc.day(&r, dec1()).unwrap();
+        assert_eq!(d.source, Source::MyQuran);
+        assert_eq!(
+            d.dzuhur,
+            Utc.with_ymd_and_hms(2026, 12, 1, 3, 45, 0).unwrap()
+        );
     }
 }
