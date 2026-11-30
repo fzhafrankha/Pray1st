@@ -33,3 +33,35 @@ pub(crate) fn local_to_utc(
         .map(|d| d.with_timezone(&Utc))
         .ok_or_else(|| SourceError::Parse(format!("ambiguous local time {hhmm} on {date}")))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dst_gap_is_parse_error() {
+        let d = NaiveDate::from_ymd_opt(2026, 3, 8).unwrap();
+        assert!(matches!(
+            local_to_utc(chrono_tz::America::New_York, d, "02:30"),
+            Err(SourceError::Parse(_))
+        ));
+    }
+
+    #[test]
+    fn dst_overlap_is_parse_error() {
+        let d = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+        assert!(matches!(
+            local_to_utc(chrono_tz::America::New_York, d, "01:30"),
+            Err(SourceError::Parse(_))
+        ));
+    }
+
+    #[test]
+    fn dash_is_parse_error() {
+        let d = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        assert!(matches!(
+            local_to_utc(chrono_tz::Asia::Jakarta, d, "-"),
+            Err(SourceError::Parse(_))
+        ));
+    }
+}

@@ -47,7 +47,8 @@ pub fn fetch_month(
     let data = resp
         .data
         .ok_or_else(|| SourceError::Parse("missing data".into()))?;
-    data.jadwal
+    let days = data
+        .jadwal
         .iter()
         .map(|d| {
             let date = NaiveDate::parse_from_str(&d.date, "%Y-%m-%d")
@@ -64,7 +65,11 @@ pub fn fetch_month(
                 source: Source::MyQuran,
             })
         })
-        .collect()
+        .collect::<Result<Vec<_>, SourceError>>()?;
+    if days.is_empty() {
+        return Err(SourceError::Unavailable);
+    }
+    Ok(days)
 }
 
 #[cfg(test)]
@@ -93,6 +98,44 @@ mod tests {
         assert_eq!(days[0].dzuhur, wib(1, 11, 45));
         assert_eq!(days[1].maghrib, wib(2, 17, 59));
         assert_eq!(days[0].source, Source::MyQuran);
+        // all six times and metadata for day 1
+        assert_eq!(days[0], crate::testutil::jakarta_day(1));
+        assert_eq!(days[1], crate::testutil::jakarta_day(2));
+    }
+
+    #[test]
+    fn empty_jadwal_is_unavailable() {
+        let http = FakeHttp::with(URL, r#"{"status":true,"data":{"jadwal":[]}}"#);
+        assert!(matches!(
+            fetch_month(
+                &http,
+                "https://x",
+                "1301",
+                2026,
+                12,
+                chrono_tz::Asia::Jakarta
+            ),
+            Err(SourceError::Unavailable)
+        ));
+    }
+
+    #[test]
+    fn month_is_zero_padded_in_url() {
+        let http = FakeHttp::with(
+            "https://x/sholat/jadwal/1301/2027/01",
+            include_str!("../../tests/fixtures/myquran_1301_2026_12.json"),
+        );
+        assert!(
+            fetch_month(
+                &http,
+                "https://x",
+                "1301",
+                2027,
+                1,
+                chrono_tz::Asia::Jakarta
+            )
+            .is_ok()
+        );
     }
 
     #[test]
