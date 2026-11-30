@@ -93,9 +93,12 @@ fn main() {
         // fallback: drop province
         let simple = format!("{}, Indonesia", normalize::title(&k.lokasi));
         let mut found = None;
-        for q in [&full, &simple] {
+        for (n, q) in [&full, &simple].into_iter().enumerate() {
             match geocode(q) {
                 Ok(Some(c)) => {
+                    if n == 1 {
+                        eprintln!("RETRY-HIT {}", k.id);
+                    }
                     found = Some(c);
                     break;
                 }
