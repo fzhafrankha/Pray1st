@@ -58,3 +58,22 @@ impl HttpGet for FakeHttp {
             .ok_or_else(|| HttpError(format!("no fake response for {url}")))
     }
 }
+
+fn encode_jpeg(f: impl Fn(u32, u32) -> u8) -> Vec<u8> {
+    let img = image::GrayImage::from_fn(64, 64, |x, y| image::Luma([f(x, y)]));
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut out)
+        .encode_image(&img)
+        .unwrap();
+    out
+}
+
+/// 64x64 checkerboard (0/255, 8px squares) JPEG.
+pub fn textured_jpeg() -> Vec<u8> {
+    encode_jpeg(|x, y| if (x / 8 + y / 8) % 2 == 0 { 0 } else { 255 })
+}
+
+/// 64x64 all-black JPEG.
+pub fn black_jpeg() -> Vec<u8> {
+    encode_jpeg(|_, _| 0)
+}
