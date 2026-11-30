@@ -50,7 +50,7 @@ struct Meta {
 }
 
 /// URL: `{base}/calendar/{year}/{month}?latitude={lat}&longitude={lon}&method={id}`.
-/// Month is NOT padded; lat/lon use Rust's default f64 `{}` Display (21.4225 -> "21.4225").
+/// Month is NOT padded; lat/lon are rounded to 2 decimals (~1 km, R16: 21.4225 -> "21.42").
 pub fn fetch_month(
     http: &dyn HttpGet,
     base: &str,
@@ -61,7 +61,7 @@ pub fn fetch_month(
     month: u32,
 ) -> Result<Vec<DaySchedule>, SourceError> {
     let body = http.get(&format!(
-        "{base}/calendar/{year}/{month}?latitude={lat}&longitude={lon}&method={method_id}"
+        "{base}/calendar/{year}/{month}?latitude={lat:.2}&longitude={lon:.2}&method={method_id}"
     ))?;
     let resp: Resp = serde_json::from_str(&body).map_err(|e| SourceError::Parse(e.to_string()))?;
     let days =
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn parses_makkah_month() {
-        let url = "https://y/calendar/2026/12?latitude=21.4225&longitude=39.8262&method=4";
+        let url = "https://y/calendar/2026/12?latitude=21.42&longitude=39.83&method=4";
         let http = FakeHttp::with(
             url,
             include_str!("../../tests/fixtures/aladhan_makkah_2026_12.json"),
@@ -125,7 +125,7 @@ mod tests {
         assert_eq!(days[0].isya, d(16, 7));
     }
 
-    const URL: &str = "https://y/calendar/2026/12?latitude=21.4225&longitude=39.8262&method=4";
+    const URL: &str = "https://y/calendar/2026/12?latitude=21.42&longitude=39.83&method=4";
     const FIXTURE: &str = include_str!("../../tests/fixtures/aladhan_makkah_2026_12.json");
 
     fn run(body: &str) -> Result<Vec<DaySchedule>, SourceError> {
@@ -169,9 +169,19 @@ mod tests {
     #[test]
     fn month_is_not_padded_in_url() {
         let http = FakeHttp::with(
-            "https://y/calendar/2027/1?latitude=1&longitude=2&method=4",
+            "https://y/calendar/2027/1?latitude=1.00&longitude=2.00&method=4",
             FIXTURE,
         );
         assert!(fetch_month(&http, "https://y", 1.0, 2.0, 4, 2027, 1).is_ok());
+    }
+
+    #[test]
+    fn coordinates_are_rounded_to_two_decimals_in_url() {
+        // R16: never send the exact GPS fix to a third party.
+        let http = FakeHttp::with(
+            "https://y/calendar/2026/12?latitude=-6.21&longitude=106.85&method=20",
+            FIXTURE,
+        );
+        assert!(fetch_month(&http, "https://y", -6.2088, 106.8456, 20, 2026, 12).is_ok());
     }
 }

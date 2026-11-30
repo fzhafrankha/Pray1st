@@ -9,7 +9,7 @@ const MYQURAN: &str = include_str!("../fixtures/myquran_1301_2026_12.json");
 const ALADHAN: &str = include_str!("../fixtures/aladhan_makkah_2026_12.json");
 const MQ_URL: &str = "https://api.myquran.com/v2/sholat/jadwal/1301/2026/12";
 const AL_MAKKAH_URL: &str =
-    "https://api.aladhan.com/v1/calendar/2026/12?latitude=21.4225&longitude=39.8262&method=4";
+    "https://api.aladhan.com/v1/calendar/2026/12?latitude=21.42&longitude=39.83&method=4";
 
 fn jakarta_engine(http: FakeHttp, id: &str, kind: DeviceKind) -> Engine {
     jakarta_engine_at(http, id, kind, wib(1, 0, 0))

@@ -131,9 +131,9 @@ mod tests {
     const MQ_URL: &str = "https://api.myquran.com/v2/sholat/jadwal/1301/2026/12";
     const MQ_JAN_URL: &str = "https://api.myquran.com/v2/sholat/jadwal/1301/2027/01";
     const AL_MAKKAH_URL: &str =
-        "https://api.aladhan.com/v1/calendar/2026/12?latitude=21.4225&longitude=39.8262&method=4";
+        "https://api.aladhan.com/v1/calendar/2026/12?latitude=21.42&longitude=39.83&method=4";
     const AL_JAKARTA_URL: &str =
-        "https://api.aladhan.com/v1/calendar/2026/12?latitude=-6.2088&longitude=106.8456&method=20";
+        "https://api.aladhan.com/v1/calendar/2026/12?latitude=-6.21&longitude=106.85&method=20";
 
     fn dec1() -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()
