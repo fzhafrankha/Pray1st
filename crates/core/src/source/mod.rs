@@ -21,7 +21,8 @@ impl From<crate::http::HttpError> for SourceError {
     }
 }
 
-/// Local "HH:MM" on `date` in `tz` -> UTC. Ambiguous/nonexistent local time is a parse error.
+/// Local "HH:MM" on `date` in `tz` -> UTC. An ambiguous time (DST overlap) takes the earlier
+/// instant; a nonexistent one (DST gap) is a parse error.
 pub(crate) fn local_to_utc(
     tz: Tz,
     date: NaiveDate,
@@ -30,9 +31,9 @@ pub(crate) fn local_to_utc(
     let time = NaiveTime::parse_from_str(hhmm.trim(), "%H:%M")
         .map_err(|e| SourceError::Parse(format!("bad time {hhmm:?}: {e}")))?;
     tz.from_local_datetime(&date.and_time(time))
-        .single()
+        .earliest()
         .map(|d| d.with_timezone(&Utc))
-        .ok_or_else(|| SourceError::Parse(format!("ambiguous local time {hhmm} on {date}")))
+        .ok_or_else(|| SourceError::Parse(format!("nonexistent local time {hhmm} on {date}")))
 }
 
 #[cfg(test)]
@@ -49,12 +50,13 @@ mod tests {
     }
 
     #[test]
-    fn dst_overlap_is_parse_error() {
+    fn dst_overlap_takes_earliest() {
+        // 01:30 happens twice; the first one is EDT (UTC-4) = 05:30 UTC.
         let d = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
-        assert!(matches!(
-            local_to_utc(chrono_tz::America::New_York, d, "01:30"),
-            Err(SourceError::Parse(_))
-        ));
+        assert_eq!(
+            local_to_utc(chrono_tz::America::New_York, d, "01:30").unwrap(),
+            Utc.with_ymd_and_hms(2026, 11, 1, 5, 30, 0).unwrap()
+        );
     }
 
     #[test]
