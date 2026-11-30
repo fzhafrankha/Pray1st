@@ -5,11 +5,18 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use prayer_core::store::StoreError;
 use prayer_core::{
-    Config, DeviceIdentity, DeviceKind, Engine, HttpGet, LockPhase, Snapshot, Store,
+    Config, DeviceIdentity, DeviceKind, Engine, HttpGet, LockPhase, PrayerKey, Snapshot, Store,
 };
 
 use crate::clock::{Clock, DebugJump, debug_target};
 use crate::config::AndroidConfig;
+use crate::proof::{self, ProofOutcome};
+use crate::view::prayer_name;
+
+pub const PROOF_ACCEPTED: &str = "Alhamdulillah, tercatat tepat waktu.";
+pub const PROOF_CANCELLED: &str = "Foto dibatalkan. Ketuk “Foto bukti sholat” bila sudah siap.";
+pub const CAMERA_TIMED_OUT: &str =
+    "Kamera belum kembali. Ketuk “Foto bukti sholat” untuk mencoba lagi.";
 
 /// Shown when `Native.init` could not open the store (no `App`).
 pub const NO_APP_TEXT: &str = "Gagal membuka data aplikasi";
@@ -26,15 +33,23 @@ pub struct App {
     pub files: PathBuf,
     pub clock: Clock,
     engine: Mutex<Engine>,
+    capture_started: Mutex<Option<DateTime<Utc>>>,
+    outcome: Mutex<Option<ProofOutcome>>,
+}
+
+/// A panic while holding a lock must not brick the app: recover the guard.
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 impl App {
-    /// Opens `<files>/prayer.db` as the Primary device.
+    /// Opens `<files>/prayer.db` as the Primary device. A fresh `capture/started` marker
+    /// (process died while the camera was open) reopens the camera grace.
     pub fn new(
         files: &Path,
         device_id: &str,
         http: Box<dyn HttpGet>,
-        _now: DateTime<Utc>,
+        now: DateTime<Utc>,
     ) -> Result<App, StoreError> {
         let store = Store::open(&files.join("prayer.db"))?;
         let core_cfg = Config::embedded();
@@ -42,22 +57,104 @@ impl App {
             id: device_id.into(),
             kind: DeviceKind::Primary,
         };
+        let mut engine = Engine::new(core_cfg.clone(), store, http, device);
+        let grace = Duration::seconds(core_cfg.apps.photo_capture_grace_secs);
+        let started = proof::restore_marker(&files.join("capture"), now, grace);
+        if let Some(at) = started {
+            engine.begin_photo_capture(at);
+        }
         Ok(App {
             cfg: AndroidConfig::embedded(),
-            engine: Mutex::new(Engine::new(core_cfg.clone(), store, http, device)),
+            engine: Mutex::new(engine),
             core_cfg,
             files: files.to_path_buf(),
             clock: Clock::new(),
+            capture_started: Mutex::new(started),
+            outcome: Mutex::new(None),
         })
     }
 
-    /// A panic while holding the lock must not brick the enforcer: recover the guard.
     pub fn engine(&self) -> MutexGuard<'_, Engine> {
-        self.engine.lock().unwrap_or_else(|p| p.into_inner())
+        lock(&self.engine)
+    }
+
+    fn capture_dir(&self) -> PathBuf {
+        self.files.join("capture")
+    }
+
+    fn grace(&self) -> Duration {
+        Duration::seconds(self.core_cfg.apps.photo_capture_grace_secs)
     }
 
     pub fn now(&self) -> DateTime<Utc> {
         self.clock.now()
+    }
+
+    /// Opens the camera grace and persists it so it survives process death.
+    pub fn begin_capture(&self, now: DateTime<Utc>) {
+        self.engine().begin_photo_capture(now);
+        if let Err(e) = proof::write_marker(&self.capture_dir(), now) {
+            log::warn!("capture marker failed: {e}");
+        }
+        *lock(&self.capture_started) = Some(now);
+        *lock(&self.outcome) = None;
+        log::info!("capture start");
+    }
+
+    /// `Err` is the user-facing message.
+    pub fn submit_photo(
+        &self,
+        pending: &Path,
+        jamak: bool,
+        now: DateTime<Utc>,
+    ) -> Result<PrayerKey, String> {
+        let journal = self.files.join("journal");
+        let thumb_px = self.cfg.ui.thumb_px;
+        let r = proof::submit(&mut self.engine(), pending, jamak, now, &journal, thumb_px);
+        proof::clear_marker(&self.capture_dir());
+        *lock(&self.capture_started) = None;
+        let outcome = match &r {
+            Ok(k) => {
+                let photo = proof::journal_paths(&journal, *k).0;
+                let p = prayer_name(k.prayer);
+                log::info!("proof ok key={}/{p} journal={}", k.date, photo.display());
+                ProofOutcome::Accepted(*k)
+            }
+            Err(m) => {
+                log::info!("proof rejected: {m}");
+                ProofOutcome::Rejected(m.clone())
+            }
+        };
+        *lock(&self.outcome) = Some(outcome);
+        r
+    }
+
+    pub fn cancel_capture(&self) {
+        *lock(&self.outcome) = Some(ProofOutcome::Cancelled);
+        proof::clear_marker(&self.capture_dir());
+        *lock(&self.capture_started) = None;
+        log::info!("capture cancelled");
+    }
+
+    /// Lock-screen message about the last capture ("" when there is nothing to say).
+    pub fn proof_message(&self, now: DateTime<Utc>) -> String {
+        match &*lock(&self.outcome) {
+            Some(ProofOutcome::Accepted(_)) => PROOF_ACCEPTED.into(),
+            Some(ProofOutcome::Rejected(m)) => m.clone(),
+            Some(ProofOutcome::Cancelled) => PROOF_CANCELLED.into(),
+            None if proof::capture_timed_out(*lock(&self.capture_started), now, self.grace()) => {
+                CAMERA_TIMED_OUT.into()
+            }
+            None => String::new(),
+        }
+    }
+
+    /// Called once the lock is over, so the next lock starts without a stale message.
+    pub fn clear_proof_state(&self) {
+        let had_state = lock(&self.outcome).take().is_some();
+        if lock(&self.capture_started).take().is_some() || had_state {
+            proof::clear_marker(&self.capture_dir());
+        }
     }
 
     /// Debug hook: applies `debug_target` to the clock; returns the log line.

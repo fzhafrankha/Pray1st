@@ -3,6 +3,8 @@
 pub mod app;
 pub mod clock;
 pub mod config;
+pub mod proof;
+pub mod view;
 
 #[cfg(target_os = "android")]
 mod android;

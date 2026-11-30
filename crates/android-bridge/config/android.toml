@@ -3,6 +3,8 @@
 [ui]
 # Slint screen refresh period.
 tick_ms = 1000
+# Journal thumbnail: longest side in pixels.
+thumb_px = 160
 
 [debug]
 # Debug-build clock jumps land this far past (or before, for prelock) the target instant.

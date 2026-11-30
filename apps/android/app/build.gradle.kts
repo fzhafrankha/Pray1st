@@ -29,6 +29,10 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
+dependencies {
+    implementation("androidx.core:core:1.13.1")
+}
+
 // Single build entry: the Rust bridge is (re)built by cargo-ndk before every Android build.
 val cargoNdk by tasks.registering(Exec::class) {
     workingDir = bridgeDir

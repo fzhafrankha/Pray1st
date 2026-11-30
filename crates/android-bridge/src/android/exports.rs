@@ -10,6 +10,7 @@ use prayer_core::RegionChange;
 
 use super::{OfflineHttp, init_logging};
 use crate::app::{APP, App, app, lock_decision};
+use crate::proof::SAVE_FAILED;
 
 /// Runs `f`; a panic is logged and replaced by `default` so it never reaches the JVM.
 fn guard<T>(name: &str, default: T, f: impl FnOnce() -> T) -> T {
@@ -23,6 +24,15 @@ fn jstr(env: &mut JNIEnv, s: &JString) -> String {
     env.get_string(s).map(Into::into).unwrap_or_else(|e| {
         log::warn!("jni string unreadable ({e}), using \"\"");
         String::new()
+    })
+}
+
+/// `s` as a Java string; null only if the JVM cannot allocate even "".
+fn new_jstring(name: &str, env: &mut JNIEnv, s: String) -> jstring {
+    guard(name, std::ptr::null_mut(), || {
+        env.new_string(s)
+            .or_else(|_| env.new_string(""))
+            .map_or(std::ptr::null_mut(), JString::into_raw)
     })
 }
 
@@ -110,10 +120,40 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_debugJump(
         log::info!("{line}");
         line
     });
-    // Null only if the JVM cannot allocate even "".
-    guard("debugJump", std::ptr::null_mut(), || {
-        env.new_string(line)
-            .or_else(|_| env.new_string(""))
-            .map_or(std::ptr::null_mut(), JString::into_raw)
+    new_jstring("debugJump", &mut env, line)
+}
+
+/// Photo proof from `CaptureActivity` (background thread): `""` when accepted, else the
+/// user-facing message. Panic default: "Gagal menyimpan bukti. Coba lagi.".
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_submitPhoto(
+    mut env: JNIEnv,
+    _this: JObject,
+    path: JString,
+    jamak: jboolean,
+) -> jstring {
+    let msg = guard("submitPhoto", SAVE_FAILED.to_string(), || {
+        let path = jstr(&mut env, &path);
+        let Some(a) = app() else {
+            log::error!("proof dropped: no engine");
+            return SAVE_FAILED.to_string();
+        };
+        a.submit_photo(Path::new(&path), jamak != 0, a.now())
+            .err()
+            .unwrap_or_default()
+    });
+    new_jstring("submitPhoto", &mut env, msg)
+}
+
+/// Camera closed without a photo (or no camera app). Panic default: no-op (logged).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_captureCancelled(
+    _env: JNIEnv,
+    _this: JObject,
+) {
+    guard("captureCancelled", (), || {
+        if let Some(a) = app() {
+            a.cancel_capture();
+        }
     })
 }

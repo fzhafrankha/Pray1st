@@ -1,14 +1,46 @@
+import { Palette } from "std-widgets.slint";
+import { LockScreen } from "lock.slint";
+
 export enum Screen { home, lock, settings, history, onboarding }
 
 export component AppWindow inherits Window {
     in property <Screen> screen;
     in property <string> status;
+    in property <string> lock-title;
+    in property <string> lock-subtitle;
+    in property <string> message;
+    in property <string> jamak-label;
+    in property <bool> proof-enabled;
+    in-out property <bool> jamak;
+    callback take-photo(bool);
+    // true = Back handled; false lets NativeActivity close.
+    callback back-pressed() -> bool;
     background: #0f2a22;
-    VerticalLayout {
-        padding: 32px;
-        spacing: 16px;
-        Text { text: "Pengingat Sholat"; font-size: 28px; color: #e8d9a8; }
-        Text { text: root.status; font-size: 18px; color: white; wrap: word-wrap; }
-        Rectangle { }
+    // Widgets (button, checkbox) must be legible on the dark background.
+    init => { Palette.color-scheme = ColorScheme.dark; }
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == Key.Back) {
+                return root.back-pressed() ? EventResult.accept : EventResult.reject;
+            }
+            EventResult.reject
+        }
+        if root.screen == Screen.lock: LockScreen {
+            title: root.lock-title;
+            subtitle: root.lock-subtitle;
+            message: root.message;
+            jamak-label: root.jamak-label;
+            proof-enabled: root.proof-enabled;
+            jamak <=> root.jamak;
+            take-photo(j) => { root.take-photo(j); }
+        }
+        if root.screen != Screen.lock: VerticalLayout {
+            padding: 32px;
+            spacing: 16px;
+            Text { text: "Pengingat Sholat"; font-size: 28px; color: #e8d9a8; }
+            Text { text: root.status; font-size: 18px; color: white; wrap: word-wrap; }
+            Rectangle { }
+        }
     }
 }

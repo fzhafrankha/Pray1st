@@ -11,6 +11,7 @@ pub struct AndroidConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct UiConfig {
     pub tick_ms: u64,
+    pub thumb_px: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -29,6 +30,9 @@ impl AndroidConfig {
         let c: AndroidConfig = toml::from_str(s).map_err(|e| ConfigError::Parse(e.to_string()))?;
         if c.ui.tick_ms == 0 {
             return Err(ConfigError::Invalid("ui.tick_ms harus > 0".into()));
+        }
+        if c.ui.thumb_px == 0 {
+            return Err(ConfigError::Invalid("ui.thumb_px harus > 0".into()));
         }
         if c.debug.jump_margin_secs <= 0 {
             return Err(ConfigError::Invalid(
@@ -51,6 +55,8 @@ mod tests {
     #[test]
     fn rejects_zero_tick() {
         let bad = include_str!("../config/android.toml").replace("tick_ms = 1000", "tick_ms = 0");
+        assert!(AndroidConfig::from_toml_str(&bad).is_err());
+        let bad = include_str!("../config/android.toml").replace("thumb_px = 160", "thumb_px = 0");
         assert!(AndroidConfig::from_toml_str(&bad).is_err());
         let bad = include_str!("../config/android.toml")
             .replace("jump_margin_secs = 30", "jump_margin_secs = 0");

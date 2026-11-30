@@ -1,5 +1,6 @@
 //! Android-only glue: logger, JNI exports, Slint `android_main`.
 mod exports;
+mod shell;
 mod ui;
 
 use prayer_core::{HttpError, HttpGet};

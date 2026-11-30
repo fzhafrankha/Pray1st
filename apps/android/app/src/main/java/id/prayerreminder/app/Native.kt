@@ -13,4 +13,9 @@ object Native {
     external fun setLocation(lat: Double, lon: Double)
 
     external fun debugJump(cmd: String): String
+
+    /** "" when the photo proof is accepted, otherwise the message shown on the lock screen. */
+    external fun submitPhoto(path: String, jamak: Boolean): String
+
+    external fun captureCancelled()
 }
