@@ -55,6 +55,18 @@ mod tests {
     }
 
     #[test]
+    fn dim_textured_photo_accepted() {
+        let img = image::GrayImage::from_fn(64, 64, |x, y| {
+            image::Luma([if (x / 8 + y / 8) % 2 == 0 { 10 } else { 50 }])
+        });
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut out)
+            .encode_image(&img)
+            .unwrap();
+        assert_eq!(photo_is_usable(&out, &cfg()), Ok(true));
+    }
+
+    #[test]
     fn garbage_bytes_error() {
         assert!(photo_is_usable(b"not a jpeg", &cfg()).is_err());
     }

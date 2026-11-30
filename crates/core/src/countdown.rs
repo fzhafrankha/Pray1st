@@ -46,4 +46,17 @@ mod tests {
         assert_eq!(c.until_lock, None);
         assert_eq!(c.until_prayer.num_minutes(), 5);
     }
+
+    #[test]
+    fn countdown_after_last_window_is_none() {
+        let w = windows_for(&jakarta_day(1), &jakarta_day(2), &[10; 5]);
+        assert_eq!(countdown(&w, wib(3, 0, 0)), None);
+    }
+
+    #[test]
+    fn countdown_exactly_at_prayer_start_picks_next() {
+        let w = windows_for(&jakarta_day(1), &jakarta_day(2), &[10; 5]);
+        let c = countdown(&w, wib(1, 11, 45)).unwrap();
+        assert_eq!(c.next.prayer, Prayer::Ashar);
+    }
 }

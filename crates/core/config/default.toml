@@ -25,7 +25,7 @@ offline = "MuslimWorldLeague"
 ihtiyat_minutes = 0
 
 [photo]
-min_mean_luma = 40
+min_mean_luma = 20
 min_luma_stddev = 12
 
 [apps]
