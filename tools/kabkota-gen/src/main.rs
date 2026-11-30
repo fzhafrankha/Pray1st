@@ -1,3 +1,10 @@
+//! Generates crates/core/data/kabkota.csv (myquran ids + Nominatim centroids).
+//!
+//! MANUAL OVERRIDES in the committed CSV, re-apply them after every re-run:
+//! - 1606 KAB. GRESIK: -7.1600,112.6500 (Nominatim hit Bawean island at -5.79)
+//! - 2608 KAB. KEPULAUAN SELAYAR: -6.1200,120.4500 (Benteng, the regency seat)
+//! - 3212 KOTA SOFIFI: row removed (duplicate of 3211; myquran has no schedule for 3212)
+//! - 0207 KAB. LABUHANBATU: 2.1000000,99.8333000 (hand-entered coordinates)
 mod normalize;
 
 use serde::Deserialize;

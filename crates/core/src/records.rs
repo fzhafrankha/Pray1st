@@ -187,4 +187,41 @@ mod tests {
         );
         assert_eq!(merge_status(Status::Uzur, Status::Jamak), Status::Jamak);
     }
+
+    #[test]
+    fn button_jamak_unlocks_partner_only_on_its_device() {
+        let e = [ev(1, Prayer::Dzuhur, "laptop", ProofKind::Button, true)];
+        let k = key(1, Prayer::Ashar);
+        assert!(!is_unlocked(k, &e, &dev("phone", DeviceKind::Primary)));
+        assert!(is_unlocked(k, &e, &dev("laptop", DeviceKind::Linked)));
+    }
+
+    #[test]
+    fn maghrib_jamak_covers_isya() {
+        let e = [ev(1, Prayer::Maghrib, "phone", ProofKind::Photo, true)];
+        let k = key(1, Prayer::Isya);
+        assert!(is_unlocked(k, &e, &dev("phone", DeviceKind::Primary)));
+        assert_eq!(final_status(k, &e, false), Status::Jamak);
+    }
+
+    #[test]
+    fn jamak_status_from_another_devices_button() {
+        let e = [ev(1, Prayer::Dzuhur, "laptop", ProofKind::Button, true)];
+        assert_eq!(
+            final_status(key(1, Prayer::Ashar), &e, false),
+            Status::Jamak
+        );
+    }
+
+    #[test]
+    fn direct_event_beats_jamak_and_uzur() {
+        let e = [
+            ev(1, Prayer::Dzuhur, "phone", ProofKind::Photo, true),
+            ev(1, Prayer::Ashar, "laptop", ProofKind::Button, false),
+        ];
+        assert_eq!(
+            final_status(key(1, Prayer::Ashar), &e, true),
+            Status::TepatWaktu
+        );
+    }
 }

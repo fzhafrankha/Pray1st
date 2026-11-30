@@ -359,3 +359,19 @@ fn camera_grace_ignored_on_linked_device() {
             .unwrap()
     );
 }
+
+#[test]
+fn late_dzuhur_proof_moves_lock_to_ashar() {
+    // R8: at 15:05 both Dzuhur (until 15:10) and Ashar (lock 15:00) are active.
+    let mut e = phone_engine_jakarta();
+    let t = wib(1, 15, 5);
+    assert!(matches!(
+        e.snapshot(t).unwrap().phase,
+        LockPhase::Locked { key: k, .. } if k == key(1, Prayer::Dzuhur)
+    ));
+    e.submit_photo(&textured_jpeg(), false, t).unwrap();
+    assert!(matches!(
+        e.snapshot(t).unwrap().phase,
+        LockPhase::Locked { key: k, proof_open: false, .. } if k == key(1, Prayer::Ashar)
+    ));
+}
