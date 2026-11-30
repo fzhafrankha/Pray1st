@@ -102,6 +102,9 @@ impl Config {
         if self.schedule.http_timeout_secs == 0 {
             return bad("schedule.http_timeout_secs harus > 0");
         }
+        if self.apps.always_allowed.is_empty() {
+            return bad("apps.always_allowed kosong (aplikasi darurat wajib ada)");
+        }
         if self
             .apps
             .never_allowed
@@ -151,6 +154,19 @@ mod tests {
     fn rejects_unknown_default_method() {
         let bad = include_str!("../config/default.toml")
             .replace("default_method = \"MWL\"", "default_method = \"NOPE\"");
+        assert!(matches!(
+            Config::from_toml_str(&bad),
+            Err(ConfigError::Invalid(_))
+        ));
+    }
+    #[test]
+    fn rejects_empty_always_allowed() {
+        let src = include_str!("../config/default.toml");
+        let line = src
+            .lines()
+            .find(|l| l.starts_with("always_allowed"))
+            .unwrap();
+        let bad = src.replace(line, "always_allowed = []");
         assert!(matches!(
             Config::from_toml_str(&bad),
             Err(ConfigError::Invalid(_))

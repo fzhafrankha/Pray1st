@@ -88,6 +88,19 @@ struct State {
     active: Option<LockWindow>,
 }
 
+/// Shell contract:
+/// - `new` never fails; an unreadable stored location starts with no region (`Free`).
+/// - `set_location` / `refresh_schedules`: `Err` means the store could not be read or written;
+///   network and source failures never surface (schedules fall back to offline calculation).
+/// - `snapshot`: `Err` means a store failure (I/O, or a corrupt event/record/schedule row
+///   that could not be healed). The shell should keep its last phase and retry; a corrupt
+///   settings row is not an error (R13: defaults until the next setter rewrites it).
+/// - `is_app_locked`: `always_allowed` apps (WhatsApp, phone, contacts) are fail-open and
+///   return `Ok(false)` without touching the store. For every other app `Err` is a store
+///   failure and the shell decides (fail-closed recommended).
+/// - `submit_photo` / `press_done`: `Err` explains the rejection; `UnlockError::Store` is a
+///   store failure and nothing was recorded unless the event write succeeded.
+/// - setters: `SettingsError::Locked` / `NotAllowed` are user errors; `Store` is a store failure.
 pub struct Engine {
     cfg: Config,
     store: Store,
@@ -202,20 +215,23 @@ impl Engine {
         })
     }
 
+    /// `always_allowed` apps are decided before any store read, so they are `Ok(false)` even
+    /// when the store fails.
     pub fn is_app_locked(&mut self, app_id: &str, now: DateTime<Utc>) -> Result<bool, StoreError> {
+        let apps = &self.cfg.apps;
+        let listed = |list: &[String]| list.iter().any(|a| a == app_id);
+        if listed(&apps.always_allowed) {
+            return Ok(false);
+        }
         if self.state(now)?.active.is_none() {
             return Ok(false);
         }
-        let apps = &self.cfg.apps;
-        let listed = |list: &[String]| list.iter().any(|a| a == app_id);
         let grace = Duration::seconds(apps.photo_capture_grace_secs);
         let in_grace = self.capture_started.is_some_and(|t| now < t + grace);
         // never_allowed apps ignore the user's allowed list (R12).
         let user_allowed =
             !listed(&apps.never_allowed) && self.store.allowed_apps()?.contains(app_id);
-        Ok(!(listed(&apps.always_allowed)
-            || (in_grace && listed(&apps.camera_apps))
-            || user_allowed))
+        Ok(!((in_grace && listed(&apps.camera_apps)) || user_allowed))
     }
 
     /// Opens the camera grace period (`apps.photo_capture_grace_secs`).
@@ -285,8 +301,13 @@ impl Engine {
     }
 
     /// Stored settings, or in-memory defaults (never written until a setter runs).
+    /// A corrupt settings row counts as absent (R13); the next setter overwrites it.
     fn settings(&self) -> Result<Settings, StoreError> {
-        Ok(self.store.settings()?.unwrap_or(Settings {
+        let stored = match self.store.settings() {
+            Err(StoreError::Corrupt(_)) => None,
+            other => other?,
+        };
+        Ok(stored.unwrap_or(Settings {
             lead_minutes: [self.cfg.lock.default_lead_minutes; Prayer::ALL.len()],
             uzur: false,
             updated_at: DateTime::<Utc>::UNIX_EPOCH,
@@ -400,5 +421,52 @@ impl Engine {
             self.store.put_record(pk, Status::Jamak)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::records::DeviceKind;
+    use crate::testutil::{FakeHttp, wib};
+
+    const MQ_URL: &str = "https://api.myquran.com/v2/sholat/jadwal/1301/2026/12";
+    const MYQURAN: &str = include_str!("../tests/fixtures/myquran_1301_2026_12.json");
+
+    fn phone() -> Engine {
+        let device = DeviceIdentity {
+            id: "phone".into(),
+            kind: DeviceKind::Primary,
+        };
+        let store = Store::open_in_memory().unwrap();
+        let http = Box::new(FakeHttp::with(MQ_URL, MYQURAN));
+        let mut e = Engine::new(Config::embedded(), store, http, device);
+        e.set_location(-6.2088, 106.8456, wib(1, 0, 0)).unwrap();
+        e
+    }
+
+    #[test]
+    fn emergency_apps_fail_open_on_store_error() {
+        let mut e = phone();
+        e.store
+            .exec_raw("INSERT INTO events VALUES ('2026-12-01','Subuh','d','Button',0,'garbage')");
+        let t = wib(1, 11, 50);
+        assert!(e.is_app_locked("com.instagram.android", t).is_err());
+        assert!(!e.is_app_locked("com.whatsapp", t).unwrap());
+        assert!(!e.is_app_locked("com.samsung.android.dialer", t).unwrap());
+    }
+
+    #[test]
+    fn corrupt_settings_fall_back_to_defaults_and_get_repaired() {
+        let mut e = phone();
+        e.store
+            .exec_raw("INSERT OR REPLACE INTO settings VALUES (1, 'not json')");
+        assert!(matches!(
+            e.snapshot(wib(1, 11, 50)).unwrap().phase,
+            LockPhase::Locked { .. }
+        ));
+        e.set_lead_minutes(Prayer::Ashar, 20, wib(1, 9, 0)).unwrap();
+        let s = e.store.settings().unwrap().unwrap();
+        assert_eq!(s.lead_minutes, [10, 10, 20, 10, 10]);
     }
 }
