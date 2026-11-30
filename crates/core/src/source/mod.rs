@@ -1,5 +1,6 @@
 pub mod aladhan;
 pub mod myquran;
+pub mod offline;
 
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
