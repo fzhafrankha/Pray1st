@@ -1,0 +1,129 @@
+use chrono::NaiveDate;
+use chrono_tz::Tz;
+use serde::Deserialize;
+
+use super::{SourceError, local_to_utc};
+use crate::http::HttpGet;
+use crate::model::{DaySchedule, Source};
+
+#[derive(Deserialize)]
+struct Resp {
+    data: Vec<Day>,
+}
+
+#[derive(Deserialize)]
+struct Day {
+    timings: Timings,
+    date: DateInfo,
+    meta: Meta,
+}
+
+#[derive(Deserialize)]
+struct Timings {
+    #[serde(rename = "Fajr")]
+    fajr: String,
+    #[serde(rename = "Sunrise")]
+    sunrise: String,
+    #[serde(rename = "Dhuhr")]
+    dhuhr: String,
+    #[serde(rename = "Asr")]
+    asr: String,
+    #[serde(rename = "Maghrib")]
+    maghrib: String,
+    #[serde(rename = "Isha")]
+    isha: String,
+}
+
+#[derive(Deserialize)]
+struct DateInfo {
+    gregorian: Gregorian,
+}
+
+#[derive(Deserialize)]
+struct Gregorian {
+    date: String,
+}
+
+#[derive(Deserialize)]
+struct Meta {
+    timezone: String,
+}
+
+/// URL: `{base}/calendar/{year}/{month}?latitude={lat}&longitude={lon}&method={id}`.
+/// Month is NOT padded; lat/lon use Rust's default f64 `{}` Display (21.4225 -> "21.4225").
+pub fn fetch_month(
+    http: &dyn HttpGet,
+    base: &str,
+    lat: f64,
+    lon: f64,
+    method_id: u32,
+    year: i32,
+    month: u32,
+) -> Result<Vec<DaySchedule>, SourceError> {
+    let body = http.get(&format!(
+        "{base}/calendar/{year}/{month}?latitude={lat}&longitude={lon}&method={method_id}"
+    ))?;
+    let resp: Resp = serde_json::from_str(&body).map_err(|e| SourceError::Parse(e.to_string()))?;
+    resp.data
+        .iter()
+        .map(|d| {
+            let tz: Tz =
+                d.meta.timezone.parse().map_err(|_| {
+                    SourceError::Parse(format!("bad timezone {:?}", d.meta.timezone))
+                })?;
+            let date = NaiveDate::parse_from_str(&d.date.gregorian.date, "%d-%m-%Y")
+                .map_err(|e| SourceError::Parse(format!("bad date: {e}")))?;
+            let t = |s: &str| local_to_utc(tz, date, s.split(' ').next().unwrap_or(s));
+            Ok(DaySchedule {
+                date,
+                tz,
+                subuh: t(&d.timings.fajr)?,
+                terbit: t(&d.timings.sunrise)?,
+                dzuhur: t(&d.timings.dhuhr)?,
+                ashar: t(&d.timings.asr)?,
+                maghrib: t(&d.timings.maghrib)?,
+                isya: t(&d.timings.isha)?,
+                source: Source::Aladhan,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::FakeHttp;
+    use chrono::{TimeZone, Utc};
+
+    #[test]
+    fn parses_makkah_month() {
+        let url = "https://y/calendar/2026/12?latitude=21.4225&longitude=39.8262&method=4";
+        let http = FakeHttp::with(
+            url,
+            include_str!("../../tests/fixtures/aladhan_makkah_2026_12.json"),
+        );
+        let days = fetch_month(&http, "https://y", 21.4225, 39.8262, 4, 2026, 12).unwrap();
+        assert_eq!(days[0].tz, chrono_tz::Asia::Riyadh);
+        assert_eq!(
+            days[0].dzuhur,
+            Utc.with_ymd_and_hms(2026, 12, 1, 9, 10, 0).unwrap()
+        );
+        assert_eq!(
+            days[1].isya,
+            Utc.with_ymd_and_hms(2026, 12, 2, 16, 8, 0).unwrap()
+        );
+        assert_eq!(days[0].source, Source::Aladhan);
+    }
+
+    #[test]
+    fn missing_field_is_parse_error() {
+        let http = FakeHttp::with(
+            "https://y/calendar/2026/12?latitude=1&longitude=2&method=4",
+            r#"{"code":200,"data":[{"timings":{}}]}"#,
+        );
+        assert!(matches!(
+            fetch_month(&http, "https://y", 1.0, 2.0, 4, 2026, 12),
+            Err(SourceError::Parse(_))
+        ));
+    }
+}

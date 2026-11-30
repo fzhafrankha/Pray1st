@@ -121,12 +121,20 @@ mod tests {
     }
     #[test]
     fn rejects_lead_above_max() {
-        let bad = include_str!("../config/default.toml").replace("default_lead_minutes = 10", "default_lead_minutes = 500");
-        assert!(matches!(Config::from_toml_str(&bad), Err(ConfigError::Invalid(_))));
+        let bad = include_str!("../config/default.toml")
+            .replace("default_lead_minutes = 10", "default_lead_minutes = 500");
+        assert!(matches!(
+            Config::from_toml_str(&bad),
+            Err(ConfigError::Invalid(_))
+        ));
     }
     #[test]
     fn rejects_unknown_default_method() {
-        let bad = include_str!("../config/default.toml").replace("default_method = \"MWL\"", "default_method = \"NOPE\"");
-        assert!(matches!(Config::from_toml_str(&bad), Err(ConfigError::Invalid(_))));
+        let bad = include_str!("../config/default.toml")
+            .replace("default_method = \"MWL\"", "default_method = \"NOPE\"");
+        assert!(matches!(
+            Config::from_toml_str(&bad),
+            Err(ConfigError::Invalid(_))
+        ));
     }
 }
