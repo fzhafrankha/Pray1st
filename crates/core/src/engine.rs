@@ -70,6 +70,14 @@ pub enum UnlockError {
 }
 
 #[derive(Debug, thiserror::Error)]
+pub enum LocationError {
+    #[error("latitude/longitude not finite or out of range")]
+    Invalid,
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+#[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
     #[error("settings are locked while a lock window is active")]
     Locked,
@@ -90,7 +98,8 @@ struct State {
 
 /// Shell contract:
 /// - `new` never fails; an unreadable stored location starts with no region (`Free`).
-/// - `set_location` / `refresh_schedules`: `Err` means the store could not be read or written;
+/// - `set_location`: `LocationError::Invalid` for a non-finite or out-of-range fix (nothing
+///   written); otherwise, like `refresh_schedules`, `Err` means the store could not be read or written;
 ///   network and source failures never surface (schedules fall back to offline calculation).
 /// - `snapshot`: `Err` means a store failure (I/O, or a corrupt event/record/schedule row
 ///   that could not be healed). The shell should keep its last phase and retry; a corrupt
@@ -143,7 +152,10 @@ impl Engine {
         lat: f64,
         lon: f64,
         now: DateTime<Utc>,
-    ) -> Result<RegionChange, StoreError> {
+    ) -> Result<RegionChange, LocationError> {
+        if !((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)) {
+            return Err(LocationError::Invalid);
+        }
         // History starts at the first located moment; earlier windows are never finalized (R11).
         if self.store.history_start()?.is_none() {
             self.store.set_history_start(now)?;

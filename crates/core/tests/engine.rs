@@ -3,8 +3,8 @@ mod common;
 use common::*;
 use prayer_core::testutil::{FakeHttp, black_jpeg, textured_jpeg, wib};
 use prayer_core::{
-    Config, DeviceIdentity, DeviceKind, Engine, LockPhase, Prayer, RegionChange, SettingsError,
-    Status, Store, UnlockError,
+    Config, DeviceIdentity, DeviceKind, Engine, LocationError, LockPhase, Prayer, RegionChange,
+    SettingsError, Status, Store, UnlockError,
 };
 
 #[test]
@@ -291,4 +291,31 @@ fn new_restores_region_from_store() {
 fn engine_is_send() {
     fn assert_send<T: Send>() {}
     assert_send::<Engine>();
+}
+
+#[test]
+fn invalid_location_rejected_before_any_write() {
+    let device = DeviceIdentity {
+        id: "phone".into(),
+        kind: DeviceKind::Primary,
+    };
+    let mut e = Engine::new(
+        Config::embedded(),
+        Store::open_in_memory().unwrap(),
+        Box::new(FakeHttp::empty()),
+        device,
+    );
+    for (lat, lon) in [
+        (f64::NAN, 106.0),
+        (95.0, 106.0),
+        (0.0, 181.0),
+        (0.0, f64::INFINITY),
+    ] {
+        assert!(matches!(
+            e.set_location(lat, lon, wib(1, 9, 0)),
+            Err(LocationError::Invalid)
+        ));
+    }
+    assert_eq!(e.store().history_start().unwrap(), None);
+    assert_eq!(e.store().last_location().unwrap(), None);
 }

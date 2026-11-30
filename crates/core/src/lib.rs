@@ -15,7 +15,9 @@ pub mod testutil;
 
 pub use config::Config;
 pub use countdown::Countdown;
-pub use engine::{Engine, LockPhase, RegionChange, SettingsError, Snapshot, UnlockError};
+pub use engine::{
+    Engine, LocationError, LockPhase, RegionChange, SettingsError, Snapshot, UnlockError,
+};
 pub use http::{HttpError, HttpGet, UreqHttp};
 pub use model::{DaySchedule, Prayer};
 pub use records::{DeviceIdentity, DeviceKind, PrayerKey, Status};
