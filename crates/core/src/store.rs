@@ -84,6 +84,11 @@ impl Store {
         Ok(Store { conn })
     }
 
+    #[cfg(test)]
+    pub(crate) fn exec_raw(&self, sql: &str) {
+        self.conn.execute_batch(sql).unwrap();
+    }
+
     pub fn put_schedules(&self, region_key: &str, days: &[DaySchedule]) -> Result<(), StoreError> {
         let tx = self.conn.unchecked_transaction()?;
         for d in days {
