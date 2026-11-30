@@ -106,8 +106,12 @@ impl Store {
         Ok(tx.commit()?)
     }
 
-    pub fn get_schedule(&self, region_key: &str, date: NaiveDate) -> Option<DaySchedule> {
-        let row: [String; 9] = self
+    pub fn get_schedule(
+        &self,
+        region_key: &str,
+        date: NaiveDate,
+    ) -> Result<Option<DaySchedule>, StoreError> {
+        let row: Option<[String; 9]> = self
             .conn
             .query_row(
                 "SELECT tz,subuh,terbit,dzuhur,ashar,maghrib,isya,source,date FROM schedules
@@ -121,20 +125,22 @@ impl Store {
                     Ok(a)
                 },
             )
-            .optional()
-            .ok()??;
-        let t = |i: usize| dec_time(&row[i]).ok();
-        Some(DaySchedule {
-            date: dec_date(&row[8]).ok()?,
-            tz: row[0].parse().ok()?,
+            .optional()?;
+        let Some(row) = row else { return Ok(None) };
+        let t = |i: usize| dec_time(&row[i]);
+        Ok(Some(DaySchedule {
+            date: dec_date(&row[8])?,
+            tz: row[0]
+                .parse()
+                .map_err(|e| StoreError::Corrupt(format!("{:?}: {e}", row[0])))?,
             subuh: t(1)?,
             terbit: t(2)?,
             dzuhur: t(3)?,
             ashar: t(4)?,
             maghrib: t(5)?,
             isya: t(6)?,
-            source: dec(&row[7]).ok()?,
-        })
+            source: dec(&row[7])?,
+        }))
     }
 
     pub fn add_event(&self, e: &UnlockEvent) -> Result<bool, StoreError> {
@@ -158,8 +164,12 @@ impl Store {
         Ok(true)
     }
 
-    pub fn events_between(&self, from: NaiveDate, to: NaiveDate) -> Vec<UnlockEvent> {
-        self.try_events_between(from, to).unwrap_or_default()
+    pub fn events_between(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<UnlockEvent>, StoreError> {
+        self.try_events_between(from, to)
     }
 
     fn try_events_between(
@@ -219,8 +229,12 @@ impl Store {
         Ok(tx.commit()?)
     }
 
-    pub fn records_between(&self, from: NaiveDate, to: NaiveDate) -> Vec<(PrayerKey, Status)> {
-        self.try_records_between(from, to).unwrap_or_default()
+    pub fn records_between(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<(PrayerKey, Status)>, StoreError> {
+        self.try_records_between(from, to)
     }
 
     fn try_records_between(
@@ -253,13 +267,15 @@ impl Store {
         Ok(out)
     }
 
-    pub fn settings(&self) -> Option<Settings> {
-        let j: String = self
+    pub fn settings(&self) -> Result<Option<Settings>, StoreError> {
+        let j: Option<String> = self
             .conn
             .query_row("SELECT json FROM settings WHERE id=1", [], |r| r.get(0))
-            .optional()
-            .ok()??;
-        serde_json::from_str(&j).ok()
+            .optional()?;
+        j.map(|j| {
+            serde_json::from_str(&j).map_err(|e| StoreError::Corrupt(format!("settings: {e}")))
+        })
+        .transpose()
     }
 
     pub fn put_settings(&self, s: &Settings) -> Result<(), StoreError> {
@@ -270,14 +286,10 @@ impl Store {
         Ok(tx.commit()?)
     }
 
-    pub fn allowed_apps(&self) -> BTreeSet<String> {
-        let Ok(mut st) = self.conn.prepare("SELECT app_id FROM allowed_apps") else {
-            return BTreeSet::new();
-        };
-        let Ok(rows) = st.query_map([], |r| r.get::<_, String>(0)) else {
-            return BTreeSet::new();
-        };
-        rows.filter_map(Result::ok).collect()
+    pub fn allowed_apps(&self) -> Result<BTreeSet<String>, StoreError> {
+        let mut st = self.conn.prepare("SELECT app_id FROM allowed_apps")?;
+        let rows = st.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     pub fn set_app_allowed(&self, app_id: &str, allowed: bool) -> Result<(), StoreError> {
@@ -290,13 +302,13 @@ impl Store {
         Ok(())
     }
 
-    pub fn last_location(&self) -> Option<(f64, f64)> {
-        self.conn
+    pub fn last_location(&self) -> Result<Option<(f64, f64)>, StoreError> {
+        Ok(self
+            .conn
             .query_row("SELECT lat,lon FROM location WHERE id=1", [], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })
-            .optional()
-            .ok()?
+            .optional()?)
     }
 
     pub fn set_last_location(&self, lat: f64, lon: f64) -> Result<(), StoreError> {
@@ -311,19 +323,14 @@ impl Store {
         enq(&self.conn, kind, json)
     }
 
-    pub fn pending_outbox(&self, limit: usize) -> Vec<(i64, String, String)> {
-        let Ok(mut st) = self
+    pub fn pending_outbox(&self, limit: usize) -> Result<Vec<(i64, String, String)>, StoreError> {
+        let mut st = self
             .conn
-            .prepare("SELECT id,kind,json FROM outbox ORDER BY id LIMIT ?1")
-        else {
-            return Vec::new();
-        };
-        let Ok(rows) = st.query_map(params![limit as i64], |r| {
+            .prepare("SELECT id,kind,json FROM outbox ORDER BY id LIMIT ?1")?;
+        let rows = st.query_map(params![limit as i64], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-        }) else {
-            return Vec::new();
-        };
-        rows.filter_map(Result::ok).collect()
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     pub fn ack_outbox(&self, ids: &[i64]) -> Result<(), StoreError> {
@@ -372,7 +379,7 @@ mod tests {
         let d = jakarta_day(1);
         s.put_schedules("ID:1301", std::slice::from_ref(&d))
             .unwrap();
-        assert_eq!(s.get_schedule("ID:1301", d.date), Some(d));
+        assert_eq!(s.get_schedule("ID:1301", d.date).unwrap(), Some(d));
     }
 
     #[test]
@@ -381,7 +388,7 @@ mod tests {
         assert!(s.add_event(&event()).unwrap());
         assert!(!s.add_event(&event()).unwrap());
         let d = key().date;
-        assert_eq!(s.events_between(d, d).len(), 1);
+        assert_eq!(s.events_between(d, d).unwrap().len(), 1);
     }
 
     #[test]
@@ -390,9 +397,15 @@ mod tests {
         let d = key().date;
         s.put_record(key(), Status::Terlewat).unwrap();
         s.put_record(key(), Status::TepatWaktu).unwrap();
-        assert_eq!(s.records_between(d, d), vec![(key(), Status::TepatWaktu)]);
+        assert_eq!(
+            s.records_between(d, d).unwrap(),
+            vec![(key(), Status::TepatWaktu)]
+        );
         s.put_record(key(), Status::Terlewat).unwrap();
-        assert_eq!(s.records_between(d, d), vec![(key(), Status::TepatWaktu)]);
+        assert_eq!(
+            s.records_between(d, d).unwrap(),
+            vec![(key(), Status::TepatWaktu)]
+        );
     }
 
     #[test]
@@ -400,13 +413,13 @@ mod tests {
         let s = Store::open_in_memory().unwrap();
         s.add_event(&event()).unwrap();
         s.put_settings(&settings()).unwrap();
-        let p = s.pending_outbox(10);
+        let p = s.pending_outbox(10).unwrap();
         assert_eq!(p.len(), 2);
         assert_eq!(p[0].1, "event");
         assert_eq!(p[1].1, "settings");
         let ids: Vec<i64> = p.iter().map(|r| r.0).collect();
         s.ack_outbox(&ids).unwrap();
-        assert_eq!(s.pending_outbox(10).len(), 0);
+        assert_eq!(s.pending_outbox(10).unwrap().len(), 0);
     }
 
     #[test]
@@ -418,7 +431,7 @@ mod tests {
             s.put_settings(&settings()).unwrap();
         }
         let s = Store::open(&path).unwrap();
-        assert_eq!(s.settings(), Some(settings()));
+        assert_eq!(s.settings().unwrap(), Some(settings()));
         drop(s);
         std::fs::remove_file(&path).unwrap();
     }
@@ -430,11 +443,31 @@ mod tests {
         s.set_app_allowed("b", true).unwrap();
         s.set_app_allowed("a", false).unwrap();
         assert_eq!(
-            s.allowed_apps().into_iter().collect::<Vec<_>>(),
+            s.allowed_apps().unwrap().into_iter().collect::<Vec<_>>(),
             vec!["b".to_string()]
         );
-        assert_eq!(s.last_location(), None);
+        assert_eq!(s.last_location().unwrap(), None);
         s.set_last_location(-6.2, 106.8).unwrap();
-        assert_eq!(s.last_location(), Some((-6.2, 106.8)));
+        assert_eq!(s.last_location().unwrap(), Some((-6.2, 106.8)));
+    }
+
+    #[test]
+    fn corrupt_rows_fail_loud() {
+        let s = Store::open_in_memory().unwrap();
+        s.conn
+            .execute("INSERT INTO settings VALUES (1, 'not json')", [])
+            .unwrap();
+        assert!(matches!(s.settings(), Err(StoreError::Corrupt(_))));
+        s.conn
+            .execute(
+                "INSERT INTO events VALUES ('2026-12-01','Subuh','d','Button',0,'garbage')",
+                [],
+            )
+            .unwrap();
+        let d = key().date;
+        assert!(matches!(
+            s.events_between(d, d),
+            Err(StoreError::Corrupt(_))
+        ));
     }
 }
