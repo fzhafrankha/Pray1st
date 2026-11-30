@@ -3,12 +3,13 @@ use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+/// Discriminants are indexes into `Prayer::ALL` and `Settings::lead_minutes`.
 pub enum Prayer {
-    Subuh,
-    Dzuhur,
-    Ashar,
-    Maghrib,
-    Isya,
+    Subuh = 0,
+    Dzuhur = 1,
+    Ashar = 2,
+    Maghrib = 3,
+    Isya = 4,
 }
 
 impl Prayer {

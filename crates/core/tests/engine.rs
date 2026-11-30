@@ -1,8 +1,11 @@
 mod common;
 
 use common::*;
-use prayer_core::testutil::{black_jpeg, textured_jpeg, wib};
-use prayer_core::{LockPhase, Prayer, RegionChange, SettingsError, Status, UnlockError};
+use prayer_core::testutil::{FakeHttp, black_jpeg, textured_jpeg, wib};
+use prayer_core::{
+    Config, DeviceIdentity, DeviceKind, Engine, LockPhase, Prayer, RegionChange, SettingsError,
+    Status, Store, UnlockError,
+};
 
 #[test]
 fn locks_and_unlocks_dzuhur_with_photo() {
@@ -157,6 +160,8 @@ fn small_move_is_unchanged() {
     let mut e = phone_engine_jakarta();
     let moved = e.set_location(-6.21, 106.85, wib(1, 9, 0)).unwrap();
     assert!(matches!(moved, RegionChange::Unchanged));
+    let last = e.store().last_location().unwrap();
+    assert_eq!(last, Some((-6.2088, 106.8456)));
 }
 
 #[test]
@@ -167,4 +172,117 @@ fn lead_minutes_clamped_to_max() {
     let s = e.store().settings().unwrap().unwrap();
     assert_eq!(s.lead_minutes, [10, 10, 120, 10, 10]);
     assert_eq!(s.updated_at, wib(1, 9, 0));
+}
+
+#[test]
+fn isya_past_midnight_keeps_its_date() {
+    let mut e = phone_engine_jakarta();
+    let locked = e.snapshot(wib(1, 22, 0)).unwrap().phase;
+    assert!(matches!(locked, LockPhase::Locked { key: k, .. } if k == key(1, Prayer::Isya)));
+    assert!(matches!(
+        e.snapshot(wib(1, 23, 30)).unwrap().phase,
+        LockPhase::Free
+    ));
+    e.snapshot(wib(2, 1, 0)).unwrap();
+    let recs = e.store().records_between(d(1), d(1)).unwrap();
+    assert!(recs.contains(&(key(1, Prayer::Isya), Status::Terlewat)));
+}
+
+#[test]
+fn history_starts_at_first_location() {
+    let mut e = phone_engine_jakarta_located_at(wib(1, 12, 0));
+    e.snapshot(wib(1, 18, 0)).unwrap();
+    let recs = e.store().records_between(d(1), d(1)).unwrap();
+    let has = |p| recs.iter().any(|(k, _)| *k == key(1, p));
+    assert!(!has(Prayer::Subuh) && !has(Prayer::Dzuhur));
+    assert!(recs.contains(&(key(1, Prayer::Ashar), Status::Terlewat)));
+    assert!(
+        e.store()
+            .records_between(d(1).pred_opt().unwrap(), d(1).pred_opt().unwrap())
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn never_allowed_apps() {
+    let mut e = phone_engine_jakarta();
+    assert!(matches!(
+        e.set_app_allowed("com.android.settings", true, wib(1, 9, 0)),
+        Err(SettingsError::NotAllowed)
+    ));
+    // Even if the store somehow lists it, it stays locked.
+    e.store()
+        .set_app_allowed("com.android.settings", true)
+        .unwrap();
+    assert!(
+        e.is_app_locked("com.android.settings", wib(1, 11, 50))
+            .unwrap()
+    );
+}
+
+#[test]
+fn allowed_app_while_free_stays_open_when_locked() {
+    let mut e = phone_engine_jakarta();
+    e.set_app_allowed("com.google.android.apps.maps", true, wib(1, 9, 0))
+        .unwrap();
+    assert!(
+        !e.is_app_locked("com.google.android.apps.maps", wib(1, 11, 50))
+            .unwrap()
+    );
+}
+
+#[test]
+fn uzur_unlocks_apps() {
+    let mut e = phone_engine_jakarta();
+    e.set_uzur(true, wib(1, 9, 0)).unwrap();
+    assert!(
+        !e.is_app_locked("com.instagram.android", wib(1, 11, 50))
+            .unwrap()
+    );
+}
+
+#[test]
+fn jamak_only_on_dzuhur_or_maghrib() {
+    let mut e = phone_engine_jakarta();
+    assert!(matches!(
+        e.submit_photo(&textured_jpeg(), true, wib(1, 15, 20)),
+        Err(UnlockError::JamakNotAllowed)
+    ));
+}
+
+#[test]
+fn press_done_on_phone_is_wrong_device() {
+    let mut e = phone_engine_jakarta();
+    assert!(matches!(
+        e.press_done(false, wib(1, 11, 50)),
+        Err(UnlockError::WrongDevice)
+    ));
+}
+
+#[test]
+fn proof_between_windows_is_not_locked() {
+    // 06:00: Subuh ended 05:25, Dzuhur locks 11:35.
+    let mut e = phone_engine_jakarta();
+    assert!(matches!(
+        e.submit_photo(&textured_jpeg(), false, wib(1, 6, 0)),
+        Err(UnlockError::NotLocked)
+    ));
+}
+
+#[test]
+fn new_restores_region_from_store() {
+    let store = Store::open_in_memory().unwrap();
+    store.set_last_location(-6.2088, 106.8456).unwrap();
+    let device = DeviceIdentity {
+        id: "phone".into(),
+        kind: DeviceKind::Primary,
+    };
+    let mut e = Engine::new(
+        Config::embedded(),
+        store,
+        Box::new(FakeHttp::empty()),
+        device,
+    );
+    assert!(e.snapshot(wib(1, 9, 0)).unwrap().region.is_some());
 }

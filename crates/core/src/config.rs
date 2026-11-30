@@ -58,6 +58,8 @@ pub struct PhotoConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct AppsConfig {
     pub always_allowed: Vec<String>,
+    /// Lock whenever the phase is Locked; the user cannot allow them (R12).
+    pub never_allowed: Vec<String>,
     pub camera_apps: Vec<String>,
     pub photo_capture_grace_secs: i64,
 }
@@ -100,6 +102,14 @@ impl Config {
         if self.schedule.http_timeout_secs == 0 {
             return bad("schedule.http_timeout_secs harus > 0");
         }
+        if self
+            .apps
+            .never_allowed
+            .iter()
+            .any(|a| self.apps.always_allowed.contains(a))
+        {
+            return bad("apps.never_allowed dan apps.always_allowed tumpang tindih");
+        }
         if self.apps.photo_capture_grace_secs <= 0 {
             return bad("apps.photo_capture_grace_secs harus > 0");
         }
@@ -123,6 +133,15 @@ mod tests {
     fn rejects_lead_above_max() {
         let bad = include_str!("../config/default.toml")
             .replace("default_lead_minutes = 10", "default_lead_minutes = 500");
+        assert!(matches!(
+            Config::from_toml_str(&bad),
+            Err(ConfigError::Invalid(_))
+        ));
+    }
+    #[test]
+    fn rejects_overlapping_app_lists() {
+        let bad = include_str!("../config/default.toml")
+            .replace("never_allowed = [", "never_allowed = [\"com.whatsapp\", ");
         assert!(matches!(
             Config::from_toml_str(&bad),
             Err(ConfigError::Invalid(_))

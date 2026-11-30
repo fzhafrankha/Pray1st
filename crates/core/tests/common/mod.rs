@@ -1,7 +1,7 @@
 //! Engine constructors for integration tests (time/HTTP/JPEG helpers live in `prayer_core::testutil`).
 #![allow(dead_code)]
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use prayer_core::testutil::{FakeHttp, wib};
 use prayer_core::{Config, DeviceIdentity, DeviceKind, Engine, Prayer, PrayerKey, Store};
 
@@ -12,13 +12,17 @@ const AL_MAKKAH_URL: &str =
     "https://api.aladhan.com/v1/calendar/2026/12?latitude=21.4225&longitude=39.8262&method=4";
 
 fn jakarta_engine(http: FakeHttp, id: &str, kind: DeviceKind) -> Engine {
+    jakarta_engine_at(http, id, kind, wib(1, 0, 0))
+}
+
+fn jakarta_engine_at(http: FakeHttp, id: &str, kind: DeviceKind, at: DateTime<Utc>) -> Engine {
     let device = DeviceIdentity {
         id: id.into(),
         kind,
     };
     let store = Store::open_in_memory().unwrap();
     let mut e = Engine::new(Config::embedded(), store, Box::new(http), device);
-    e.set_location(-6.2088, 106.8456, wib(1, 0, 0)).unwrap();
+    e.set_location(-6.2088, 106.8456, at).unwrap();
     e
 }
 
@@ -27,6 +31,16 @@ pub fn phone_engine_jakarta() -> Engine {
         FakeHttp::with(MQ_URL, MYQURAN),
         "phone",
         DeviceKind::Primary,
+    )
+}
+
+/// Phone engine first located (history start) at `at`.
+pub fn phone_engine_jakarta_located_at(at: DateTime<Utc>) -> Engine {
+    jakarta_engine_at(
+        FakeHttp::with(MQ_URL, MYQURAN),
+        "phone",
+        DeviceKind::Primary,
+        at,
     )
 }
 

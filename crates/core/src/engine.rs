@@ -73,6 +73,8 @@ pub enum UnlockError {
 pub enum SettingsError {
     #[error("settings are locked while a lock window is active")]
     Locked,
+    #[error("this app can never be allowed while locked")]
+    NotAllowed,
     #[error(transparent)]
     Store(#[from] StoreError),
 }
@@ -129,6 +131,10 @@ impl Engine {
         lon: f64,
         now: DateTime<Utc>,
     ) -> Result<RegionChange, StoreError> {
+        // History starts at the first located moment; earlier windows are never finalized (R11).
+        if self.store.history_start()?.is_none() {
+            self.store.set_history_start(now)?;
+        }
         if self.region.is_some()
             && let Some(last) = self.store.last_location()?
             && distance_km(last, (lat, lon)) < self.cfg.location.significant_change_km
@@ -156,17 +162,26 @@ impl Engine {
         }
     }
 
-    /// Also finalizes every ended window of yesterday/today that has no record yet.
+    /// Also finalizes every ended window of yesterday/today that has no record yet and whose
+    /// lock started at or after `history_start` (nothing before the first `set_location`).
     pub fn snapshot(&mut self, now: DateTime<Utc>) -> Result<Snapshot, StoreError> {
         let st = self.state(now)?;
-        if let (Some(first), Some(last)) = (st.windows.first(), st.windows.last()) {
+        if let (Some(start), Some(first), Some(last)) = (
+            self.store.history_start()?,
+            st.windows.first(),
+            st.windows.last(),
+        ) {
             let recorded: BTreeSet<PrayerKey> = self
                 .store
                 .records_between(first.key.date, last.key.date)?
                 .into_iter()
                 .map(|(k, _)| k)
                 .collect();
-            for w in st.windows.iter().filter(|w| w.end <= now) {
+            for w in st
+                .windows
+                .iter()
+                .filter(|w| w.lock_start >= start && w.end <= now)
+            {
                 if !recorded.contains(&w.key) {
                     let status = final_status(w.key, &st.events, st.settings.uzur);
                     self.store.put_record(w.key, status)?;
@@ -195,9 +210,12 @@ impl Engine {
         let listed = |list: &[String]| list.iter().any(|a| a == app_id);
         let grace = Duration::seconds(apps.photo_capture_grace_secs);
         let in_grace = self.capture_started.is_some_and(|t| now < t + grace);
+        // never_allowed apps ignore the user's allowed list (R12).
+        let user_allowed =
+            !listed(&apps.never_allowed) && self.store.allowed_apps()?.contains(app_id);
         Ok(!(listed(&apps.always_allowed)
             || (in_grace && listed(&apps.camera_apps))
-            || self.store.allowed_apps()?.contains(app_id)))
+            || user_allowed))
     }
 
     /// Opens the camera grace period (`apps.photo_capture_grace_secs`).
@@ -242,8 +260,7 @@ impl Engine {
     ) -> Result<(), SettingsError> {
         self.ensure_not_locked(now)?;
         let minutes = minutes.min(self.cfg.lock.max_lead_minutes);
-        let i = Prayer::ALL.iter().position(|&p| p == prayer).unwrap_or(0);
-        self.update_settings(now, |s| s.lead_minutes[i] = minutes)
+        self.update_settings(now, |s| s.lead_minutes[prayer as usize] = minutes)
     }
 
     pub fn set_app_allowed(
@@ -252,6 +269,9 @@ impl Engine {
         allowed: bool,
         now: DateTime<Utc>,
     ) -> Result<(), SettingsError> {
+        if allowed && self.cfg.apps.never_allowed.iter().any(|a| a == app_id) {
+            return Err(SettingsError::NotAllowed);
+        }
         self.ensure_not_locked(now)?;
         Ok(self.store.set_app_allowed(app_id, allowed)?)
     }
@@ -267,7 +287,7 @@ impl Engine {
     /// Stored settings, or in-memory defaults (never written until a setter runs).
     fn settings(&self) -> Result<Settings, StoreError> {
         Ok(self.store.settings()?.unwrap_or(Settings {
-            lead_minutes: [self.cfg.lock.default_lead_minutes; 5],
+            lead_minutes: [self.cfg.lock.default_lead_minutes; Prayer::ALL.len()],
             uzur: false,
             updated_at: DateTime::<Utc>::UNIX_EPOCH,
         }))

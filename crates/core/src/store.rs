@@ -32,6 +32,10 @@ CREATE TABLE location (id INTEGER PRIMARY KEY CHECK (id = 1), lat REAL NOT NULL,
 CREATE TABLE outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, json TEXT NOT NULL);
 ";
 
+const SCHEMA_V2: &str = "
+CREATE TABLE history_start (id INTEGER PRIMARY KEY CHECK (id = 1), at TEXT NOT NULL);
+";
+
 fn enc<T: Serialize>(v: &T) -> Result<String, StoreError> {
     match serde_json::to_value(v)? {
         serde_json::Value::String(s) => Ok(s),
@@ -80,6 +84,11 @@ impl Store {
         let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if v < 1 {
             conn.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version = 1; COMMIT;"))?;
+        }
+        if v < 2 {
+            conn.execute_batch(&format!(
+                "BEGIN; {SCHEMA_V2} PRAGMA user_version = 2; COMMIT;"
+            ))?;
         }
         Ok(Store { conn })
     }
@@ -324,6 +333,23 @@ impl Store {
         Ok(())
     }
 
+    /// First moment history is tracked; windows before it are never finalized.
+    pub fn history_start(&self) -> Result<Option<DateTime<Utc>>, StoreError> {
+        let at: Option<String> = self
+            .conn
+            .query_row("SELECT at FROM history_start WHERE id=1", [], |r| r.get(0))
+            .optional()?;
+        at.as_deref().map(dec_time).transpose()
+    }
+
+    pub fn set_history_start(&self, t: DateTime<Utc>) -> Result<(), StoreError> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO history_start VALUES (1, ?1)",
+            params![t.to_rfc3339()],
+        )?;
+        Ok(())
+    }
+
     pub fn enqueue_outbox(&self, kind: &str, json: &str) -> Result<(), StoreError> {
         enq(&self.conn, kind, json)
     }
@@ -439,6 +465,18 @@ mod tests {
         assert_eq!(s.settings().unwrap(), Some(settings()));
         drop(s);
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn history_start_roundtrip_and_v1_migration() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(&format!("{SCHEMA} PRAGMA user_version = 1;"))
+            .unwrap();
+        let s = Store::init(conn).unwrap();
+        assert_eq!(s.history_start().unwrap(), None);
+        let t = DateTime::<Utc>::UNIX_EPOCH + chrono::Duration::hours(5);
+        s.set_history_start(t).unwrap();
+        assert_eq!(s.history_start().unwrap(), Some(t));
     }
 
     #[test]
