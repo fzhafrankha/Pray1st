@@ -339,3 +339,23 @@ fn countdown_does_not_announce_a_lock_that_wont_happen() {
     assert_eq!(c.next, key(1, Prayer::Dzuhur));
     assert_eq!(c.until_lock, None);
 }
+
+#[test]
+fn camera_grace_ignored_while_free() {
+    let mut e = phone_engine_jakarta();
+    e.begin_photo_capture(wib(1, 11, 34)); // Dzuhur locks 11:35
+    assert!(
+        e.is_app_locked("com.android.camera2", wib(1, 11, 35))
+            .unwrap()
+    );
+}
+
+#[test]
+fn camera_grace_ignored_on_linked_device() {
+    let mut l = laptop_engine_jakarta();
+    l.begin_photo_capture(wib(1, 11, 50));
+    assert!(
+        l.is_app_locked("com.android.camera2", wib(1, 11, 51))
+            .unwrap()
+    );
+}

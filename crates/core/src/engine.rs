@@ -253,9 +253,14 @@ impl Engine {
         Ok(!((in_grace && listed(&apps.camera_apps)) || user_allowed))
     }
 
-    /// Opens the camera grace period (`apps.photo_capture_grace_secs`).
+    /// Opens the camera grace period (`apps.photo_capture_grace_secs`). Ignored unless this is
+    /// the Primary device and a lock is active (a store error also ignores it).
     pub fn begin_photo_capture(&mut self, now: DateTime<Utc>) {
-        self.capture_started = Some(now);
+        if self.device.kind == DeviceKind::Primary
+            && self.state(now).is_ok_and(|s| s.active.is_some())
+        {
+            self.capture_started = Some(now);
+        }
     }
 
     /// Primary device only.
