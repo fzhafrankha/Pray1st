@@ -428,8 +428,24 @@ fn runtime_camera_gets_capture_grace() {
     let mut e = phone_engine_jakarta();
     e.set_runtime_camera_apps(vec!["com.vivo.camera".into()]);
     e.begin_photo_capture(wib(1, 11, 50));
+    // Grace is 120 s (apps.photo_capture_grace_secs in config/default.toml): 11:51 in, 11:53 out.
     assert!(!e.is_app_locked("com.vivo.camera", wib(1, 11, 51)).unwrap());
     assert!(e.is_app_locked("com.vivo.camera", wib(1, 11, 53)).unwrap());
+}
+
+#[test]
+fn camera_grace_does_not_unlock_never_allowed_or_other_apps() {
+    let mut e = phone_engine_jakarta();
+    e.set_runtime_camera_apps(vec!["com.android.settings".into()]);
+    e.begin_photo_capture(wib(1, 11, 50));
+    assert!(
+        e.is_app_locked("com.android.settings", wib(1, 11, 51))
+            .unwrap()
+    );
+    assert!(
+        e.is_app_locked("com.instagram.android", wib(1, 11, 51))
+            .unwrap()
+    );
 }
 
 #[test]

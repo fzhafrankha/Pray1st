@@ -104,7 +104,8 @@ struct State {
 /// - `snapshot`: `Err` means a store failure (I/O, or a corrupt event/record/schedule row
 ///   that could not be healed). The shell should keep its last phase and retry; a corrupt
 ///   settings row is not an error (R13: defaults until the next setter rewrites it).
-/// - `is_app_locked`: `always_allowed` apps (WhatsApp, phone, contacts) are fail-open and
+/// - `is_app_locked`: `AlwaysAllowed` apps (config `always_allowed`: WhatsApp, phone, contacts;
+///   plus the runtime allow-list) are fail-open and
 ///   return `Ok(false)` without touching the store. For every other app `Err` is a store
 ///   failure and the shell decides (fail-closed recommended).
 /// - `set_runtime_allowed` / `set_runtime_camera_apps`: in-memory only; each call replaces the
@@ -293,7 +294,8 @@ impl Engine {
         // never_allowed apps ignore the user's allowed list (R12).
         let user_allowed =
             rule != AppRule::NeverAllowed && self.store.allowed_apps()?.contains(app_id);
-        Ok(!((in_grace && is_camera) || user_allowed))
+        let camera_ok = in_grace && is_camera && rule != AppRule::NeverAllowed;
+        Ok(!(camera_ok || user_allowed))
     }
 
     /// Opens the camera grace period (`apps.photo_capture_grace_secs`). Ignored unless this is
