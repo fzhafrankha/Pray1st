@@ -41,11 +41,32 @@ pub fn compute_day(
         OfflineMethod::MuslimWorldLeague => Method::MuslimWorldLeague,
     };
     let params = Configuration::with(method, Madhab::Shafi);
-    let t = [lat, lat.clamp(-MAX_CALC_LATITUDE, MAX_CALC_LATITUDE)]
+    let calc = |d: NaiveDate| {
+        [lat, lat.clamp(-MAX_CALC_LATITUDE, MAX_CALC_LATITUDE)]
+            .into_iter()
+            .find_map(|la| {
+                by_angles(d, la, lon, params).or_else(|| seventh_of_night(d, la, lon, params))
+            })
+    };
+    // salah works on the UTC date; near lon +-180 the local day is a neighbouring UTC date, and
+    // its broken 00:00-UTC band can hit dzuhur there. Take the day whose dzuhur is on `date`;
+    // else shift a neighbouring day onto `date` (times drift < ~1 min/day).
+    let mut fallback = None;
+    let mut t = None;
+    for d in [Some(date), date.pred_opt(), date.succ_opt()]
         .into_iter()
-        .find_map(|la| {
-            by_angles(date, la, lon, params).or_else(|| seventh_of_night(date, la, lon, params))
-        })
+        .flatten()
+    {
+        let Some(c) = calc(d) else { continue };
+        let off = date - c[2].with_timezone(&tz).date_naive();
+        if off.is_zero() {
+            t = Some(c);
+            break;
+        }
+        fallback.get_or_insert(c.map(|x| x + off));
+    }
+    let t = t
+        .or(fallback)
         .ok_or_else(|| SourceError::Parse(format!("no solar times at {lat},{lon} on {date}")))?;
     let ihtiyat = Duration::minutes(spec.ihtiyat_minutes);
     Ok(DaySchedule {
@@ -61,45 +82,59 @@ pub fn compute_day(
     })
 }
 
-/// salah, with a panic meaning "not computable here".
-fn prayer_times(date: NaiveDate, lat: f64, lon: f64, p: Parameters) -> Option<PrayerTimes> {
-    catch_unwind(|| PrayerTimes::new(date, Coordinates::new(lat, lon), p)).ok()
+/// salah's six times (Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha); a panic means "not computable here".
+/// salah also panics, at any latitude, when a time lands within ~1 min of 00:00 UTC (it rounds to
+/// hour 24); then retry with the observer 2/4 min east/west (15 deg = 1 h) and shift the times back.
+fn salah_times(date: NaiveDate, lat: f64, lon: f64, p: Parameters) -> Option<Times> {
+    [(0.0, 0), (0.5, 2), (-0.5, -2), (1.0, 4), (-1.0, -4)]
+        .into_iter()
+        .find_map(|(dlon, shift)| {
+            let t = catch_unwind(|| PrayerTimes::new(date, Coordinates::new(lat, lon + dlon), p))
+                .ok()?;
+            Some(
+                [
+                    Prayer::Fajr,
+                    Prayer::Sunrise,
+                    Prayer::Dhuhr,
+                    Prayer::Asr,
+                    Prayer::Maghrib,
+                    Prayer::Isha,
+                ]
+                .map(|x| t.time(x) + Duration::minutes(shift)),
+            )
+        })
+}
+
+/// No two prayer times may coincide (equal times = zero-length lock windows).
+fn strictly_ordered(v: &Times) -> bool {
+    v.windows(2).all(|w| w[0] < w[1])
 }
 
 fn by_angles(date: NaiveDate, lat: f64, lon: f64, p: Parameters) -> Option<Times> {
-    let t = prayer_times(date, lat, lon, p)?;
-    let v = [
-        Prayer::Fajr,
-        Prayer::Sunrise,
-        Prayer::Dhuhr,
-        Prayer::Asr,
-        Prayer::Maghrib,
-        Prayer::Isha,
-    ]
-    .map(|x| t.time(x));
-    v.is_sorted().then_some(v)
+    let v = salah_times(date, lat, lon, p)?;
+    strictly_ordered(&v).then_some(v)
 }
 
 /// Subuh = sunrise - night/7, Isya = sunset + night/7 (night = sunset to next sunrise).
 fn seventh_of_night(date: NaiveDate, lat: f64, lon: f64, mut p: Parameters) -> Option<Times> {
     p.fajr_angle = SUNRISE_ANGLE;
     p.isha_interval = 1; // skip the Isya angle; replaced below
-    let today = prayer_times(date, lat, lon, p)?;
-    let tomorrow = prayer_times(date.succ_opt()?, lat, lon, p)?;
-    let (sunrise, sunset) = (today.time(Prayer::Sunrise), today.time(Prayer::Maghrib));
-    let night = tomorrow.time(Prayer::Sunrise) - sunset;
+    let today = salah_times(date, lat, lon, p)?;
+    let tomorrow = salah_times(date.succ_opt()?, lat, lon, p)?;
+    let (sunrise, sunset) = (today[1], today[4]);
+    let night = tomorrow[1] - sunset;
     if night <= Duration::zero() || night >= Duration::days(1) {
         return None;
     }
     let v = [
         sunrise - night / 7,
         sunrise,
-        today.time(Prayer::Dhuhr),
-        today.time(Prayer::Asr),
+        today[2],
+        today[3],
         sunset,
         sunset + night / 7,
     ];
-    v.is_sorted().then_some(v)
+    strictly_ordered(&v).then_some(v)
 }
 
 #[cfg(test)]
@@ -157,7 +192,7 @@ mod tests {
 
     fn assert_chronological(d: &DaySchedule) {
         let v = [d.subuh, d.terbit, d.dzuhur, d.ashar, d.maghrib, d.isya];
-        assert!(v.is_sorted() && v[0] < v[5], "not chronological: {d:?}");
+        assert!(strictly_ordered(&v), "not chronological: {d:?}");
     }
 
     fn day(y: i32, m: u32, dd: u32, lat: f64, lon: f64, tz: Tz) -> DaySchedule {
@@ -189,6 +224,22 @@ mod tests {
     fn european_summer_cities_compute() {
         for (lat, lon) in [(48.8566, 2.3522), (52.3676, 4.9041), (59.9139, 10.7522)] {
             assert_chronological(&day(2026, 6, 21, lat, lon, chrono_tz::Europe::Paris));
+        }
+    }
+
+    /// salah places a time that crosses 00:00 UTC on the wrong UTC day (fails 2026 days found by sweep).
+    #[test]
+    fn utc_midnight_crossing_days_compute() {
+        for (y, m, dd, lat, lon, tz) in [
+            (2026, 3, 22, 23.8103, 90.4125, chrono_tz::Asia::Dhaka),
+            (2026, 10, 23, 23.8103, 90.4125, chrono_tz::Asia::Dhaka),
+            (2026, 9, 14, 41.8781, -87.6298, chrono_tz::America::Chicago),
+            (2026, 12, 10, -18.1416, 178.4419, chrono_tz::Pacific::Fiji),
+            (2026, 9, 20, -18.1416, 178.4419, chrono_tz::Pacific::Fiji),
+        ] {
+            let d = day(y, m, dd, lat, lon, tz);
+            assert_chronological(&d);
+            assert_eq!(d.dzuhur.with_timezone(&tz).date_naive(), d.date, "{d:?}");
         }
     }
 
