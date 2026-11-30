@@ -2,8 +2,10 @@ pub mod aladhan;
 pub mod myquran;
 pub mod offline;
 
-use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
+
+use crate::model::DaySchedule;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SourceError {
@@ -18,6 +20,23 @@ pub enum SourceError {
 impl From<crate::http::HttpError> for SourceError {
     fn from(e: crate::http::HttpError) -> Self {
         SourceError::Http(e.0)
+    }
+}
+
+/// Rejects a day whose times are not strictly subuh < terbit < dzuhur < ashar < maghrib < isya.
+/// An Isya before noon that precedes Maghrib is past local midnight (high latitudes): next day.
+pub(crate) fn chronological(mut d: DaySchedule) -> Result<DaySchedule, SourceError> {
+    if d.isya <= d.maghrib && d.isya.with_timezone(&d.tz).hour() < 12 {
+        d.isya += Duration::days(1);
+    }
+    let v = [d.subuh, d.terbit, d.dzuhur, d.ashar, d.maghrib, d.isya];
+    if v.windows(2).all(|p| p[0] < p[1]) {
+        Ok(d)
+    } else {
+        Err(SourceError::Parse(format!(
+            "times out of order on {}",
+            d.date
+        )))
     }
 }
 

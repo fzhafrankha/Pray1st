@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 use chrono_tz::Tz;
 use serde::Deserialize;
 
-use super::{SourceError, local_to_utc};
+use super::{SourceError, chronological, local_to_utc};
 use crate::http::HttpGet;
 use crate::model::{DaySchedule, Source};
 
@@ -74,7 +74,7 @@ pub fn fetch_month(
                 let date = NaiveDate::parse_from_str(&d.date.gregorian.date, "%d-%m-%Y")
                     .map_err(|e| SourceError::Parse(format!("bad date: {e}")))?;
                 let t = |s: &str| local_to_utc(tz, date, s.split(' ').next().unwrap_or(s));
-                Ok(DaySchedule {
+                chronological(DaySchedule {
                     date,
                     tz,
                     subuh: t(&d.timings.fajr)?,
@@ -183,5 +183,22 @@ mod tests {
             FIXTURE,
         );
         assert!(fetch_month(&http, "https://y", -6.2088, 106.8456, 20, 2026, 12).is_ok());
+    }
+
+    #[test]
+    fn out_of_order_times_are_parse_error() {
+        let body = FIXTURE.replacen("\"12:10 (+03)\"", "\"16:10 (+03)\"", 1);
+        assert!(matches!(run(&body), Err(SourceError::Parse(_))));
+    }
+
+    #[test]
+    fn isya_after_midnight_rolls_to_next_day() {
+        // High latitudes: Isya past local midnight is printed on the same date.
+        let body = FIXTURE.replacen("\"19:07 (+03)\"", "\"00:30 (+03)\"", 1);
+        let days = run(&body).unwrap();
+        assert_eq!(
+            days[0].isya,
+            Utc.with_ymd_and_hms(2026, 12, 1, 21, 30, 0).unwrap()
+        );
     }
 }

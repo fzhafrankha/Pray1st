@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 use chrono_tz::Tz;
 use serde::Deserialize;
 
-use super::{SourceError, local_to_utc};
+use super::{SourceError, chronological, local_to_utc};
 use crate::http::HttpGet;
 use crate::model::{DaySchedule, Source};
 
@@ -53,7 +53,7 @@ pub fn fetch_month(
         .map(|d| {
             let date = NaiveDate::parse_from_str(&d.date, "%Y-%m-%d")
                 .map_err(|e| SourceError::Parse(format!("bad date {:?}: {e}", d.date)))?;
-            Ok(DaySchedule {
+            chronological(DaySchedule {
                 date,
                 tz,
                 subuh: local_to_utc(tz, date, &d.subuh)?,
@@ -187,6 +187,27 @@ mod tests {
                 chrono_tz::Asia::Jakarta
             ),
             Err(SourceError::Http(_))
+        ));
+    }
+
+    #[test]
+    fn out_of_order_times_are_parse_error() {
+        let body = include_str!("../../tests/fixtures/myquran_1301_2026_12.json").replacen(
+            "\"11:45\"",
+            "\"16:45\"",
+            1,
+        );
+        let http = FakeHttp::with(URL, &body);
+        assert!(matches!(
+            fetch_month(
+                &http,
+                "https://x",
+                "1301",
+                2026,
+                12,
+                chrono_tz::Asia::Jakarta
+            ),
+            Err(SourceError::Parse(_))
         ));
     }
 }
