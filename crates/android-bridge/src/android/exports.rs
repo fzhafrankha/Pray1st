@@ -1,0 +1,111 @@
+//! JNI exports for `object Native` (Kotlin). Every body runs inside `catch_unwind`.
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
+
+use chrono::Utc;
+use jni::JNIEnv;
+use jni::objects::{JObject, JString};
+use jni::sys::{jboolean, jdouble, jstring};
+use prayer_core::RegionChange;
+
+use super::{OfflineHttp, init_logging};
+use crate::app::{APP, App, app, lock_decision};
+
+/// Runs `f`; a panic is logged and replaced by `default` so it never reaches the JVM.
+fn guard<T>(name: &str, default: T, f: impl FnOnce() -> T) -> T {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| {
+        log::error!("{name} panicked");
+        default
+    })
+}
+
+fn jstr(env: &mut JNIEnv, s: &JString) -> String {
+    env.get_string(s).map(Into::into).unwrap_or_default()
+}
+
+/// Creates the process `App` once. Panic default: no-op (logged).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_init(
+    mut env: JNIEnv,
+    _this: JObject,
+    files_dir: JString,
+    device_id: JString,
+) {
+    guard("init", (), || {
+        init_logging();
+        if APP.get().is_some() {
+            return;
+        }
+        let files = jstr(&mut env, &files_dir);
+        let id = jstr(&mut env, &device_id);
+        match App::new(Path::new(&files), &id, Box::new(OfflineHttp), Utc::now()) {
+            Ok(a) => {
+                let snap = a.engine().snapshot(a.now());
+                let region = snap
+                    .ok()
+                    .and_then(|s| s.region)
+                    .map_or("none".into(), |r| r.key());
+                let _ = APP.set(a);
+                log::info!("engine ready device={id} region={region}");
+            }
+            Err(e) => log::error!("engine init failed: {e}"),
+        }
+    })
+}
+
+/// Lock decision for a foreground package. Panic default: true (fail-closed).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_isAppLocked(
+    mut env: JNIEnv,
+    _this: JObject,
+    pkg: JString,
+) -> jboolean {
+    guard("isAppLocked", 1, || {
+        let pkg = jstr(&mut env, &pkg);
+        let locked = lock_decision(app().map(|a| a.engine().is_app_locked(&pkg, a.now())));
+        log::info!("isAppLocked({pkg}) -> {locked}");
+        jboolean::from(locked)
+    })
+}
+
+/// Location fix from the OS. Panic default: no-op (logged).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_setLocation(
+    _env: JNIEnv,
+    _this: JObject,
+    lat: jdouble,
+    lon: jdouble,
+) {
+    guard("setLocation", (), || {
+        let Some(a) = app() else {
+            return log::error!("location {lat},{lon} dropped: no engine");
+        };
+        match a.engine().set_location(lat, lon, a.now()) {
+            Ok(RegionChange::Changed(r)) => {
+                log::info!("location {lat},{lon} -> changed {}", r.key())
+            }
+            Ok(RegionChange::Unchanged) => log::info!("location {lat},{lon} -> unchanged"),
+            Err(e) => log::warn!("location rejected: {e}"),
+        }
+    })
+}
+
+/// Debug clock jump (`lock|prelock|proof|end|reset|+N|-N`); returns the log line.
+/// Panic default: null string.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_debugJump(
+    mut env: JNIEnv,
+    _this: JObject,
+    cmd: JString,
+) -> jstring {
+    guard("debugJump", std::ptr::null_mut(), || {
+        let cmd = jstr(&mut env, &cmd);
+        let line = app().map_or_else(
+            || format!("debug jump={cmd} ignored"),
+            |a| a.debug_jump(&cmd),
+        );
+        log::info!("{line}");
+        env.new_string(line)
+            .map_or(std::ptr::null_mut(), JString::into_raw)
+    })
+}

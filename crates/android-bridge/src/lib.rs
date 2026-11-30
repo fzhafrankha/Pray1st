@@ -1,0 +1,10 @@
+//! Android shell bridge: one `App` (one `prayer_core::Engine`) per process, exposed to Kotlin
+//! via JNI and rendered with Slint. Logic lives in host-testable modules; `android/` is glue.
+pub mod app;
+pub mod clock;
+pub mod config;
+
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(test)]
+mod testsupport;

@@ -1,0 +1,9 @@
+# Android shell tuning surface (core tunables stay in crates/core/config/default.toml).
+
+[ui]
+# Slint screen refresh period.
+tick_ms = 1000
+
+[debug]
+# Debug-build clock jumps land this far past (or before, for prelock) the target instant.
+jump_margin_secs = 30

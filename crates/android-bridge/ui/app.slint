@@ -1,0 +1,14 @@
+export enum Screen { home, lock, settings, history, onboarding }
+
+export component AppWindow inherits Window {
+    in property <Screen> screen;
+    in property <string> status;
+    background: #0f2a22;
+    VerticalLayout {
+        padding: 32px;
+        spacing: 16px;
+        Text { text: "Pengingat Sholat"; font-size: 28px; color: #e8d9a8; }
+        Text { text: root.status; font-size: 18px; color: white; wrap: word-wrap; }
+        Rectangle { }
+    }
+}

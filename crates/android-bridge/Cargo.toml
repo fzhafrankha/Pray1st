@@ -1,0 +1,27 @@
+[package]
+name = "prayer-android"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "prayer_android"
+crate-type = ["cdylib"]
+
+[dependencies]
+prayer-core = { path = "../core" }
+chrono = "0.4"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.1", features = ["backend-android-activity-06"] }
+jni = "0.21"
+log = "0.4"
+android_logger = "0.15"
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[dev-dependencies]
+prayer-core = { path = "../core", features = ["testutil"] }
