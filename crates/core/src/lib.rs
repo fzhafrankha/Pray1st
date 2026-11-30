@@ -1,5 +1,6 @@
 pub mod config;
 pub mod http;
+pub mod lock;
 pub mod model;
 pub mod records;
 pub mod region;
