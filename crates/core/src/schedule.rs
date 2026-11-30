@@ -56,7 +56,9 @@ impl ScheduleService<'_> {
     }
 
     /// Fills the month into the cache. Skips when every day is cached and none is `Offline`.
-    /// Never fails on network/source errors: missing days are computed offline.
+    /// Never fails on network/source errors: missing days are computed offline, and a day the
+    /// offline calculation rejects (non-finite location only, R14) is skipped, not the month.
+    /// A `month` outside 1..=12 (or an unrepresentable year) is a no-op returning `Offline`.
     pub fn ensure_month(
         &self,
         region: &Region,
@@ -64,6 +66,9 @@ impl ScheduleService<'_> {
         month: u32,
     ) -> Result<Source, StoreError> {
         let dates = month_dates(year, month);
+        if dates.is_empty() {
+            return Ok(Source::Offline);
+        }
         let mut existing = Vec::new();
         for &d in &dates {
             existing.push(self.cached(region, d)?);
@@ -84,9 +89,9 @@ impl ScheduleService<'_> {
             if out.iter().any(|o| o.date == *d) {
                 continue;
             }
-            if old.is_none() {
-                let day = offline::compute_day(*d, region.lat, region.lon, region.tz, spec)
-                    .map_err(|e| StoreError::Corrupt(format!("offline {d}: {e}")))?;
+            if old.is_none()
+                && let Ok(day) = offline::compute_day(*d, region.lat, region.lon, region.tz, spec)
+            {
                 out.push(day);
             }
         }
@@ -287,5 +292,43 @@ mod tests {
             Err(StoreError::Corrupt(_))
         ));
         assert_eq!(svc.day(&jakarta(), dec1()).unwrap().source, Source::Offline);
+    }
+
+    #[test]
+    fn invalid_month_is_noop() {
+        let (cfg, store) = (Config::embedded(), Store::open_in_memory().unwrap());
+        let http = FakeHttp::empty();
+        let svc = ScheduleService {
+            cfg: &cfg,
+            http: &http,
+            store: &store,
+        };
+        for m in [0, 13] {
+            assert_eq!(
+                svc.ensure_month(&jakarta(), 2026, m).unwrap(),
+                Source::Offline
+            );
+        }
+    }
+
+    #[test]
+    fn high_latitude_month_fills_offline() {
+        let (cfg, store) = (Config::embedded(), Store::open_in_memory().unwrap());
+        let http = FakeHttp::empty();
+        let svc = ScheduleService {
+            cfg: &cfg,
+            http: &http,
+            store: &store,
+        };
+        let london = Region {
+            country: "GB".into(),
+            tz: chrono_tz::Europe::London,
+            kabkota: None,
+            lat: 51.5074,
+            lon: -0.1278,
+        };
+        svc.ensure_month(&london, 2026, 6).unwrap();
+        let jun21 = NaiveDate::from_ymd_opt(2026, 6, 21).unwrap();
+        assert_eq!(svc.day(&london, jun21).unwrap().source, Source::Offline);
     }
 }
