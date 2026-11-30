@@ -1,0 +1,37 @@
+[lock]
+default_lead_minutes = 10
+max_lead_minutes = 120
+
+[schedule]
+myquran_base = "https://api.myquran.com/v2"
+aladhan_base = "https://api.aladhan.com/v1"
+http_timeout_secs = 10
+months_ahead = 1
+default_method = "MWL"
+
+[methods.ID]
+aladhan_id = 20
+offline = "Singapore"
+ihtiyat_minutes = 2
+
+[methods.SA]
+aladhan_id = 4
+offline = "UmmAlQura"
+ihtiyat_minutes = 0
+
+[methods.MWL]
+aladhan_id = 3
+offline = "MuslimWorldLeague"
+ihtiyat_minutes = 0
+
+[photo]
+min_mean_luma = 40
+min_luma_stddev = 12
+
+[apps]
+always_allowed = ["com.whatsapp", "com.whatsapp.w4b", "com.android.dialer", "com.google.android.dialer", "com.android.contacts", "com.google.android.contacts", "com.android.server.telecom", "id.prayerreminder.app", "WhatsApp", "PrayerReminder"]
+camera_apps = ["com.android.camera", "com.android.camera2", "com.google.android.GoogleCamera", "com.sec.android.app.camera", "com.oppo.camera", "com.miui.camera"]
+photo_capture_grace_secs = 120
+
+[location]
+significant_change_km = 5.0
