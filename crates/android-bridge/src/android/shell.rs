@@ -92,13 +92,15 @@ pub fn installed_apps(app: &AndroidApp) -> Result<Vec<(String, String)>, jni::er
             &[],
         )?
         .l()?;
-        let arr = JObjectArray::from(arr);
         let mut env = env(app)?;
-        let n = env.get_array_length(&arr)?;
+        // Freed as we go: this thread never returns to Java, so local refs would pile up.
+        let arr = env.auto_local(JObjectArray::from(arr));
+        let n = env.get_array_length(&*arr)?;
         (0..n)
             .map(|i| {
-                let s = env.get_object_array_element(&arr, i)?;
-                Ok(env.get_string(&JString::from(s))?.into())
+                let s = env.get_object_array_element(&*arr, i)?;
+                let s = env.auto_local(JString::from(s));
+                Ok(env.get_string(&s)?.into())
             })
             .collect()
     };

@@ -18,7 +18,7 @@ import android.util.Log
  * fix arrived within the config timeout; it is never continuous.
  */
 object Locator {
-    private const val TAG = "Prayer"
+    private const val TAG = "PrayerKt"
     private var started = false
     private var fallbackArmed = false
     private var freshFixSeen = false

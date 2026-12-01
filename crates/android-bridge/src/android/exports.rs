@@ -106,7 +106,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_init(
                     .and_then(|s| s.region)
                     .map_or("none".into(), |r| r.key());
                 let _ = APP.set(a);
-                log::info!("engine ready device={id} region={region}");
+                log::info!("engine ready region={region}");
             }
             Err(e) => log::error!("engine init failed: {e}"),
         }
@@ -244,7 +244,8 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_isAppLocked(
     guard("isAppLocked", 1, || {
         let pkg = jstr(&mut env, &pkg);
         let locked = lock_decision(app().map(|a| a.engine().is_app_locked(&pkg, a.now())));
-        log::info!("isAppLocked({pkg}) -> {locked}");
+        // Debug: the foreground app is private; the logger (Info) drops it in every build.
+        log::debug!("isAppLocked({pkg}) -> {locked}");
         jboolean::from(locked)
     })
 }
@@ -259,13 +260,12 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_setLocation(
 ) {
     guard("setLocation", (), || {
         let Some(a) = app() else {
-            return log::error!("location {lat},{lon} dropped: no engine");
+            return log::error!("location dropped: no engine");
         };
         match a.engine().set_location(lat, lon, a.now()) {
-            Ok(RegionChange::Changed(r)) => {
-                log::info!("location {lat},{lon} -> changed {}", r.key())
-            }
-            Ok(RegionChange::Unchanged) => log::info!("location {lat},{lon} -> unchanged"),
+            // Coordinates stay out of logcat; the region key is coarse enough.
+            Ok(RegionChange::Changed(r)) => log::info!("location -> changed {}", r.key()),
+            Ok(RegionChange::Unchanged) => log::info!("location -> unchanged"),
             Err(e) => log::warn!("location rejected: {e}"),
         }
     })
