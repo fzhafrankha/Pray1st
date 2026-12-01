@@ -59,9 +59,11 @@ object Shell {
     @JvmStatic
     fun permissionState(activity: Activity): BooleanArray {
         val lock = ComponentName(activity, LockService::class.java)
-        // Stored as `pkg/.Short` or `pkg/full.Name`: compare parsed component names.
+        // Stored as `pkg/.Short` or `pkg/full.Name`: compare parsed component names. Switched on
+        // but not bound (e.g. "Stop" in active apps, API 33+, which Android does not undo) is
+        // reported as off, so Home asks the user to switch it off and on again.
         val a11y = Settings.Secure.getString(activity.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            .orEmpty().split(':').any { ComponentName.unflattenFromString(it) == lock }
+            .orEmpty().split(':').any { ComponentName.unflattenFromString(it) == lock } && LockService.instance != null
         val notifications = if (Build.VERSION.SDK_INT >= 33) {
             granted(activity, Manifest.permission.POST_NOTIFICATIONS)
         } else {

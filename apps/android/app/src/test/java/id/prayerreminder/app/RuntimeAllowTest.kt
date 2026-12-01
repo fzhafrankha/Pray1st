@@ -7,12 +7,12 @@ import org.junit.Test
 import java.io.File
 
 class RuntimeAllowTest {
-    @Test fun allowListHasSelfSystemUiPowerMenuLaunchersAndImes() {
+    @Test fun allowListHasSelfSystemUiPowerMenuLaunchersAndPhoneApps() {
         val l = RuntimeAllow.allowList("id.prayerreminder.app",
             listOf("com.google.android.apps.nexuslauncher", "com.android.settings"),
-            listOf("com.google.android.inputmethod.latin"))
+            listOf("com.oem.dialer", "com.oem.contacts"))
         assertTrue(l.toList().containsAll(listOf("id.prayerreminder.app", "com.android.systemui", "android",
-            "com.google.android.apps.nexuslauncher", "com.google.android.inputmethod.latin")))
+            "com.google.android.apps.nexuslauncher", "com.oem.dialer", "com.oem.contacts")))
     }
 
     @Test fun allowListHasNoDuplicates() {
@@ -20,9 +20,32 @@ class RuntimeAllowTest {
         assertEquals(l.size, l.toSet().size)
     }
 
-    // Ruling T4c: system dialogs/chooser ("android") are overlays too.
-    @Test fun overlaysAreImesSystemUiAndSystemDialogs() {
-        assertEquals(setOf("ime", "com.android.systemui", "android"), RuntimeAllow.overlays(listOf("ime")))
+    // Ruling T4c: system dialogs/chooser ("android") are overlays too. Keyboards are filtered
+    // before (isKeyboardWindow), so they are no overlay (final review: T4a superseded).
+    @Test fun overlaysAreSystemUiAndSystemDialogs() {
+        assertEquals(setOf("com.android.systemui", "android"), RuntimeAllow.overlays)
+    }
+
+    // Final review: the Google voice-typing IME is owned by the Google app; only its keyboard
+    // windows are spared, its activities (search, in-app browser) are judged.
+    private val google = "com.google.android.googlequicksearchbox"
+    private val imes = setOf(google, "com.google.android.inputmethod.latin")
+    private val activities = setOf("$google/com.google.android.apps.search.googleapp.activity.GoogleAppActivity")
+    private val isActivity = { pkg: String, cls: String -> "$pkg/$cls" in activities }
+
+    @Test fun keyboardWindowsOfImePackagesAreSpared() {
+        assertTrue(RuntimeAllow.isKeyboardWindow(google, "android.inputmethodservice.SoftInputWindow", imes, isActivity))
+        assertTrue(RuntimeAllow.isKeyboardWindow("com.google.android.inputmethod.latin", "android.widget.FrameLayout", imes, isActivity))
+        assertTrue(RuntimeAllow.isKeyboardWindow(google, null, imes, isActivity))
+    }
+
+    @Test fun activitiesOfImePackagesAreJudged() {
+        assertFalse(RuntimeAllow.isKeyboardWindow(google,
+            "com.google.android.apps.search.googleapp.activity.GoogleAppActivity", imes, isActivity))
+    }
+
+    @Test fun nonImePackagesAreNeverKeyboardWindows() {
+        assertFalse(RuntimeAllow.isKeyboardWindow("com.android.chrome", null, imes, isActivity))
     }
 
     // Ruling T4b: a "locked" verdict may come from a stale allow-list; refresh once and re-ask.
@@ -50,6 +73,8 @@ class RuntimeAllowTest {
     @Test fun a11yDescriptionIsExact() {
         val xml = File("src/main/res/values/strings.xml").readText()
         assertTrue(xml.contains("<string name=\"a11y_desc\">Mengunci aplikasi yang kamu pilih saat " +
-            "waktu sholat. Tidak membaca isi layar, ketikan, atau pesan.</string>"))
+            "waktu sholat. Melihat aplikasi dan jendela mana yang tampil di layar, dan bisa menutup " +
+            "jendela mengambang aplikasi yang terkunci. Tidak membaca isi layar, ketikan, atau pesan. " +
+            "Data aksesibilitas tidak dikirim ke mana pun.</string>"))
     }
 }

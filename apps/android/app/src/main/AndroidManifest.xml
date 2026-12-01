@@ -24,11 +24,19 @@
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
-        <!-- RuntimeAllow: every launcher and keyboard must stay unlocked. -->
+        <!-- RuntimeAllow: every launcher, dialer and contacts app must stay unlocked. -->
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="vnd.android.cursor.dir/contact" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <!-- LockService: keyboard windows are told apart from the IME package's activities. -->
         <intent>
             <action android:name="android.view.InputMethod" />
         </intent>

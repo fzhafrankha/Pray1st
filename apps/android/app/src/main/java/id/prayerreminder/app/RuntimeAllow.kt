@@ -2,13 +2,17 @@ package id.prayerreminder.app
 
 import android.content.Context
 import android.content.Intent
+import android.provider.ContactsContract
 import android.provider.MediaStore
+import android.telecom.TelecomManager
 import android.view.inputmethod.InputMethodManager
 
 /**
- * Device-specific packages that must never be locked (launchers, keyboards, SystemUI, the
- * power menu) and the camera apps allowed during a photo capture. Pushed to the Engine at
- * runtime because their names differ per device.
+ * Device-specific packages that must never be locked (launchers, SystemUI, the power menu, the
+ * default dialer and contacts apps) and the camera apps allowed during a photo capture. Pushed
+ * to the Engine at runtime because their names differ per device. Keyboards are not on the
+ * list: their owner package can be a full app (Google voice typing is the Google app), so only
+ * their keyboard windows are spared ([isKeyboardWindow]).
  */
 object RuntimeAllow {
     private const val SYSTEM_UI = "com.android.systemui"
@@ -16,11 +20,22 @@ object RuntimeAllow {
     /** Package of the power menu and other system dialogs. */
     private const val SYSTEM_DIALOGS = "android"
 
-    fun allowList(ownPkg: String, homePkgs: List<String>, imePkgs: List<String>): Array<String> =
-        (listOf(ownPkg, SYSTEM_UI, SYSTEM_DIALOGS) + homePkgs + imePkgs).distinct().toTypedArray()
+    /** Window class of a soft keyboard (InputMethodService). */
+    private const val SOFT_INPUT_WINDOW = "android.inputmethodservice.SoftInputWindow"
 
-    /** Windows drawn over the app underneath (keyboard, shade, chooser, system dialogs). */
-    fun overlays(imePkgs: List<String>): Set<String> = imePkgs.toSet() + SYSTEM_UI + SYSTEM_DIALOGS
+    fun allowList(ownPkg: String, homePkgs: List<String>, phonePkgs: List<String>): Array<String> =
+        (listOf(ownPkg, SYSTEM_UI, SYSTEM_DIALOGS) + homePkgs + phonePkgs).distinct().toTypedArray()
+
+    /** Windows drawn over the app underneath (shade, chooser, system dialogs). */
+    val overlays: Set<String> = setOf(SYSTEM_UI, SYSTEM_DIALOGS)
+
+    /**
+     * A keyboard's own window (not an Activity of its package): never judged, never replaces
+     * the app underneath, so typing in an allowed app is never locked. Activities of a keyboard
+     * package (the Google app, keyboard settings) are judged like any app.
+     */
+    fun isKeyboardWindow(pkg: String, cls: String?, imes: Set<String>, isActivity: (String, String) -> Boolean): Boolean =
+        pkg in imes && (cls == null || cls == SOFT_INPUT_WINDOW || !isActivity(pkg, cls))
 
     /**
      * A locked verdict may come from a stale list (a launcher or keyboard added since the last
@@ -32,13 +47,19 @@ object RuntimeAllow {
         return isLocked(pkg)
     }
 
-    fun imes(ctx: Context): List<String> =
-        ctx.getSystemService(InputMethodManager::class.java).enabledInputMethodList.map { it.packageName }
+    fun imes(ctx: Context): Set<String> =
+        ctx.getSystemService(InputMethodManager::class.java).enabledInputMethodList.map { it.packageName }.toSet()
+
+    /** Default dialer plus every dialer and contacts app (emergency calls must stay reachable). */
+    fun phoneApps(ctx: Context): List<String> =
+        listOfNotNull(ctx.getSystemService(TelecomManager::class.java)?.defaultDialerPackage) +
+            packagesFor(ctx, Intent(Intent.ACTION_DIAL)) +
+            packagesFor(ctx, Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))
 
     /** Every launcher, including Settings' FallbackHome (still locked: never_allowed in core). */
     fun collect(ctx: Context): Array<String> {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        return allowList(ctx.packageName, packagesFor(ctx, home), imes(ctx))
+        return allowList(ctx.packageName, packagesFor(ctx, home), phoneApps(ctx))
     }
 
     fun cameras(ctx: Context): Array<String> =
