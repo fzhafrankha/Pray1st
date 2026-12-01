@@ -1,4 +1,4 @@
-# Desain: Pengingat Sholat dengan Pengunci Aplikasi
+# Desain: Pray1st dengan Pengunci Aplikasi
 
 Tanggal: 2026-12-01
 Status: disetujui pengguna (2026-12-01)

@@ -1,6 +1,6 @@
-# QA desain — Pengingat Sholat ("Waktu Tenang")
+# QA desain — Pray1st ("Waktu Tenang")
 
-- **Proyek:** Pengingat Sholat (Android, Slint 1.19.1 + Rust + Kotlin)
+- **Proyek:** Pray1st (Android, Slint 1.19.1 + Rust + Kotlin)
 - **Tanggal:** 2026-12-01
 - **Diperiksa terhadap:** usulan versi 1 yang disetujui 2026-12-01 (`approval.md`), `design-brief.md`, `design-tokens.md` + `tokens.json`, `motion-specification.md` (semuanya 2026-12-01)
 
@@ -31,7 +31,7 @@ Semua layar yang diubah dirender di emulator Android `Pixel_API_35` (API 35, 108
 |---|---|---|
 | Build | `./gradlew :app:testDebugUnitTest assembleDebug assembleRelease` | lulus |
 | Tes Rust | `cargo test --workspace` | lulus (215 tes) |
-| Lint | `cargo clippy --workspace --all-targets -- -D warnings`; `cargo ndk -t arm64-v8a clippy -p prayer-android -- -D warnings`; `cargo fmt --check` | lulus, 0 peringatan |
+| Lint | `cargo clippy --workspace --all-targets -- -D warnings`; `cargo ndk -t arm64-v8a clippy -p pray1st-android -- -D warnings`; `cargo fmt --check` | lulus, 0 peringatan |
 | Kontras | `scripts/color-contrast-check.py --tokens docs/design/tokens.json` | 58 pasangan, 0 gagal |
 | Pindai sumber | `scripts/design-audit.py scan .` | 3 sinyal "review": (1) literal warna di vektor ikon launcher dan `ic_stat.xml` — wajar, vektor Android tidak bisa membaca token Slint (cermin terdokumentasi); (2) 42 nilai warna — semua di `theme.slint`, `tokens.json`, ikon; (3) `padding-left/right` — Slint tidak punya start/end, RTL di luar cakupan. Tidak ada literal hex di luar `theme.slint` (dicek `grep`). |
 

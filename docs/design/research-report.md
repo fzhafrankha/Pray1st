@@ -1,8 +1,8 @@
-# Laporan riset desain — Pengingat Sholat
+# Laporan riset desain — Pray1st
 
 > **Catatan arsip (docs/design):** disalin dari draf Fase 1–2 (2026-12-01). Gambar dan tangkapan layar yang disebut (`refs/`, `i1.png`, `i3.png`, `i4.png`, `s9.png`) ada di folder kerja sesi di luar repo; screenshot toko pihak ketiga sengaja **tidak** disimpan di repo.
 
-- **Proyek:** Pengingat Sholat (Android, Slint 1.19.1; desktop menyusul)
+- **Proyek:** Pray1st (Android, Slint 1.19.1; desktop menyusul)
 - **Tanggal akses semua sumber:** 2026-12-01
 - **Folder bukti:** folder kerja sesi `scratchpad/design/refs/` (di luar repo) (gambar toko aplikasi diunduh untuk dianalisis saja; **jangan dimasukkan ke repo** — hak cipta milik pemiliknya).
 

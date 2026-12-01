@@ -1,8 +1,8 @@
-# Token desain — Pengingat Sholat ("Waktu Tenang")
+# Token desain — Pray1st ("Waktu Tenang")
 
-> **Digantikan (2026-12-01):** nilai warna, huruf, dan radius kini dari desain Figma "Prayer1st" — lihat `tokens.json` dan `figma-implementation.md`. Isi di bawah adalah catatan "Waktu Tenang".
+> **Digantikan (2026-12-01):** nilai warna, huruf, dan radius kini dari desain Figma "Pray1st" — lihat `tokens.json` dan `figma-implementation.md`. Isi di bawah adalah catatan "Waktu Tenang".
 
-- **Proyek:** Pengingat Sholat (Android sekarang; desktop Slint menyusul)
+- **Proyek:** Pray1st (Android sekarang; desktop Slint menyusul)
 - **Tanggal:** 2026-12-01
 - **Berdasarkan:** Pilihan A "Waktu Tenang", disetujui 2026-12-01 (`approval.md`)
 - **Sumber kebenaran:** `docs/design/tokens.json` (warna, dicek skrip kontras) + dokumen ini (huruf, jarak, bentuk, ukuran, gerak)

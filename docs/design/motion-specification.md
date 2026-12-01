@@ -1,6 +1,6 @@
-# Spesifikasi gerak — Pengingat Sholat ("Waktu Tenang")
+# Spesifikasi gerak — Pray1st ("Waktu Tenang")
 
-- **Proyek:** Pengingat Sholat (Slint 1.19.1, Android; desktop menyusul)
+- **Proyek:** Pray1st (Slint 1.19.1, Android; desktop menyusul)
 - **Tanggal:** 2026-12-01
 - **Sifat gerak (dari arah yang disetujui):** singkat dan tenang; tidak ada yang memantul. Respons tekan 80 ms masuk / 160 ms keluar. Pindah layar: pudar 150 ms. Layar kunci muncul **tanpa animasi**. Angka hitung mundur **tidak** dianimasikan.
 

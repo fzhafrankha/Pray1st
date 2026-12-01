@@ -1,8 +1,8 @@
-# Analisis proyek — Pengingat Sholat (Prayer Reminder)
+# Analisis proyek — Pray1st
 
 > **Catatan arsip (docs/design):** disalin dari draf Fase 1–2 (2026-12-01). Gambar dan tangkapan layar yang disebut (`refs/`, `i1.png`, `i3.png`, `i4.png`, `s9.png`) ada di folder kerja sesi di luar repo; screenshot toko pihak ketiga sengaja **tidak** disimpan di repo.
 
-- **Proyek:** Pengingat Sholat — repo ini, branch `main` (commit `056aa3d`)
+- **Proyek:** Pray1st — repo ini, branch `main` (commit `056aa3d`)
 - **Tanggal:** 2026-12-01
 - **Mode:** Full design — perombakan UI/UX menyeluruh; identitas visual belum pernah diputuskan (UI sekarang = gaya bawaan widget Slint + beberapa warna literal).
 - **Permintaan:** desain ulang UI/UX penuh aplikasi Android; desain yang sama nanti dipakai ulang di desktop (Slint).
@@ -14,7 +14,7 @@
 - **Pengguna:** muslim Indonesia (sebagian besar), satu orang mendisiplinkan dirinya sendiri. Bahasa Indonesia + English. Jam ikut setelan 12/24 jam sistem.
 - **Konteks pakai:** (a) melirik layar utama — "sholat berikutnya jam berapa, berapa lama lagi, kunci mulai kapan"; (b) **layar kunci** muncul saat sedang membuka aplikasi lain — momen paling emosional (terganggu, mungkin kesal, mungkin sedang buru-buru); (c) sesekali pengaturan; (d) melihat riwayat 30 hari sebagai jurnal.
 - **Tugas inti:** lihat jadwal + hitung mundur; buka kunci dengan foto (opsi jamak); atur menit kunci, mode uzur, aplikasi yang dikunci, bahasa; lihat riwayat; lengkapi izin.
-- **Sumber:** `docs/superpowers/specs/2026-12-01-prayer-reminder-app-lock-design.md`, `crates/android-bridge/src/i18n.rs`, file `.slint`, tangkapan layar HP asli (i3, i4, i1, s9).
+- **Sumber:** `docs/superpowers/specs/2026-12-01-pray1st-app-lock-design.md`, `crates/android-bridge/src/i18n.rs`, file `.slint`, tangkapan layar HP asli (i3, i4, i1, s9).
 
 ## 2. Profil teknis
 
@@ -22,7 +22,7 @@
 |---|---|---|
 | UI framework | Slint **=1.19.1** (dikunci versi pasti), backend `backend-android-activity-06` | `crates/android-bridge/Cargo.toml` |
 | Edisi bahasa Slint | tidak diset → bawaan compiler; jangan diubah saat desain | `build.rs` (`slint_build::compile("ui/app.slint")`) |
-| Bahasa | Rust (view model + logika), Slint (markup), Kotlin (shim Android) | `crates/android-bridge/src/*.rs`, `apps/android/app/src/main/java/id/prayerreminder/app/*.kt` |
+| Bahasa | Rust (view model + logika), Slint (markup), Kotlin (shim Android) | `crates/android-bridge/src/*.rs`, `apps/android/app/src/main/java/id/pray1st/app/*.kt` |
 | Platform | Android minSdk 26, target/compile 35 (APK sideload); desktop menyusul (Windows/macOS/Linux) | `aapt dump badging` APK debug; spec §5 |
 | Navigasi | satu `AppWindow`, `enum Screen { home, lock, settings, history, onboarding }`, `if root.screen == …`; tombol Back Android lewat `FocusScope` → `back-pressed()` | `ui/app.slint` |
 | State | properti `in` di `AppWindow` diisi Rust tiap tick; label statis di global `Tr` | `ui/app.slint`, `ui/tr.slint`, `src/view.rs` |
@@ -57,7 +57,7 @@
 
 ## 4. Batasan
 
-- **Merek:** tidak ada panduan merek; hanya nama "Pengingat Sholat" / "Prayer Reminder" dan ikon launcher vektor (`res/drawable/ic_launcher.xml`).
+- **Merek:** tidak ada panduan merek; hanya nama "Pray1st" dan ikon launcher vektor (`res/drawable/ic_launcher.xml`).
 - **Aksesibilitas:** tidak ada target formal; usulan: WCAG 2.2 AA + panduan Android (kontras 4.5:1, target 48 dp, font sampai 200%).
 - **Bahasa & aksara:** Indonesia + English, aksara Latin, angka Arab (0–9). Tidak ada RTL. Teks Indonesia rata-rata lebih panjang dari English ("Menit kunci sebelum sholat" vs "Lock minutes before prayer").
 - **Perangkat:** HP Android murah–menengah (contoh nyata: Xiaomi/HyperOS dengan pop-up khusus), minSdk 26; renderer GPU Slint.

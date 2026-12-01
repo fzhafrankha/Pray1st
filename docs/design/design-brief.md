@@ -1,6 +1,6 @@
-# Brief desain — Pengingat Sholat ("Waktu Tenang")
+# Brief desain — Pray1st ("Waktu Tenang")
 
-- **Proyek:** Pengingat Sholat — Android (Slint 1.19.1 + Rust + Kotlin); desktop Slint menyusul
+- **Proyek:** Pray1st — Android (Slint 1.19.1 + Rust + Kotlin); desktop Slint menyusul
 - **Tanggal:** 2026-12-01
 - **Berdasarkan persetujuan:** usulan versi 1, disetujui 2026-12-01 — Pilihan A "Waktu Tenang" + (a) Izin aplikasi pindah ke Pengaturan dengan spanduk di Beranda, (b) kalimat baru di layar kunci, (c) `docs/design/`, (d) ikon launcher didesain ulang (`approval.md`)
 - **Dokumen terkait:** `design-tokens.md` + `tokens.json` (nilai), `motion-specification.md` (gerak), `icon/` (draf ikon)
@@ -8,7 +8,7 @@
 
 Dokumen ini cukup rinci untuk diimplementasikan tanpa menebak. Nama komponen, properti, dan berkas yang disebut mengikat. Sintaks Slint dicek oleh compiler di Fase 9.
 
-> **Digantikan (2026-12-01):** pengguna meminta aplikasi mengikuti desain Figma "Prayer1st"
+> **Digantikan (2026-12-01):** pengguna meminta aplikasi mengikuti desain Figma "Pray1st"
 > (`axhJO9QcVzuU2BUS3d13oN`). Desain Figma kini target visual yang mengikat dan mengalahkan
 > brief ini bila berbeda: navigasi tab bawah (Beranda/Riwayat/Pengaturan), kartu hijau
 > "Sholat berikutnya", layar kunci hijau tua dengan judul serif (Lora), huruf Inter, palet baru.

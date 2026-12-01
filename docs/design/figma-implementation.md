@@ -1,4 +1,4 @@
-# Implementasi desain Figma "Prayer1st"
+# Implementasi desain Figma "Pray1st"
 
 - **Sumber:** Figma `axhJO9QcVzuU2BUS3d13oN`, halaman `0:1`, 18 frame 412 × 892 (diambil 2026-12-01 lewat `get_design_context` + screenshot per frame).
 - **Status:** target visual yang mengikat; menggantikan "Waktu Tenang" (`design-brief.md`) bila berbeda. Perilaku aplikasi tidak berubah kecuali yang disebut di §4.

@@ -3,7 +3,7 @@
 > **Catatan arsip (docs/design):** ini usulan Fase 3 yang **disetujui pengguna pada 2026-12-01**. Rincian pilihan B dan C diringkas menjadi "Alternatif yang tidak dipilih". Catatan persetujuan di akhir dokumen disalin apa adanya. Gambar referensi (`refs/`) adalah screenshot toko pihak ketiga dan sengaja **tidak** disimpan di repo.
 
 
-- **Proyek:** Pengingat Sholat (Android sekarang, desktop menyusul)
+- **Proyek:** Pray1st (Android sekarang, desktop menyusul)
 - **Tanggal:** 2026-12-01
 - **Versi usulan:** 1 (draf)
 - **Cakupan persetujuan:** seluruh aplikasi — Beranda, Layar kunci, Pengaturan, Riwayat, Izin; plus warna aksen pop-up izin Kotlin. Logika kunci, izin, kamera, dan notifikasi **tidak** berubah.

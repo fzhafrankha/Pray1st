@@ -49,7 +49,7 @@ Tidak diuji: HP fisik, Android selain 15, tema gelap/ukuran huruf 200 % dengan T
 1. **Hitung mundur kecil dibaca per digit.** *Sudah dikerjakan (1 Des 2026, lihat bagian berikut).* Komponen digit beranimasi mengekspos setiap digit sebagai `TextView`. Hitung mundur besar Beranda aman: induknya berlabel dan dibaca "0 h 57 min left". Hitung mundur "Lock starts 7:03 PM · in" di Beranda dibaca "in. 0. Colon. 4. 7. Colon …", dan di layar kunci "starts 7:13 PM — in. 0. Colon. 0. 9. Colon. 2. 0.". Keduanya tanpa label menit. Perbaikan: sembunyikan digit dari aksesibilitas dan beri label menit pada barisnya (pola label per menit yang sudah dipakai hitung mundur besar).
 2. **Tidak ada cincin fokus yang terlihat** di NativeActivity. Ini PR 7/7 (#15059), bukan urusan kita.
 3. `uiautomator` melaporkan tombol `clickable=false`, walau `ACTION_CLICK` lewat TalkBack berhasil. Ini hanya berpengaruh pada alat uji yang memfilter `clickable`.
-4. Fokus pertama menambahkan "Window Prayer Reminder". Ini wajar.
+4. Fokus pertama menambahkan "Window Pray1st". Ini wajar.
 5. Tick UI tiap detik mengirim `TYPE_WINDOW_CONTENT_CHANGED`, tetapi TalkBack tidak mengucapkannya (`ttsOutput` kosong). Tidak mengganggu.
 
 ## Persiapan UI yang sudah dikerjakan (opsi d)
