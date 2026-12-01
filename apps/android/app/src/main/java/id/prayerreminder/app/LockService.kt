@@ -32,6 +32,9 @@ class LockService : AccessibilityService() {
     /** Window id -> package of the window-state event that showed it (no content read). */
     private val windowPkgs = HashMap<Int, String>()
 
+    /** Window ids mapped by their own event: a splash-time guess never overwrites them. */
+    private val ownMapped = HashSet<Int>()
+
     /** Window ids listed at the last check: a mapping is dropped once its window is gone. */
     private var listed: Set<Int> = emptySet()
 
@@ -77,8 +80,11 @@ class LockService : AccessibilityService() {
 
     private fun onWindowState(event: AccessibilityEvent) {
         val pkg = event.packageName?.toString() ?: return
-        if (event.windowId >= 0) windowPkgs[event.windowId] = pkg
         val ws = windows
+        if (event.windowId >= 0) {
+            windowPkgs[event.windowId] = pkg
+            ownMapped += event.windowId
+        }
         // Typing in an allowed app must never be locked; the keyboard's own app still is. The
         // window type does not depend on the (possibly stale) list of enabled keyboards.
         val imeWindow = ws.any { it.id == event.windowId && it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
@@ -86,8 +92,10 @@ class LockService : AccessibilityService() {
         // A lock that starts while the shade is up judges the app underneath.
         if (pkg !in RuntimeAllow.overlays) {
             // The event's window is not on screen (a splash): the active app window is this app's.
-            if (ws.none { it.id == event.windowId }) {
+            // Never over a window its own event named (an allowed app must not inherit a locked label).
+            if (pkg != packageName && ws.none { it.id == event.windowId }) {
                 ws.firstOrNull { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                    ?.takeIf { it.id !in ownMapped }
                     ?.let { windowPkgs[it.id] = pkg }
             }
             lastPkg = pkg
@@ -124,9 +132,11 @@ class LockService : AccessibilityService() {
         val gone = listed - ids
         listed = ids
         windowPkgs.keys.removeAll(gone)
+        ownMapped.removeAll(gone)
         pipDrags.keys.removeAll(gone)
         // Ids never listed (splash windows) would pile up.
         if (windowPkgs.size > WINDOW_MAP_MAX) windowPkgs.keys.retainAll(ids)
+        ownMapped.retainAll(windowPkgs.keys)
         val split = ws.any { it.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }
         if (!split) splitClosing = false
         // A call (WhatsApp, Telepon) may own the PiP or the other split pane.
