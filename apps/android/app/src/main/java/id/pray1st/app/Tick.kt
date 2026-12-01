@@ -13,6 +13,7 @@ import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.core.os.HandlerCompat
 import java.util.concurrent.Executors
 
 /**
@@ -27,6 +28,12 @@ object Tick {
     const val CHANNEL_ID = "prayer"
     private const val NOTIFICATION_ID = 1
     private const val TAG = "Pray1stKt"
+
+    /** Progress is sent in permille. */
+    private const val PROGRESS_MAX = 1000
+
+    /** Handler token of the pending progress repost. */
+    private val REPOST = Any()
 
     /** One worker: ticks never overlap and never block the main thread (DB, package queries). */
     private val worker = Executors.newSingleThreadExecutor()
@@ -48,6 +55,12 @@ object Tick {
                 RuntimeAllow.push(ctx)
                 val nextWake = state?.getOrNull(3)?.toLongOrNull()
                 if (nextWake != null) Alarms.schedule(ctx, nextWake) else Log.e(TAG, "no next wake")
+                // The progress line moves only when posted again: during the lock before the
+                // prayer time, tick again while the process lives (no alarm; the exact alarm
+                // at the prayer time ends the span).
+                main.removeCallbacksAndMessages(REPOST)
+                val repost = state?.getOrNull(14)?.toLongOrNull() ?: -1
+                if (repost > 0) HandlerCompat.postDelayed(main, { run(ctx) }, REPOST, repost)
             } finally {
                 // The guard keeps its state on the main thread.
                 main.post { LockService.instance?.recheck() }
@@ -62,26 +75,65 @@ object Tick {
             ?: ctx.getString(R.string.app_name)
 
     private fun notification(ctx: Context, state: Array<String>?): Notification {
+        // Indices: Native.serviceState (Rust ServiceState::lines).
+        val line = { i: Int -> state?.getOrNull(i).orEmpty() }
         val title = state?.getOrNull(0) ?: fallbackTitle(ctx)
-        val text = state?.getOrNull(1).orEmpty()
-        val target = state?.getOrNull(2)?.toLongOrNull() ?: -1
-        val action = state?.getOrNull(4).orEmpty()
+        val text = line(1)
+        val target = line(2).toLongOrNull() ?: -1
+        val action = line(4)
+        val progress = line(9).toIntOrNull() ?: -1
         val tap = PendingIntent.getActivity(
             ctx, 0, Intent().setClassName(ctx.packageName, "android.app.NativeActivity"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        // Figma 18: title and countdown on one line, then the text. The countdown ticks in
-        // SystemUI (Chronometer), never by re-posting every second.
-        val content = RemoteViews(ctx.packageName, R.layout.notification_status).apply {
-            setTextViewText(R.id.title, title)
-            setTextViewText(R.id.text, text)
+        // The countdown ticks in SystemUI (Chronometer), never by re-posting every second.
+        val countdown = { v: RemoteViews ->
             if (target >= 0) {
                 val base = SystemClock.elapsedRealtime() + (target - System.currentTimeMillis())
-                setChronometer(R.id.countdown, base, null, true)
-                setChronometerCountDown(R.id.countdown, true)
-                setViewVisibility(R.id.countdown, View.VISIBLE)
-            } else {
-                setViewVisibility(R.id.countdown, View.GONE)
+                v.setChronometer(R.id.countdown, base, null, true)
+                v.setChronometerCountDown(R.id.countdown, true)
+            }
+        }
+        val shown = { v: RemoteViews, id: Int, on: Boolean ->
+            v.setViewVisibility(id, if (on) View.VISIBLE else View.GONE)
+        }
+        // Collapsed (Figma 2:104): title and countdown on one line, then the text.
+        val small = RemoteViews(ctx.packageName, R.layout.notification_status).apply {
+            setTextViewText(R.id.title, title)
+            setTextViewText(R.id.text, text)
+            countdown(this)
+            shown(this, R.id.countdown, target >= 0)
+        }
+        // Expanded (Figma 6:54).
+        val big = RemoteViews(ctx.packageName, R.layout.notification_expanded).apply {
+            setTextViewText(R.id.name, line(5).ifEmpty { title })
+            setTextViewText(R.id.prayer_at, line(6))
+            shown(this, R.id.prayer_at, line(6).isNotEmpty())
+            countdown(this)
+            setTextViewText(R.id.countdown_label, line(7))
+            shown(this, R.id.countdown_box, target >= 0)
+            setTextViewText(R.id.lock_line, line(8))
+            shown(this, R.id.lock_row, line(8).isNotEmpty())
+            if (progress >= 0) setProgressBar(R.id.progress, PROGRESS_MAX, progress, false)
+            setTextViewText(R.id.progress_start, line(10))
+            setTextViewText(R.id.progress_end, line(11))
+            shown(this, R.id.progress_box, progress >= 0)
+            setTextViewText(R.id.body, line(12))
+            shown(this, R.id.body, line(12).isNotEmpty())
+            setTextViewText(R.id.action, action)
+            shown(this, R.id.action, action.isNotEmpty())
+            if (action.isNotEmpty()) {
+                // "Buka untuk mengambil foto" (only while the photo proof can be taken) opens
+                // the lock screen, which takes the photo (or first asks about jamak); "Buka
+                // pengingat" opens the app.
+                val proof = PendingIntent.getActivity(
+                    ctx, 1,
+                    Intent(ctx, CaptureActivity::class.java)
+                        .putExtra(CaptureActivity.EXTRA_FROM_NOTIFICATION, true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                setOnClickPendingIntent(R.id.action, if (line(13) == "1") proof else tap)
             }
         }
         return NotificationCompat.Builder(ctx, CHANNEL_ID)
@@ -90,10 +142,10 @@ object Tick {
             // (redacted) and the shade's compact rows read them.
             .setContentTitle(title)
             .setContentText(text)
-            .setCustomContentView(content)
-            .setCustomBigContentView(content)
+            .setCustomContentView(small)
+            .setCustomBigContentView(big)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            // App icon and action text in the app's action colour (light/dark resource).
+            // App icon in the app's action colour (light/dark resource).
             .setColor(ctx.getColor(R.color.action))
             .setContentIntent(tap)
             // User decision: the notification cannot be removed. Ongoing blocks the swipe up to
@@ -109,20 +161,6 @@ object Tick {
             .setOnlyAlertOnce(true)
             // Header "Pray1st · sekarang": the post time, not the countdown target.
             .setShowWhen(true)
-            .apply {
-                if (action.isNotEmpty()) {
-                    // Only while the photo proof can be taken: opens the lock screen, which
-                    // takes the photo (or first asks about jamak).
-                    val proof = PendingIntent.getActivity(
-                        ctx, 1,
-                        Intent(ctx, CaptureActivity::class.java)
-                            .putExtra(CaptureActivity.EXTRA_FROM_NOTIFICATION, true)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    )
-                    addAction(R.drawable.ic_stat, action, proof)
-                }
-            }
             .build()
     }
 }

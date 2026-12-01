@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mirror of the Slint token `primary` (docs/design/tokens.json), light theme: the
-         notification countdown (layout/notification_status.xml) does not read Slint. -->
+         notification countdown, lock line, progress fill and action (layouts notification_*)
+         do not read Slint. -->
     <color name="action">#135C4B</color>
+    <!-- Status notification, Figma 6:54 (light). Dark values in values-night. -->
+    <color name="notif_ink">#183D33</color>
+    <color name="notif_muted">#52665A</color>
+    <color name="notif_track">#C7D6C8</color>
+    <color name="notif_action_bg">#DDE9D9</color>
 </resources>

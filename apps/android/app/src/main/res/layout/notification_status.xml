@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status notification content (Figma 18): title with the countdown on the right, then the
-     text. Shown inside the system frame (DecoratedCustomViewStyle), so the header, background
-     and the action button follow the system's light/dark notification style. -->
+<!-- Collapsed status notification (Figma 2:104): title with the countdown on the right, then
+     the text, in the type and colours of Figma 6:54. Shown inside the system frame
+     (DecoratedCustomViewStyle): header and background are the system's. System sans-serif:
+     RemoteViews cannot use the app's bundled Inter; sans-serif-medium stands in for SemiBold. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -19,9 +20,10 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:maxLines="2"
-            android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:textColor="@color/notif_ink"
+            android:textSize="16sp" />
 
         <Chronometer
             android:id="@+id/countdown"
@@ -29,10 +31,9 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
             android:countDown="true"
-            android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
+            android:fontFamily="sans-serif-medium"
             android:textColor="@color/action"
             android:textSize="16sp"
-            android:textStyle="bold"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -42,6 +43,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
         android:ellipsize="end"
-        android:maxLines="3"
-        android:textAppearance="@style/TextAppearance.Compat.Notification" />
+        android:maxLines="1"
+        android:textColor="@color/notif_muted"
+        android:textSize="13sp" />
 </LinearLayout>

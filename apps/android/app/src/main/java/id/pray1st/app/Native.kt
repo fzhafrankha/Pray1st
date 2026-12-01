@@ -26,8 +26,10 @@ object Native {
 
     /**
      * One status tick (refresh when due, finalize ended windows), from a single snapshot:
-     * `[title, text, countdownTargetMs (-1 = none), nextWakeMs, action ("" = none)]`, wall-clock
-     * ms; null only if the JVM is out of memory.
+     * `[title, text, countdownTargetMs (-1 = none), nextWakeMs, action ("" = none), name,
+     * prayerAt, countdownLabel, lockLine, progressPermille (-1 = none), progressStart,
+     * progressEnd, body, proof ("1" = action takes the photo), repostInMs (-1 = none)]`,
+     * wall-clock ms; null only if the JVM is out of memory.
      */
     external fun serviceState(guardActive: Boolean): Array<String>?
 

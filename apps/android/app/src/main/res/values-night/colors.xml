@@ -2,4 +2,10 @@
 <resources>
     <!-- Mirror of the Slint token `primary` (docs/design/tokens.json), dark theme. -->
     <color name="action">#8FD0B8</color>
+    <!-- Status notification, derived from the dark tokens (foreground, muted-foreground,
+         switch-off, tonal): AA text contrast on the dark system notification surfaces. -->
+    <color name="notif_ink">#E4ECE7</color>
+    <color name="notif_muted">#A2B2AA</color>
+    <color name="notif_track">#45524C</color>
+    <color name="notif_action_bg">#23332D</color>
 </resources>
