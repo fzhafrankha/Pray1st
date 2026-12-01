@@ -242,10 +242,18 @@ catalog! {
     NotifWaitingTitle => "Menunggu lokasi", "Waiting for location";
     NotifWaitingText => "Izinkan lokasi agar jadwal muncul", "Allow location so the schedule appears";
     NotifLockActive => "Kunci aktif — {} {}", "Lock active — {} {}";
-    NotifProofLater => "Foto bukti bisa diambil saat waktu masuk", "The photo proof can be taken once the prayer time begins";
+    NotifProofLater => "Foto bukti bisa diambil saat waktu masuk.", "The photo proof can be taken once the prayer time begins.";
     NotifTapProof => "Ketuk untuk foto bukti sholat", "Tap to take the prayer photo proof";
     NotifLockStarts => "Kunci mulai {} ({} mnt sebelum)", "Lock starts {} ({} min before)";
     NotifOpenProof => "Buka untuk mengambil foto", "Open to take the photo";
+    // Expanded notification (Figma 6:54).
+    NotifPrayerAt => "Masuk {}", "Begins {}";
+    NotifUntilPrayer => "menuju waktu sholat", "until prayer time";
+    NotifUntilLock => "menuju mulai kunci", "until the lock starts";
+    NotifLockOn => "Kunci aktif", "Lock active";
+    NotifProgressStart => "{} · Mulai kunci", "{} · Lock starts";
+    NotifProgressEnd => "{} · Waktu sholat", "{} · Prayer time";
+    NotifOpenReminder => "Buka pengingat", "Open reminder";
     GuardInactive => "Penjaga kunci mati — buka aplikasi untuk mengaktifkan", "Lock guard is off — open the app to turn it on";
     // Proof.
     ProofAccepted => "Alhamdulillah, tercatat tepat waktu.", "Alhamdulillah, recorded on time.";

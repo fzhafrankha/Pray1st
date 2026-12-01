@@ -36,6 +36,12 @@ gps_one_shot_secs = 30
 # it stayed unbound this long (an app update or rebind briefly unbinds it).
 unbound_grace_secs = 10
 
+[notification]
+# During a lock before the prayer time, the status notification is posted again this often so
+# its progress line (lock start -> prayer time) moves; only while the app process lives (no
+# alarm), never outside that span.
+progress_refresh_secs = 60
+
 [debug]
 # Debug-build clock jumps land this far past (or before, for prelock) the target instant.
 jump_margin_secs = 30

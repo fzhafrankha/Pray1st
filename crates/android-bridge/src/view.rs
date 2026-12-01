@@ -394,19 +394,38 @@ pub fn home_view(
     v
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct NotificationView {
+    /// Collapsed view title; also the plain content title (screen readers, lock screen).
     pub title: String,
+    /// Collapsed view text; also the plain content text.
     pub text: String,
     /// The system chronometer counts down to this instant (bridge time); `None` = no countdown.
     pub countdown_to: Option<DateTime<Utc>>,
-    /// The notification's action button ("Buka untuk mengambil foto"), only while the photo
-    /// proof can be taken; "" = none.
+    /// Expanded view (Figma 6:54), top left: "Dzuhur", "Waktunya Dzuhur".
+    pub name: String,
+    /// "Masuk 11:45 WIB" under `name`; "" = hidden.
+    pub prayer_at: String,
+    /// Caption under the countdown: "menuju waktu sholat" or "menuju mulai kunci".
+    pub countdown_label: String,
+    /// Beside the lock icon: "Kunci aktif", "Kunci mulai 11:35 (10 mnt sebelum)"; "" = hidden.
+    pub lock_line: String,
+    /// Elapsed share of lock start -> prayer time in permille; `None` = no progress line.
+    pub progress: Option<i64>,
+    /// Progress line ends: "11:35 · Mulai kunci", "11:45 · Waktu sholat".
+    pub progress_start: String,
+    pub progress_end: String,
+    /// Expanded body text; "" = hidden.
+    pub body: String,
+    /// Action button: "Buka pengingat" during the lock before the prayer time, "Buka untuk
+    /// mengambil foto" while the photo proof can be taken; "" = none.
     pub action: String,
+    /// The action takes the photo proof (otherwise it opens the app).
+    pub proof: bool,
 }
 
-/// The status notification. `guard_active == false` (the
-/// AccessibilityService is not running) replaces the text with a warning.
+/// The status notification. `guard_active == false` (the AccessibilityService is not running)
+/// replaces the text with a warning and hides the lock line.
 pub fn notification_view(
     snap: &Snapshot,
     now: DateTime<Utc>,
@@ -414,72 +433,83 @@ pub fn notification_view(
     loc: Loc,
 ) -> NotificationView {
     let tz = snap_tz(snap);
-    let (title, text, countdown_to) = match (&snap.phase, &snap.countdown) {
+    let at = |t| loc.f(K::NotifPrayerAt, &[&clock_zone(loc, t, tz)]);
+    let mut v = NotificationView::default();
+    match (&snap.phase, &snap.countdown) {
         // No region means no windows, so the phase is Free.
-        _ if snap.region.is_none() => (
-            loc.t(K::NotifWaitingTitle).to_string(),
-            loc.t(K::NotifWaitingText).to_string(),
-            None,
-        ),
+        _ if snap.region.is_none() => {
+            v.title = loc.t(K::NotifWaitingTitle).into();
+            v.body = loc.t(K::NotifWaitingText).into();
+        }
         (
             LockPhase::Locked {
-                key, prayer_start, ..
+                key,
+                lock_start,
+                prayer_start,
+                ..
             },
             _,
-        ) if now < *prayer_start => (
-            loc.f(
-                K::NotifLockActive,
-                &[&loc.prayer(key.prayer), &loc.clock(*prayer_start, tz)],
-            ),
-            loc.t(K::NotifProofLater).to_string(),
-            Some(*prayer_start),
-        ),
-        (LockPhase::Locked { .. }, _) => (
-            lock_view(snap, now, loc).map_or_else(String::new, |v| v.title),
-            loc.t(K::NotifTapProof).to_string(),
-            None,
-        ),
+        ) if now < *prayer_start => {
+            let name = loc.prayer(key.prayer);
+            v.title = loc.f(K::NotifLockActive, &[&name, &loc.clock(*prayer_start, tz)]);
+            v.name = name.into();
+            v.prayer_at = at(*prayer_start);
+            v.countdown_to = Some(*prayer_start);
+            v.countdown_label = loc.t(K::NotifUntilPrayer).into();
+            v.lock_line = loc.t(K::NotifLockOn).into();
+            let span = (*prayer_start - *lock_start).num_milliseconds();
+            v.progress = (span > 0)
+                .then(|| ((now - *lock_start).num_milliseconds() * 1000 / span).clamp(0, 1000));
+            v.progress_start = loc.f(K::NotifProgressStart, &[&loc.clock(*lock_start, tz)]);
+            v.progress_end = loc.f(K::NotifProgressEnd, &[&loc.clock(*prayer_start, tz)]);
+            v.body = loc.t(K::NotifProofLater).into();
+            v.action = loc.t(K::NotifOpenReminder).into();
+        }
+        // The prayer time has come: the photo proof can be taken.
+        (LockPhase::Locked { prayer_start, .. }, _) => {
+            v.title = lock_view(snap, now, loc).map_or_else(String::new, |l| l.title);
+            v.prayer_at = at(*prayer_start);
+            v.lock_line = loc.t(K::NotifLockOn).into();
+            v.body = loc.t(K::NotifTapProof).into();
+            v.action = loc.t(K::NotifOpenProof).into();
+            v.proof = true;
+        }
         (LockPhase::Free, Some(c)) => {
-            let title = format!(
-                "{} {}",
-                loc.prayer(c.next.prayer),
-                loc.clock(c.prayer_at, tz)
-            );
+            let name = loc.prayer(c.next.prayer);
+            v.title = format!("{name} {}", loc.clock(c.prayer_at, tz));
+            v.name = name.into();
+            v.prayer_at = at(c.prayer_at);
             match c.until_lock {
-                Some(l) => (
-                    title,
-                    loc.f(
+                Some(l) => {
+                    v.text = loc.f(
                         K::NotifLockStarts,
                         &[&loc.clock(now + l, tz), &lead_mins(c, l)],
-                    ),
-                    Some(now + l),
-                ),
-                None => (title, loc.t(K::NoLock).to_string(), Some(c.prayer_at)),
+                    );
+                    v.lock_line = v.text.clone();
+                    v.countdown_to = Some(now + l);
+                    v.countdown_label = loc.t(K::NotifUntilLock).into();
+                }
+                None => {
+                    v.body = loc.t(K::NoLock).into();
+                    v.countdown_to = Some(c.prayer_at);
+                    v.countdown_label = loc.t(K::NotifUntilPrayer).into();
+                }
             }
         }
-        (LockPhase::Free, None) => (loc.t(K::AppName).to_string(), String::new(), None),
-    };
-    let proof_open = matches!(
-        snap.phase,
-        LockPhase::Locked {
-            proof_open: true,
-            ..
-        }
-    );
-    NotificationView {
-        title,
-        text: if guard_active {
-            text
-        } else {
-            loc.t(K::GuardInactive).into()
-        },
-        countdown_to,
-        action: if proof_open {
-            loc.t(K::NotifOpenProof).into()
-        } else {
-            String::new()
-        },
+        (LockPhase::Free, None) => v.title = loc.t(K::AppName).into(),
     }
+    if v.name.is_empty() {
+        v.name = v.title.clone();
+    }
+    if !guard_active {
+        v.body = loc.t(K::GuardInactive).into();
+        v.lock_line.clear();
+        v.text.clear();
+    }
+    if v.text.is_empty() {
+        v.text = v.body.clone();
+    }
+    v
 }
 
 /// "Proof accepted" (Figma 11).
@@ -976,57 +1006,137 @@ mod tests {
         assert_eq!(title_case("KAB. BANDUNG BARAT"), "Kab. Bandung Barat");
     }
 
+    /// Figma 2:104 "Sebelum kunci" (collapsed) and the 6:54 layout (expanded).
     #[test]
     fn notification_before_lock() {
         let mut e = phone_engine();
         let t = wib(1, 11, 21);
         let snap = e.snapshot(t).unwrap();
-        for (loc, title, text) in [
+        for (loc, title, text, name, at, until) in [
             (
                 Loc::ID,
                 "Dzuhur 11:45",
                 "Kunci mulai 11:35 (10 mnt sebelum)",
+                "Dzuhur",
+                "Masuk 11:45 WIB",
+                "menuju mulai kunci",
             ),
             (
                 EN12,
                 "Dhuhr 11:45 AM",
                 "Lock starts 11:35 AM (10 min before)",
+                "Dhuhr",
+                "Begins 11:45 AM WIB",
+                "until the lock starts",
             ),
         ] {
             let n = notification_view(&snap, t, true, loc);
-            assert_eq!((n.title.as_str(), n.text.as_str()), (title, text));
-            assert_eq!(n.countdown_to, Some(wib(1, 11, 35)));
+            assert_eq!(
+                n,
+                NotificationView {
+                    title: title.into(),
+                    text: text.into(),
+                    countdown_to: Some(wib(1, 11, 35)),
+                    name: name.into(),
+                    prayer_at: at.into(),
+                    countdown_label: until.into(),
+                    lock_line: text.into(),
+                    ..NotificationView::default()
+                }
+            );
         }
     }
 
+    /// Figma 6:54 (lock active, 11:40) and 2:104 "Waktu masuk" (11:50).
     #[test]
     fn notification_locked_before_and_after_prayer() {
         let mut e = phone_engine();
         let before = e.snapshot(wib(1, 11, 40)).unwrap();
         let after = e.snapshot(wib(1, 11, 50)).unwrap();
-        for (loc, t1, x1, t2, x2) in [
+        for (loc, b, a) in [
             (
                 Loc::ID,
-                "Kunci aktif — Dzuhur 11:45",
-                "Foto bukti bisa diambil saat waktu masuk",
-                "Waktunya Dzuhur",
-                "Ketuk untuk foto bukti sholat",
+                [
+                    "Kunci aktif — Dzuhur 11:45",
+                    "Foto bukti bisa diambil saat waktu masuk.",
+                    "Dzuhur",
+                    "Masuk 11:45 WIB",
+                    "menuju waktu sholat",
+                    "Kunci aktif",
+                    "11:35 · Mulai kunci",
+                    "11:45 · Waktu sholat",
+                    "Buka pengingat",
+                ],
+                [
+                    "Waktunya Dzuhur",
+                    "Ketuk untuk foto bukti sholat",
+                    "Masuk 11:45 WIB",
+                    "Kunci aktif",
+                    "Buka untuk mengambil foto",
+                ],
             ),
             (
                 EN12,
-                "Lock active — Dhuhr 11:45 AM",
-                "The photo proof can be taken once the prayer time begins",
-                "Time for Dhuhr",
-                "Tap to take the prayer photo proof",
+                [
+                    "Lock active — Dhuhr 11:45 AM",
+                    "The photo proof can be taken once the prayer time begins.",
+                    "Dhuhr",
+                    "Begins 11:45 AM WIB",
+                    "until prayer time",
+                    "Lock active",
+                    "11:35 AM · Lock starts",
+                    "11:45 AM · Prayer time",
+                    "Open reminder",
+                ],
+                [
+                    "Time for Dhuhr",
+                    "Tap to take the prayer photo proof",
+                    "Begins 11:45 AM WIB",
+                    "Lock active",
+                    "Open to take the photo",
+                ],
             ),
         ] {
             let n = notification_view(&before, wib(1, 11, 40), true, loc);
-            assert_eq!((n.title.as_str(), n.text.as_str()), (t1, x1));
-            assert_eq!(n.countdown_to, Some(wib(1, 11, 45)));
+            assert_eq!(
+                n,
+                NotificationView {
+                    title: b[0].into(),
+                    text: b[1].into(),
+                    countdown_to: Some(wib(1, 11, 45)),
+                    name: b[2].into(),
+                    prayer_at: b[3].into(),
+                    countdown_label: b[4].into(),
+                    lock_line: b[5].into(),
+                    // 11:35 -> 11:45, at 11:40: half way.
+                    progress: Some(500),
+                    progress_start: b[6].into(),
+                    progress_end: b[7].into(),
+                    body: b[1].into(),
+                    action: b[8].into(),
+                    proof: false,
+                }
+            );
             let n = notification_view(&after, wib(1, 11, 50), true, loc);
-            assert_eq!((n.title.as_str(), n.text.as_str()), (t2, x2));
-            assert_eq!(n.countdown_to, None);
+            assert_eq!(
+                n,
+                NotificationView {
+                    title: a[0].into(),
+                    text: a[1].into(),
+                    name: a[0].into(),
+                    prayer_at: a[2].into(),
+                    lock_line: a[3].into(),
+                    body: a[1].into(),
+                    action: a[4].into(),
+                    proof: true,
+                    ..NotificationView::default()
+                }
+            );
         }
+        // The progress line starts empty at the lock start.
+        let t = wib(1, 11, 35) + Duration::seconds(1);
+        let n = notification_view(&e.snapshot(t).unwrap(), t, true, Loc::ID);
+        assert_eq!(n.progress, Some(1));
     }
 
     #[test]
@@ -1042,6 +1152,15 @@ mod tests {
             notification_view(&snap, t, false, Loc::EN).text,
             "Lock guard is off — open the app to turn it on"
         );
+        let n = notification_view(&snap, t, false, Loc::ID);
+        assert_eq!(
+            (n.lock_line.as_str(), n.body.as_str()),
+            ("", n.text.as_str())
+        );
+        let t = wib(1, 11, 40);
+        let n = notification_view(&e.snapshot(t).unwrap(), t, false, Loc::ID);
+        assert_eq!(n.lock_line, "");
+        assert_eq!(n.action, "Buka pengingat");
     }
 
     #[test]
@@ -1076,12 +1195,19 @@ mod tests {
             let n = notification_view(&uzur, t, true, loc);
             assert_eq!((n.title.as_str(), n.text.as_str()), uzur_text);
             assert_eq!(n.countdown_to, Some(wib(1, 11, 45)));
+            // Expanded: no lock line, no progress, no action; the no-lock text is the body.
+            assert_eq!((n.lock_line.as_str(), n.body.as_str()), ("", uzur_text.1));
+            assert_eq!((n.progress, n.action.as_str()), (None, ""));
+            assert_eq!(n.countdown_label, loc.t(K::NotifUntilPrayer));
             let n = notification_view(&nowhere, t, true, loc);
             assert_eq!((n.title.as_str(), n.text.as_str()), wait);
             assert_eq!(n.countdown_to, None);
             let n = notification_view(&no_countdown, t, true, loc);
             assert_eq!((n.title.as_str(), n.text.as_str()), (fallback, ""));
+            assert_eq!(n.name, fallback);
         }
+        assert_eq!(Loc::ID.t(K::NotifUntilPrayer), "menuju waktu sholat");
+        assert_eq!(Loc::EN.t(K::NotifUntilPrayer), "until prayer time");
     }
 
     /// Above an hour the lock line counts hours and minutes, never "293 menit".
@@ -1107,15 +1233,16 @@ mod tests {
     }
 
     #[test]
-    fn notification_action_only_while_proof_is_possible() {
+    fn notification_proof_action_only_while_proof_is_possible() {
         let mut e = phone_engine();
         for (t, action) in [
             (wib(1, 11, 21), ""),
-            (wib(1, 11, 40), ""),
+            (wib(1, 11, 40), "Buka pengingat"),
             (wib(1, 11, 50), "Buka untuk mengambil foto"),
         ] {
             let n = notification_view(&e.snapshot(t).unwrap(), t, true, Loc::ID);
             assert_eq!(n.action, action, "{t}");
+            assert_eq!(n.proof, t == wib(1, 11, 50), "{t}");
         }
         let t = wib(1, 11, 50);
         let n = notification_view(&e.snapshot(t).unwrap(), t, false, Loc::EN);

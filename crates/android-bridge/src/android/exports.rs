@@ -157,10 +157,9 @@ pub extern "system" fn Java_id_pray1st_app_Native_refreshIntervalMs(
 }
 
 /// One status tick (`Tick.kt`): schedule refresh when due, then a single snapshot (which also
-/// finalizes ended windows) gives `[title, text, countdownTargetMs, nextWakeMs, action]`,
-/// times in device wall-clock ms (countdown -1 = none, action "" = none). No `App` or panic
-/// default: `[<app name>, "", "-1", <real now + refresh_interval_mins>, ""]`; null only if the
-/// JVM cannot allocate the array.
+/// finalizes ended windows) gives the 15 lines of `ServiceState::lines`, times in device
+/// wall-clock ms. No `App` or panic default: the app name, no countdown, a wake at real now +
+/// `refresh_interval_mins`; null only if the JVM cannot allocate the array.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_id_pray1st_app_Native_serviceState(
     mut env: JNIEnv,

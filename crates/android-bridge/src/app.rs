@@ -297,10 +297,18 @@ impl App {
         let loc = self.loc();
         let snap = self.engine().snapshot(now);
         let mut st = match snap {
-            Ok(s) => ServiceState {
-                view: notification_view(&s, now, guard_active, loc),
-                next_wake: next_wake(&s, now, every),
-            },
+            Ok(s) => {
+                let view = notification_view(&s, now, guard_active, loc);
+                // The progress line moves only when the notification is posted again.
+                let refresh_in = view
+                    .progress
+                    .map(|_| Duration::seconds(self.cfg.notification.progress_refresh_secs));
+                ServiceState {
+                    view,
+                    next_wake: next_wake(&s, now, every),
+                    refresh_in,
+                }
+            }
             Err(e) => {
                 log::warn!("service snapshot failed: {e}");
                 ServiceState::fallback(now + every, loc)
@@ -354,6 +362,8 @@ pub struct Receipt {
 pub struct ServiceState {
     pub view: NotificationView,
     pub next_wake: DateTime<Utc>,
+    /// Post the notification again after this (its progress line moves); `None` = no repost.
+    pub refresh_in: Option<Duration>,
 }
 
 impl ServiceState {
@@ -362,24 +372,38 @@ impl ServiceState {
         ServiceState {
             view: NotificationView {
                 title: loc.t(K::AppName).into(),
-                text: String::new(),
-                countdown_to: None,
-                action: String::new(),
+                name: loc.t(K::AppName).into(),
+                ..NotificationView::default()
             },
             next_wake,
+            refresh_in: None,
         }
     }
 
-    /// `[title, text, countdownTargetMs (-1 = none), nextWakeMs, action ("" = none)]` for the
-    /// JNI.
-    pub fn lines(self) -> [String; 5] {
+    /// For the JNI (`Tick.kt` reads them by index): `[title, text, countdownTargetMs (-1 =
+    /// none), nextWakeMs, action ("" = none), name, prayerAt, countdownLabel, lockLine,
+    /// progressPermille (-1 = none), progressStart, progressEnd, body, proof ("1" = the action
+    /// takes the photo proof, else it opens the app), refreshInMs (-1 = none)]`.
+    pub fn lines(self) -> [String; 15] {
         let ms = |t: DateTime<Utc>| t.timestamp_millis().to_string();
+        let v = self.view;
         [
-            self.view.title,
-            self.view.text,
-            self.view.countdown_to.map_or("-1".into(), ms),
+            v.title,
+            v.text,
+            v.countdown_to.map_or("-1".into(), ms),
             ms(self.next_wake),
-            self.view.action,
+            v.action,
+            v.name,
+            v.prayer_at,
+            v.countdown_label,
+            v.lock_line,
+            v.progress.map_or("-1".into(), |p| p.to_string()),
+            v.progress_start,
+            v.progress_end,
+            v.body,
+            if v.proof { "1" } else { "" }.into(),
+            self.refresh_in
+                .map_or("-1".into(), |d| d.num_milliseconds().to_string()),
         ]
     }
 }
@@ -585,9 +609,40 @@ mod tests {
             l[1],
             "Penjaga kunci mati — buka aplikasi untuk mengaktifkan"
         );
+        // Before the lock: no progress line, so no repost.
+        assert_eq!((l[9].as_str(), l[14].as_str()), ("-1", "-1"));
+        // Lock active before the prayer time: progress, reposted every progress_refresh_secs.
+        let st = a.service_tick(wib(1, 11, 40), true);
+        assert_eq!(st.view.progress, Some(500));
+        let l = st.lines();
+        assert_eq!(
+            l[4..10],
+            [
+                "Buka pengingat",
+                "Dzuhur",
+                "Masuk 11:45 WIB",
+                "menuju waktu sholat",
+                "Kunci aktif",
+                "500"
+            ]
+        );
+        assert_eq!(
+            l[10..],
+            [
+                "11:35 · Mulai kunci",
+                "11:45 · Waktu sholat",
+                "Foto bukti bisa diambil saat waktu masuk.",
+                "",
+                "60000"
+            ]
+        );
         let none = ServiceState::fallback(wib(1, 12, 0), Loc::ID).lines();
         assert_eq!(none[..3], ["Pray1st", "", "-1"]);
-        assert_eq!(none[4], "");
+        assert_eq!(none[4..6], ["", "Pray1st"]);
+        assert_eq!(
+            (none[9].as_str(), none[13].as_str(), none[14].as_str()),
+            ("-1", "", "-1")
+        );
         let none = ServiceState::fallback(wib(1, 12, 0), Loc::EN).lines();
         assert_eq!(none[..3], ["Pray1st", "", "-1"]);
     }

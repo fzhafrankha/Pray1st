@@ -31,6 +31,7 @@ pub enum LockPhase {
     Free,
     Locked {
         key: PrayerKey,
+        lock_start: DateTime<Utc>,
         prayer_start: DateTime<Utc>,
         end: DateTime<Utc>,
         proof_open: bool,
@@ -235,6 +236,7 @@ impl Engine {
         }
         let phase = st.active.map_or(LockPhase::Free, |w| LockPhase::Locked {
             key: w.key,
+            lock_start: w.lock_start,
             prayer_start: w.prayer_start,
             end: w.end,
             proof_open: now >= w.prayer_start,
