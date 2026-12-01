@@ -54,6 +54,9 @@ Satu pengguna bisa punya beberapa perangkat (HP + laptop) yang saling sinkron.
 | Distribusi Android | Rilis pertama **APK langsung** (sideload); Play Store menyusul |
 | Lokasi laptop | Layanan lokasi OS (Wi-Fi) → lokasi terakhir HP via sinkron → IP |
 | Akun & penautan | Akun pakai **email di perangkat utama (HP)**; perangkat lain **ditautkan ke HP lewat QR dinamis** seperti "Perangkat tertaut" WhatsApp |
+| Bahasa | **Bahasa Indonesia + English**, dipilih di Pengaturan: "Ikuti sistem" (bawaan: Indonesia bila bahasa sistem id/in, selain itu English) / Bahasa Indonesia / English; berlaku langsung ke semua layar, notifikasi, dan dialog |
+| Format jam | Mengikuti setelan 12/24 jam sistem (24 jam "HH:mm", 12 jam "h:mm AM/PM"); tanpa setelan sendiri di aplikasi |
+| Izin pertama kali | Saat pertama dibuka, aplikasi meminta izin satu per satu seperti aplikasi lain: dialog sistem notifikasi dan lokasi, lalu pop-up Lanjut/Nanti untuk lokasi sepanjang waktu, Aksesibilitas (dengan teks pengungkapan penuh), izin pop-up Xiaomi, baterai, alarm tepat (API 31–32). "Nanti" melewati langkah itu untuk sesi ini; pembukaan berikutnya menanyakan lagi izin wajib (notifikasi, lokasi, Aksesibilitas, pop-up Xiaomi) dan izin opsional sampai ditolak dua kali. Layar Izin aplikasi tetap jadi jalan manual |
 
 ## 6. Desain
 
