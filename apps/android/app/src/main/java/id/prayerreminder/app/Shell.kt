@@ -11,6 +11,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -61,7 +62,13 @@ object Shell {
     fun prompt(activity: Activity, key: String, title: String, body: String, ok: String, later: String, extra: String) =
         activity.runOnUiThread {
             prompt?.dismiss()
-            prompt = AlertDialog.Builder(activity)
+            // Follow the system dark mode (NativeActivity's own theme does not), so the
+            // values-night action colour lands on a dark dialog.
+            val night = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            val theme = if (night) android.R.style.Theme_DeviceDefault_Dialog_Alert
+            else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+            prompt = AlertDialog.Builder(activity, theme)
                 .setTitle(title)
                 .setMessage(body)
                 .setPositiveButton(ok) { _, _ ->
@@ -80,7 +87,14 @@ object Shell {
                 // Back = later.
                 .setOnCancelListener { Native.promptAnswer(ANSWER_LATER) }
                 .show()
-                .apply { setCanceledOnTouchOutside(false) }
+                .apply {
+                    setCanceledOnTouchOutside(false)
+                    // Button text in the app's action colour (token `primary`, res/values*/colors.xml).
+                    val action = activity.getColor(R.color.action)
+                    for (b in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
+                        getButton(b)?.setTextColor(action)
+                    }
+                }
         }
 
     /** A lock started: the lock screen is never hidden behind a pop-up (no answer is sent). */

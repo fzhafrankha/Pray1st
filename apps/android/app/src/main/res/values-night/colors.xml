@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mirror of the Slint token `primary` (docs/design/tokens.json), dark theme. -->
+    <color name="action">#86C9AE</color>
+</resources>
