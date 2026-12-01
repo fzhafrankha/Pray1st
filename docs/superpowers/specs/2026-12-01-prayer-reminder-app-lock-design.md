@@ -145,7 +145,7 @@ Konfigurasi (bukan literal di kode): URL API, peta negara → metode (default ID
 | Linux X11 | `_NET_ACTIVE_WINDOW` | Seperti Windows |
 | Linux Wayland | Tidak bisa tahu jendela aktif | **Jendela layar penuh yang menutupi semua** selama kunci (keputusan saya: versi terbatas, masih bisa dipindah; WA Desktop ikut tertutup — WA tetap ada di HP) |
 
-**Bagian Android yang wajib Kotlin** (shim tipis, logika tetap di Rust): AccessibilityService, Foreground Service (timer + notifikasi countdown), BroadcastReceiver saat boot, pemanggilan kamera (Intent `ACTION_IMAGE_CAPTURE` ke file privat via FileProvider), izin lokasi, Device Admin (mempersulit uninstall).
+**Bagian Android yang wajib Kotlin** (shim tipis, logika tetap di Rust): AccessibilityService (juga menjaga proses tetap hidup), tick dalam proses yang dipicu alarm tepat (bukan Foreground Service, agar tidak ada tombol "Stop" di daftar aplikasi aktif Android 13+), notifikasi countdown biasa yang bisa diusap, BroadcastReceiver saat boot, pemanggilan kamera (Intent `ACTION_IMAGE_CAPTURE` ke file privat via FileProvider), izin lokasi, Device Admin (mempersulit uninstall).
 
 Batasan jujur: di Android pengguna selalu bisa mematikan izin Accessibility atau uninstall; Device Admin hanya mempersulit. Di Wayland, penguncian berupa tirai layar penuh, bukan penutupan aplikasi.
 
@@ -160,7 +160,7 @@ Batasan jujur: di Android pengguna selalu bisa mematikan izin Accessibility atau
 ### 6.6 Countdown
 
 - Layar utama: hitung mundur ke sholat berikutnya + ke mulai kunci.
-- Android: di notifikasi Foreground Service. Desktop: di tray.
+- Android: di notifikasi countdown (bisa diusap, diperbarui tiap tick alarm; bukan Foreground Service). Desktop: di tray.
 
 ```
 Dzuhur  11:52   — dalam 00:23:14
