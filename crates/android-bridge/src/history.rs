@@ -64,6 +64,16 @@ fn status_text(k: CellKind, loc: Loc) -> &'static str {
     }
 }
 
+/// Catalog key of a record status ("Tepat waktu", "Jamak", "Uzur", "Terlewat").
+pub fn status_key(st: Status) -> K {
+    match st {
+        Status::TepatWaktu => K::OnTime,
+        Status::Jamak => K::Jamak,
+        Status::Uzur => K::Uzur,
+        Status::Terlewat => K::Missed,
+    }
+}
+
 /// Where history begins (core `history_start`, R11) and today's lock start per prayer.
 #[derive(Debug, Clone, Copy)]
 pub struct Origin {
@@ -73,7 +83,7 @@ pub struct Origin {
 }
 
 /// "Selasa, 1 Desember 2026" / "Tuesday, 1 December 2026".
-fn date_text(d: NaiveDate, loc: Loc) -> String {
+pub fn date_text(d: NaiveDate, loc: Loc) -> String {
     let day = loc.t(match d.weekday() {
         Weekday::Mon => K::Monday,
         Weekday::Tue => K::Tuesday,

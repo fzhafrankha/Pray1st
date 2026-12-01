@@ -1,43 +1,49 @@
 import { Theme, Type } from "theme.slint";
-import { LockScreen } from "lock.slint";
+import { TabBar, TabKind } from "components.slint";
+import { LockScreen, LockNotice } from "lock.slint";
 import { HomeScreen, HomeState, Phase, PrayerRow } from "home.slint";
-import { SettingsScreen, AppRowUi } from "settings.slint";
+import { SettingsScreen, RulesScreen, AppRowUi } from "settings.slint";
 import { HistoryScreen, HistoryDayUi, HistoryCellUi, CellKind } from "history.slint";
 import { OnboardingScreen, StepUi } from "onboarding.slint";
 import { Tr } from "tr.slint";
 
-export { PrayerRow, HomeState, Phase, AppRowUi, HistoryDayUi, HistoryCellUi, CellKind, StepUi, Tr, Theme }
+export { PrayerRow, HomeState, Phase, AppRowUi, HistoryDayUi, HistoryCellUi, CellKind, StepUi, Tr, Theme, LockNotice }
 
-export enum Screen { home, lock, settings, history, onboarding }
+export enum Screen { home, lock, settings, history, onboarding, rules }
 
 export component AppWindow inherits Window {
     in property <Screen> screen;
     // Home.
     in property <HomeState> home-state;
+    in property <string> date-line;
     in property <string> place;
-    in property <string> next-line;
+    in property <string> source;
+    in property <bool> offline;
+    in property <string> next-name;
+    in property <string> next-time;
     in property <int> countdown-s: -1;
     in property <string> countdown-a11y;
     in property <string> lock-line;
-    in property <int> lock-in-s: -1;
-    in property <string> lock-in-a11y;
     in property <Phase> phase;
-    in property <string> phase-label;
     in property <[PrayerRow]> times;
-    in property <int> now-index;
+    in property <string> sunrise-line;
     in property <string> confirmation;
     // Lock screen.
     in property <string> lock-title;
     in property <string> lock-subtitle;
     in property <int> until-start-s: -1;
     in property <string> until-start-a11y;
-    in property <string> message;
-    in property <bool> message-error;
+    in property <LockNotice> notice;
+    in property <string> notice-title;
+    in property <string> notice-text;
+    in property <string> notice-hint;
     in property <string> jamak-label;
+    in property <string> jamak-note;
+    in property <string> window-end;
     in property <bool> proof-enabled;
     in property <string> proof-opens-at;
     in-out property <bool> jamak;
-    // Settings.
+    // Settings and App rules.
     in property <[string]> lead-names;
     in property <[string]> lead-values;
     in property <bool> uzur;
@@ -54,6 +60,10 @@ export component AppWindow inherits Window {
     in property <[StepUi]> steps-recommended;
     in property <bool> all-permissions-done;
     in property <bool> needs-setup;
+    // Unknown until the first read: assume on, so Home does not flash the warning.
+    in property <bool> guard-active: true;
+    in property <bool> battery-ok: true;
+    in property <bool> location-granted: true;
     callback request(string);
     callback lead-step(int, int);
     callback set-uzur(bool);
@@ -63,9 +73,11 @@ export component AppWindow inherits Window {
     callback navigate(Screen);
     // true = Back handled; false lets NativeActivity close.
     callback back-pressed() -> bool;
+    property <bool> tabs: root.screen == Screen.home || root.screen == Screen.history
+        || root.screen == Screen.settings || root.screen == Screen.rules;
     // The backend picks the status/navigation bar icon colour from the window background,
     // and fills the font size from the system "Font size" (so default-font-size stays unset).
-    background: Theme.background;
+    background: root.screen == Screen.lock ? Theme.lock-background : Theme.background;
     default-font-family: Type.family;
     // Content stays clear of the status bar, navigation bar and cutouts (Android safe area);
     // the background above fills the whole window behind them.
@@ -81,66 +93,91 @@ export component AppWindow inherits Window {
             }
             EventResult.reject
         }
-        if root.screen == Screen.lock: LockScreen {
-            title: root.lock-title;
-            subtitle: root.lock-subtitle;
-            until-start-s: root.until-start-s;
-            until-start-a11y: root.until-start-a11y;
-            message: root.message;
-            message-error: root.message-error;
-            jamak-label: root.jamak-label;
-            proof-enabled: root.proof-enabled;
-            proof-opens-at: root.proof-opens-at;
-            jamak <=> root.jamak;
-            take-photo(j) => { root.take-photo(j); }
-        }
-        if root.screen == Screen.settings: SettingsScreen {
-            lead-names: root.lead-names;
-            lead-values: root.lead-values;
-            uzur: root.uzur;
-            editable: root.editable;
-            apps: root.apps;
-            settings-message: root.settings-message;
-            settings-message-error: root.settings-message-error;
-            language: root.language;
-            needs-setup: root.needs-setup;
-            lead-step(i, d) => { root.lead-step(i, d); }
-            set-uzur(on) => { root.set-uzur(on); }
-            set-app-locked(pkg, on) => { root.set-app-locked(pkg, on); }
-            set-language(i) => { root.set-language(i); }
-            open-onboarding => { root.navigate(Screen.onboarding); }
-            back => { root.back-pressed(); }
-        }
-        if root.screen == Screen.history: HistoryScreen {
-            history: root.history;
-            history-message: root.history-message;
-            back => { root.back-pressed(); }
-        }
-        if root.screen == Screen.onboarding: OnboardingScreen {
-            steps-required: root.steps-required;
-            steps-recommended: root.steps-recommended;
-            all-done: root.all-permissions-done;
-            request(key) => { root.request(key); }
-            back => { root.back-pressed(); }
-        }
-        if root.screen == Screen.home: HomeScreen {
-            state: root.home-state;
-            place: root.place;
-            next-line: root.next-line;
-            countdown-s: root.countdown-s;
-            countdown-a11y: root.countdown-a11y;
-            lock-line: root.lock-line;
-            lock-in-s: root.lock-in-s;
-            lock-in-a11y: root.lock-in-a11y;
-            phase: root.phase;
-            phase-label: root.phase-label;
-            times: root.times;
-            now-index: root.now-index;
-            confirmation: root.confirmation;
-            needs-setup: root.needs-setup;
-            open-onboarding => { root.navigate(Screen.onboarding); }
-            open-settings => { root.navigate(Screen.settings); }
-            open-history => { root.navigate(Screen.history); }
+        VerticalLayout {
+            Rectangle {
+                vertical-stretch: 1;
+                if root.screen == Screen.lock: LockScreen {
+                    title: root.lock-title;
+                    subtitle: root.lock-subtitle;
+                    until-start-s: root.until-start-s;
+                    until-start-a11y: root.until-start-a11y;
+                    notice: root.notice;
+                    notice-title: root.notice-title;
+                    notice-text: root.notice-text;
+                    notice-hint: root.notice-hint;
+                    jamak-label: root.jamak-label;
+                    jamak-note: root.jamak-note;
+                    window-end: root.window-end;
+                    proof-enabled: root.proof-enabled;
+                    proof-opens-at: root.proof-opens-at;
+                    jamak <=> root.jamak;
+                    take-photo(j) => { root.take-photo(j); }
+                }
+                if root.screen == Screen.settings: SettingsScreen {
+                    lead-names: root.lead-names;
+                    lead-values: root.lead-values;
+                    uzur: root.uzur;
+                    editable: root.editable;
+                    settings-message: root.settings-message;
+                    settings-message-error: root.settings-message-error;
+                    language: root.language;
+                    needs-setup: root.needs-setup;
+                    lead-step(i, d) => { root.lead-step(i, d); }
+                    set-uzur(on) => { root.set-uzur(on); }
+                    set-language(i) => { root.set-language(i); }
+                    open-onboarding => { root.navigate(Screen.onboarding); }
+                    open-rules => { root.navigate(Screen.rules); }
+                }
+                if root.screen == Screen.rules: RulesScreen {
+                    apps: root.apps;
+                    editable: root.editable;
+                    settings-message: root.settings-message;
+                    settings-message-error: root.settings-message-error;
+                    set-app-locked(pkg, on) => { root.set-app-locked(pkg, on); }
+                    back => { root.back-pressed(); }
+                }
+                if root.screen == Screen.history: HistoryScreen {
+                    history: root.history;
+                    history-message: root.history-message;
+                }
+                if root.screen == Screen.onboarding: OnboardingScreen {
+                    steps-required: root.steps-required;
+                    steps-recommended: root.steps-recommended;
+                    all-done: root.all-permissions-done;
+                    request(key) => { root.request(key); }
+                    back => { root.back-pressed(); }
+                }
+                if root.screen == Screen.home: HomeScreen {
+                    state: root.home-state;
+                    date-line: root.date-line;
+                    place: root.place;
+                    source: root.source;
+                    offline: root.offline;
+                    next-name: root.next-name;
+                    next-time: root.next-time;
+                    countdown-s: root.countdown-s;
+                    countdown-a11y: root.countdown-a11y;
+                    lock-line: root.lock-line;
+                    phase: root.phase;
+                    times: root.times;
+                    sunrise-line: root.sunrise-line;
+                    confirmation: root.confirmation;
+                    needs-setup: root.needs-setup;
+                    guard-active: root.guard-active;
+                    battery-ok: root.battery-ok;
+                    location-granted: root.location-granted;
+                    open-onboarding => { root.navigate(Screen.onboarding); }
+                    request(key) => { root.request(key); }
+                }
+            }
+            // Hidden on the lock screen and on App permissions (a page opened from Home or Settings).
+            if root.tabs: TabBar {
+                selected: root.screen == Screen.history ? TabKind.history
+                    : root.screen == Screen.home ? TabKind.home : TabKind.settings;
+                select(t) => {
+                    root.navigate(t == TabKind.history ? Screen.history : t == TabKind.settings ? Screen.settings : Screen.home);
+                }
+            }
         }
     }
 }

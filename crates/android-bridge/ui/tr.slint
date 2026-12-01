@@ -1,30 +1,60 @@
 // Static labels, set from the Rust catalog (src/i18n.rs) in the chosen language (R1).
+// Overlines arrive uppercased.
 export global Tr {
-    in property <string> needs-setup;
+    // Navigation.
+    in property <string> home-tab;
     in property <string> history;
     in property <string> settings;
-    in property <string> permissions;
     in property <string> back;
-    in property <string> done;
-    in property <string> open-app-info;
-    in property <string> take-photo;
-    in property <string> self-choice;
+    // Home.
+    in property <string> greeting;
+    in property <string> next-overline;
+    in property <string> schedule-title;
+    in property <string> guard-on;
+    in property <string> reachable-title;
+    in property <string> reachable-body;
+    in property <string> offline-title;
+    in property <string> offline-body;
+    in property <string> recorded-title;
+    in property <string> loading-schedule;
+    in property <string> needs-setup;
+    // Home without location (Figma 05).
+    in property <string> app-overline;
+    in property <string> schedule-header;
     in property <string> waiting-location;
     in property <string> allow-location;
-    in property <string> loading-schedule;
-    in property <string> lead-header;
-    in property <string> uzur-mode;
-    in property <string> uzur-help;
-    in property <string> locked-apps;
-    in property <string> language-header;
-    in property <string> settings-locked;
-    in property <string> decrease;
-    in property <string> increase;
-    in property <string> perms-complete;
-    in property <string> perms-needed;
-    in property <string> perms-required;
-    in property <string> perms-recommended;
-    in property <string> all-permissions-done;
+    in property <string> location-hint;
+    in property <string> location-button;
+    in property <string> location-privacy-title;
+    in property <string> location-privacy-body;
+    in property <string> location-footnote;
+    // Home with the lock guard off (Figma 17).
+    in property <string> guard-off-title;
+    in property <string> guard-off-body;
+    in property <string> guard-off-button;
+    in property <string> guard-off-footnote;
+    in property <string> battery-title;
+    in property <string> battery-body;
+    in property <string> battery-button;
+    in property <string> guard-off-schedule;
+    in property <string> guard-off-a11y;
+    // Lock screen.
+    in property <string> lock-overline;
+    in property <string> lock-header;
+    in property <string> lock-before-title;
+    in property <string> lock-before-body;
+    in property <string> lock-after-title;
+    in property <string> lock-after-body;
+    in property <string> prayer-time-in;
+    in property <string> take-photo;
+    in property <string> essentials-allowed;
+    in property <string> photo-never-sent;
+    // History.
+    in property <string> history-overline;
+    in property <string> history-title;
+    in property <string> history-range;
+    in property <string> history-local;
+    in property <string> history-footnote;
     in property <string> no-history;
     in property <string> history-empty-body;
     in property <string> on-time;
@@ -32,8 +62,41 @@ export global Tr {
     in property <string> uzur;
     in property <string> missed;
     in property <string> not-yet;
+    // Settings.
+    in property <string> settings-overline;
+    in property <string> lead-header;
+    in property <string> lead-help;
+    in property <string> uzur-mode;
+    in property <string> uzur-help;
+    in property <string> uzur-on-overline;
+    in property <string> uzur-on-title;
+    in property <string> uzur-on-body;
+    in property <string> app-rules;
+    in property <string> app-rules-help;
+    in property <string> perms-all-on;
+    in property <string> perms-incomplete;
+    in property <string> perms-manage;
+    in property <string> language-header;
+    in property <string> settings-locked;
+    in property <string> decrease;
+    in property <string> increase;
     // In settings_view::LANGUAGES order.
     in property <[string]> languages;
-    // Subuh..Isya (History column heads).
-    in property <[string]> prayer-names;
+    // App rules (Figma 14).
+    in property <string> rules-overline;
+    in property <string> rules-intro;
+    in property <string> fixed-locked;
+    in property <string> fixed-allowed;
+    in property <string> system-title;
+    in property <string> system-body;
+    // App permissions.
+    in property <string> permissions;
+    in property <string> perms-overline;
+    in property <string> perms-title;
+    in property <string> perms-intro;
+    in property <string> perms-required;
+    in property <string> perms-recommended;
+    in property <string> all-permissions-done;
+    in property <string> done;
+    in property <string> open-app-info;
 }

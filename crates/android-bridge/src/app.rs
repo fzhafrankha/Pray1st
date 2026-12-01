@@ -34,6 +34,8 @@ pub struct App {
     language: Mutex<Language>,
     /// Stored uzur mode, cached for the same reason (Home badge).
     uzur: Mutex<bool>,
+    /// The prayer of the lock last shown (`enter_lock`).
+    lock_key: Mutex<Option<PrayerKey>>,
 }
 
 /// A panic while holding a lock must not brick the app: recover the guard.
@@ -77,6 +79,7 @@ impl App {
             last_refresh: Mutex::new(None),
             language: Mutex::new(language),
             uzur: Mutex::new(uzur),
+            lock_key: Mutex::new(None),
         })
     }
 
@@ -213,6 +216,17 @@ impl App {
             Some(t) if now >= t && now - t < window => loc.t(K::ProofAccepted).into(),
             _ => String::new(),
         }
+    }
+
+    /// Called on every tick of a lock; `true` when it is another prayer's lock than the last
+    /// one (one lock window can end straight into the next): its message and capture are
+    /// cleared then, so they do not carry over.
+    pub fn enter_lock(&self, key: PrayerKey) -> bool {
+        let changed = lock(&self.lock_key).replace(key).is_some_and(|k| k != key);
+        if changed {
+            self.clear_proof_state();
+        }
+        changed
     }
 
     /// Called once the lock is over, so the next lock starts without a stale message.
@@ -464,6 +478,26 @@ mod tests {
             "Foto dibatalkan. Ketuk “Foto bukti sholat” bila sudah siap."
         );
         assert!(proof::is_error(K::CameraTimedOut));
+    }
+
+    #[test]
+    fn next_lock_drops_the_last_message() {
+        let a = jakarta_app(&temp_dir("enter_lock"));
+        let dzuhur = PrayerKey {
+            date: wib(1, 12, 0).date_naive(),
+            prayer: prayer_core::Prayer::Dzuhur,
+        };
+        let ashar = PrayerKey {
+            prayer: prayer_core::Prayer::Ashar,
+            ..dzuhur
+        };
+        assert!(!a.enter_lock(dzuhur));
+        let id = a.begin_capture(wib(1, 11, 50));
+        a.cancel_capture(id);
+        assert!(!a.enter_lock(dzuhur));
+        assert!(a.proof_message(wib(1, 11, 51)).is_some());
+        assert!(a.enter_lock(ashar));
+        assert_eq!(a.proof_message(wib(1, 15, 11)), None);
     }
 
     #[test]

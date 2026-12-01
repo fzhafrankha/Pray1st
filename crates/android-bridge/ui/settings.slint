@@ -1,17 +1,16 @@
 import { Tr } from "tr.slint";
 import { Theme, Space, Size, Type } from "theme.slint";
-import { Banner, BannerTone, BadgeKind, ListRow, Page, SectionGroup, Segmented, StatusBadge, Stepper, Switch, TopBar } from "components.slint";
+import { AppHeader, Card, NavCard, Notice, NoticeTone, Overline, Page, Para, Segmented, Stepper, Switch } from "components.slint";
 
 export struct AppRowUi { pkg: string, label: string, note: string, toggle: bool, fixed: bool }
 
-// Settings: language, lock lead minutes per prayer, uzur mode, per-app lock list, and the
-// App permissions row. Controls apply at once (no save button).
+// Settings (Figma 13, 15): lock lead minutes per prayer, uzur mode, links to App rules and
+// App permissions, language. Controls apply at once (no save button).
 export component SettingsScreen inherits Rectangle {
     in property <[string]> lead-names;
     in property <[string]> lead-values;
     in property <bool> uzur;
     in property <bool> editable;
-    in property <[AppRowUi]> apps;
     in property <string> settings-message;
     in property <bool> settings-message-error;
     // Index into Tr.languages of the stored choice.
@@ -19,31 +18,160 @@ export component SettingsScreen inherits Rectangle {
     in property <bool> needs-setup;
     callback lead-step(int, int);
     callback set-uzur(bool);
-    callback set-app-locked(string, bool);
     callback set-language(int);
     callback open-onboarding();
-    callback back();
+    callback open-rules();
     property <bool> stacked: 1rem > Size.stack-rem || page.content-width < Size.stack-width;
+    // Turning uzur off stays possible whatever the phase.
+    property <bool> uzur-enabled: root.editable || root.uzur;
     page := Page {
-        TopBar {
+        spacing: Space.s3;
+        AppHeader {
+            overline: Tr.settings-overline;
             title: Tr.settings;
-            back => { root.back(); }
         }
-        if !root.editable: Banner {
-            tone: BannerTone.info;
-            text: Tr.settings-locked;
-        }
-        if root.settings-message != "": Banner {
-            tone: root.settings-message-error ? BannerTone.error : BannerTone.info;
+        if root.settings-message != "": Notice {
+            tone: root.settings-message-error ? NoticeTone.error : NoticeTone.warning;
             text: root.settings-message;
         }
-        VerticalLayout {
-            spacing: Space.s2;
+        Card {
+            pad-y: 14px;
+            spacing: Space.s1;
+            Text {
+                text: Tr.lead-header;
+                font-size: Type.title * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.foreground;
+                wrap: word-wrap;
+            }
+            Para {
+                text: Tr.lead-help;
+                font-size: Type.caption * 1rem;
+            }
+            for name[i] in root.lead-names: VerticalLayout {
+                if !root.stacked: HorizontalLayout {
+                    min-height: Size.step-box;
+                    spacing: Space.s2;
+                    Text {
+                        text: name;
+                        font-size: Type.body * 1rem;
+                        font-weight: Type.medium;
+                        color: Theme.foreground;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                    Stepper {
+                        label: name;
+                        value-text: root.lead-values[i];
+                        enabled: root.editable;
+                        step(d) => { root.lead-step(i, d); }
+                    }
+                }
+                if root.stacked: VerticalLayout {
+                    padding-top: Space.s2;
+                    spacing: Space.s2;
+                    Text {
+                        text: name;
+                        font-size: Type.body * 1rem;
+                        font-weight: Type.medium;
+                        color: Theme.foreground;
+                        wrap: word-wrap;
+                    }
+                    Stepper {
+                        label: name;
+                        value-text: root.lead-values[i];
+                        enabled: root.editable;
+                        step(d) => { root.lead-step(i, d); }
+                    }
+                }
+            }
+        }
+        if !root.uzur: Card {
+            spacing: Space.s2 - 1px;
+            HorizontalLayout {
+                spacing: Space.s2;
+                Text {
+                    text: Tr.uzur-mode;
+                    font-size: Type.title-sm * 1rem;
+                    font-weight: Type.semibold;
+                    color: root.uzur-enabled ? Theme.foreground : Theme.disabled-foreground;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+                Switch {
+                    label: Tr.uzur-mode;
+                    checked: root.uzur;
+                    enabled: root.uzur-enabled;
+                    toggled(on) => { root.set-uzur(on); }
+                }
+            }
+            Para {
+                text: Tr.uzur-help;
+                font-size: Type.small * 1rem;
+            }
+        }
+        // Figma 15 "Uzur active".
+        if root.uzur: Card {
+            fill: Theme.tonal;
+            pad: Space.s5;
+            spacing: Space.s3 + 2px;
+            Overline {
+                text: Tr.uzur-on-overline;
+                color: Theme.on-tonal;
+            }
+            Text {
+                text: Tr.uzur-on-title;
+                font-family: Type.serif-family;
+                font-size: Type.serif-md * 1rem;
+                color: Theme.foreground;
+                wrap: word-wrap;
+            }
+            Para {
+                text: Tr.uzur-on-body;
+                font-size: Type.body-lg * 1rem;
+                color: Theme.foreground;
+            }
+            HorizontalLayout {
+                spacing: Space.s2;
+                Text {
+                    text: Tr.uzur-mode;
+                    font-size: Type.body-lg * 1rem;
+                    font-weight: Type.semibold;
+                    color: Theme.foreground;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+                Switch {
+                    label: Tr.uzur-mode;
+                    checked: root.uzur;
+                    enabled: root.uzur-enabled;
+                    toggled(on) => { root.set-uzur(on); }
+                }
+            }
+        }
+        NavCard {
+            title: Tr.app-rules;
+            subtitle: Tr.app-rules-help;
+            clicked => { root.open-rules(); }
+        }
+        NavCard {
+            title: (root.needs-setup ? "! " + Tr.perms-incomplete : "✓ " + Tr.perms-all-on);
+            a11y-label: Tr.permissions + ", " + (root.needs-setup ? Tr.perms-incomplete : Tr.perms-all-on);
+            subtitle: Tr.perms-manage;
+            title-size: Type.body * 1rem;
+            fill: root.needs-setup ? Theme.warning-container : Theme.tonal;
+            ink: root.needs-setup ? Theme.warning : Theme.on-tonal;
+            clicked => { root.open-onboarding(); }
+        }
+        Card {
             Text {
                 text: Tr.language-header;
-                font-size: Type.label * 1rem;
+                font-size: Type.title-sm * 1rem;
                 font-weight: Type.semibold;
-                color: Theme.muted-foreground;
+                color: Theme.foreground;
                 wrap: word-wrap;
             }
             // Not limited during a lock (as before).
@@ -54,122 +182,98 @@ export component SettingsScreen inherits Rectangle {
                 select(i) => { root.set-language(i); }
             }
         }
-        SectionGroup {
-            title: Tr.lead-header;
-            for name[i] in root.lead-names: Rectangle {
-                if i > 0: Rectangle {
-                    y: 0;
-                    height: 1px;
-                    background: Theme.divider;
-                }
-                VerticalLayout {
-                    min-height: Size.row-min-height;
-                    if !root.stacked: HorizontalLayout {
-                        padding-left: Space.s4;
-                        padding-right: Space.s3;
-                        padding-top: Space.s2;
-                        padding-bottom: Space.s2;
-                        spacing: Space.s3;
-                        Text {
-                            text: name;
-                            font-size: Type.body-lg * 1rem;
-                            color: Theme.foreground;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            wrap: word-wrap;
-                        }
-                        Stepper {
-                            label: name;
-                            value-text: root.lead-values[i];
-                            enabled: root.editable;
-                            step(d) => { root.lead-step(i, d); }
-                        }
-                    }
-                    if root.stacked: VerticalLayout {
-                        padding-left: Space.s4;
-                        padding-right: Space.s4;
-                        padding-top: Space.s3;
-                        padding-bottom: Space.s3;
-                        spacing: Space.s2;
-                        Text {
-                            text: name;
-                            font-size: Type.body-lg * 1rem;
-                            color: Theme.foreground;
-                            wrap: word-wrap;
-                        }
-                        Stepper {
-                            label: name;
-                            value-text: root.lead-values[i];
-                            enabled: root.editable;
-                            step(d) => { root.lead-step(i, d); }
-                        }
-                    }
-                }
-            }
+        Para {
+            text: Tr.settings-locked;
+            font-size: Type.caption * 1rem;
         }
-        SectionGroup {
-            ListRow {
-                title: Tr.uzur-mode;
-                subtitle: Tr.uzur-help;
-                // Turning it off stays possible whatever the phase.
-                clickable: root.editable || root.uzur;
-                enabled: root.editable || root.uzur;
-                clicked => { root.set-uzur(!root.uzur); }
-                VerticalLayout {
-                    alignment: center;
-                    Switch {
-                        label: Tr.uzur-mode;
-                        checked: root.uzur;
-                        enabled: root.editable || root.uzur;
-                        toggled(on) => { root.set-uzur(on); }
-                    }
-                }
-            }
+    }
+}
+
+// App rules (Figma 14): which apps lock at prayer time. Fixed rows say why they cannot change.
+export component RulesScreen inherits Rectangle {
+    in property <[AppRowUi]> apps;
+    in property <bool> editable;
+    in property <string> settings-message;
+    in property <bool> settings-message-error;
+    callback set-app-locked(string, bool);
+    callback back();
+    Page {
+        spacing: Space.s3 + 2px;
+        AppHeader {
+            back-button: true;
+            overline: Tr.rules-overline;
+            title: Tr.app-rules;
+            back => { root.back(); }
         }
-        SectionGroup {
-            title: Tr.locked-apps;
-            for row[i] in root.apps: ListRow {
-                title: row.label;
-                subtitle: row.note;
-                divider-above: i > 0;
-                clickable: root.editable && !row.fixed;
-                clicked => { root.set-app-locked(row.pkg, !row.toggle); }
-                VerticalLayout {
-                    alignment: center;
-                    Switch {
-                        label: row.label + ", " + row.note;
-                        checked: row.toggle;
-                        enabled: root.editable && !row.fixed;
-                        toggled(on) => { root.set-app-locked(row.pkg, on); }
-                    }
-                }
-            }
+        Para { text: Tr.rules-intro; }
+        if root.settings-message != "": Notice {
+            tone: root.settings-message-error ? NoticeTone.error : NoticeTone.warning;
+            text: root.settings-message;
         }
-        SectionGroup {
-            ListRow {
-                title: Tr.permissions;
-                // Large text: the status moves under the title (no room beside it).
-                subtitle: root.stacked ? (root.needs-setup ? Tr.perms-needed : Tr.perms-complete) : "";
-                chevron: true;
-                clickable: true;
-                a11y-label: Tr.permissions + ", " + (root.needs-setup ? Tr.perms-needed : Tr.perms-complete);
-                clicked => { root.open-onboarding(); }
-                if !root.stacked: HorizontalLayout {
+        Card {
+            pad: Space.s4;
+            pad-y: Space.s3;
+            spacing: Space.s3 - 2px;
+            for row in root.apps: Rectangle {
+                property <bool> can-toggle: root.editable && !row.fixed;
+                TouchArea {
+                    enabled: parent.can-toggle;
+                    clicked => { root.set-app-locked(row.pkg, !row.toggle); }
+                }
+                HorizontalLayout {
+                    min-height: Size.button-height;
                     spacing: Space.s2;
                     VerticalLayout {
                         alignment: center;
-                        StatusBadge {
-                            size: Size.badge-small * (1rem / Size.rem-base);
-                            kind: root.needs-setup ? BadgeKind.needed : BadgeKind.done;
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: row.label;
+                            font-size: Type.body-lg * 1rem;
+                            font-weight: Type.semibold;
+                            color: Theme.foreground;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: row.note;
+                            font-size: Type.tiny * 1rem;
+                            color: Theme.muted-foreground;
+                            wrap: word-wrap;
                         }
                     }
-                    Text {
-                        text: root.needs-setup ? Tr.perms-needed : Tr.perms-complete;
-                        font-size: Type.caption * 1rem;
+                    if row.fixed: Text {
+                        text: row.toggle ? Tr.fixed-locked : Tr.fixed-allowed;
+                        font-size: Type.overline * 1rem;
+                        font-weight: Type.semibold;
                         color: Theme.muted-foreground;
                         vertical-alignment: center;
                     }
+                    if !row.fixed: VerticalLayout {
+                        alignment: center;
+                        Switch {
+                            label: row.label + ", " + row.note;
+                            checked: row.toggle;
+                            enabled: root.editable;
+                            toggled(on) => { root.set-app-locked(row.pkg, on); }
+                        }
+                    }
                 }
+            }
+        }
+        Card {
+            fill: Theme.tonal;
+            pad: Space.s4;
+            spacing: Space.s2 - 2px;
+            Text {
+                text: Tr.system-title;
+                font-size: Type.body * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.foreground;
+                wrap: word-wrap;
+            }
+            Para {
+                text: Tr.system-body;
+                font-size: Type.caption * 1rem;
             }
         }
     }

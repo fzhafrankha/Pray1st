@@ -1,85 +1,58 @@
 import { Tr } from "tr.slint";
 import { Theme, Space, Size, Type } from "theme.slint";
-import { BadgeKind, Button, ButtonKind, Icon, IconKind, Page, SectionGroup, StatusBadge, TopBar } from "components.slint";
+import { AppHeader, Button, ButtonKind, Card, Overline, Page, Para } from "components.slint";
 
 // `primary`: the first required step not done yet (one primary button per screen).
 export struct StepUi { key: string, title: string, body: string, done: bool, button: string, summary: string, required: bool, primary: bool }
 
-component StepBlock inherits Rectangle {
+// One permission (Figma 02-04): icon, title, then either the full text and its button, or
+// the summary and "Sudah aktif".
+component StepCard inherits Card {
     in property <StepUi> step;
-    // Large text: the status goes under the title instead of beside it.
-    in property <bool> stacked;
-    in property <bool> divider-above;
     callback request(string);
-    property <length> indent: Size.badge + Space.s3;
-    if root.divider-above: Rectangle {
-        y: 0;
-        height: 1px;
-        background: Theme.divider;
+    pad: Space.s4;
+    spacing: Space.s2 - 1px;
+    if root.step.key == "accessibility" || root.step.key == "location" || root.step.key == "background_location" || root.step.key == "notifications": HorizontalLayout {
+        alignment: start;
+        Image {
+            source: root.step.key == "accessibility" ? @image-url("icons/shield.svg")
+                : root.step.key == "notifications" ? @image-url("icons/bell.svg") : @image-url("icons/pin-md.svg");
+            width: Size.icon-lg;
+            height: Size.icon-lg;
+            colorize: Theme.primary;
+            accessible-role: AccessibleRole.none;
+        }
     }
-    VerticalLayout {
-        padding: Space.s4;
-        spacing: Space.s2;
-        HorizontalLayout {
-            spacing: Space.s3;
-            VerticalLayout {
-                alignment: start;
-                StatusBadge {
-                    kind: root.step.done ? BadgeKind.done : root.step.required ? BadgeKind.needed : BadgeKind.not-yet;
-                }
-            }
-            Text {
-                text: root.step.title;
-                font-size: Type.body-lg * 1rem;
-                font-weight: Type.semibold;
-                color: Theme.foreground;
-                wrap: word-wrap;
-                horizontal-stretch: 1;
-            }
-            if !root.stacked && (root.step.done || root.step.required): Text {
-                text: root.step.done ? Tr.done : Tr.perms-needed;
-                font-size: Type.caption * 1rem;
-                color: root.step.done ? Theme.success : Theme.warning;
-                vertical-alignment: center;
-            }
-        }
-        VerticalLayout {
-            padding-left: root.indent;
-            spacing: Space.s3;
-            if root.stacked && (root.step.done || root.step.required): Text {
-                text: root.step.done ? Tr.done : Tr.perms-needed;
-                font-size: Type.caption * 1rem;
-                color: root.step.done ? Theme.success : Theme.warning;
-                wrap: word-wrap;
-            }
-            Text {
-                text: root.step.summary;
-                font-size: Type.caption * 1rem;
-                line-height-factor: Type.lh-body;
-                color: Theme.muted-foreground;
-                wrap: word-wrap;
-            }
-            // The full text stays before its button: the accessibility row is the prominent
-            // disclosure shown before the system settings open.
-            if !root.step.done: Text {
-                text: root.step.body;
-                font-size: Type.body * 1rem;
-                line-height-factor: Type.lh-body;
-                color: Theme.foreground;
-                wrap: word-wrap;
-            }
-            if !root.step.done: Button {
-                kind: root.step.primary ? ButtonKind.primary : ButtonKind.secondary;
-                text: root.step.button;
-                clicked => { root.request(root.step.key); }
-            }
-            // Android 13+ greys out the accessibility switch of a sideloaded APK until
-            // "Allow restricted settings" is chosen in App info.
-            if !root.step.done && root.step.key == "accessibility": Button {
-                text: Tr.open-app-info;
-                clicked => { root.request("app_info"); }
-            }
-        }
+    Text {
+        text: root.step.title;
+        font-size: Type.title-sm * 1rem;
+        font-weight: Type.semibold;
+        color: Theme.foreground;
+        wrap: word-wrap;
+    }
+    Para {
+        // The full text stays before its button: the accessibility step is the prominent
+        // disclosure shown before the system settings open.
+        text: root.step.done ? root.step.summary : root.step.body;
+        font-size: Type.small * 1rem;
+    }
+    if root.step.done: Text {
+        text: "✓ " + Tr.done;
+        font-size: Type.small * 1rem;
+        font-weight: Type.semibold;
+        color: Theme.primary;
+        wrap: word-wrap;
+    }
+    if !root.step.done: Button {
+        kind: root.step.primary ? ButtonKind.primary : ButtonKind.tonal;
+        text: root.step.button;
+        clicked => { root.request(root.step.key); }
+    }
+    // Android 13+ greys out the accessibility switch of a sideloaded APK until
+    // "Allow restricted settings" is chosen in App info.
+    if !root.step.done && root.step.key == "accessibility": Button {
+        text: Tr.open-app-info;
+        clicked => { root.request("app_info"); }
     }
 }
 
@@ -87,46 +60,36 @@ component StepBlock inherits Rectangle {
 export component OnboardingScreen inherits Rectangle {
     in property <[StepUi]> steps-required;
     in property <[StepUi]> steps-recommended;
+    in property <bool> all-done;
     callback request(string);
     callback back();
-    in property <bool> all-done;
-    property <bool> stacked: 1rem > Size.stack-rem || page.content-width < Size.stack-width;
-    page := Page {
-        TopBar {
-            title: Tr.permissions;
+    Page {
+        AppHeader {
+            back-button: true;
+            overline: Tr.perms-overline;
+            title: Tr.perms-title;
             back => { root.back(); }
         }
-        if root.all-done: HorizontalLayout {
-            spacing: Space.s2;
-            VerticalLayout {
-                alignment: center;
-                Icon { kind: IconKind.check; size: Size.icon-sm * (1rem / Size.rem-base); color: Theme.success; }
-            }
-            Text {
-                text: Tr.all-permissions-done;
-                font-size: Type.caption * 1rem;
-                color: Theme.success;
-                wrap: word-wrap;
-                horizontal-stretch: 1;
-            }
+        Para {
+            text: Tr.perms-intro;
+            font-size: Type.body-lg * 1rem;
         }
-        SectionGroup {
-            title: Tr.perms-required;
-            for step[i] in root.steps-required: StepBlock {
-                step: step;
-                stacked: root.stacked;
-                divider-above: i > 0;
-                request(key) => { root.request(key); }
-            }
+        if root.all-done: Text {
+            text: "✓ " + Tr.all-permissions-done;
+            font-size: Type.small * 1rem;
+            font-weight: Type.semibold;
+            color: Theme.primary;
+            wrap: word-wrap;
         }
-        SectionGroup {
-            title: Tr.perms-recommended;
-            for step[i] in root.steps-recommended: StepBlock {
-                step: step;
-                stacked: root.stacked;
-                divider-above: i > 0;
-                request(key) => { root.request(key); }
-            }
+        Overline { text: Tr.perms-required; }
+        for step in root.steps-required: StepCard {
+            step: step;
+            request(key) => { root.request(key); }
+        }
+        Overline { text: Tr.perms-recommended; }
+        for step in root.steps-recommended: StepCard {
+            step: step;
+            request(key) => { root.request(key); }
         }
     }
 }

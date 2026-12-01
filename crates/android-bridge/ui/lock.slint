@@ -1,130 +1,188 @@
+import { ScrollView } from "std-widgets.slint";
 import { Tr } from "tr.slint";
 import { Theme, Space, Size, Type } from "theme.slint";
-import { Button, ButtonKind, CheckRow, Countdown, Icon, IconKind } from "components.slint";
+import { AppHeader, Button, ButtonKind, Card, CheckRow, Countdown, Notice, NoticeTone } from "components.slint";
 
-// Lock screen (pause-screen pattern): one sentence, one primary action, the way out is the
-// photo proof. Appears without animation (motion N-02); no scrolling.
+// What the lock screen says about the last photo (view::NoticeKind).
+export enum LockNotice { none, info, error, timeout }
+
+// Lock screen (Figma 07-10): dark green, the prayer in a serif title, the way out is the photo
+// proof at the bottom. Appears without animation; the content scrolls, the button stays.
 export component LockScreen inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
-    // Seconds until the prayer time (before it: "masuk 11.18 — dalam 0:04:12"); -1 after.
+    // Seconds until the prayer time (before it: "masuk 11.45 — dalam 00:05:00"); -1 after.
     in property <int> until-start-s;
     in property <string> until-start-a11y;
-    in property <string> message;
-    in property <bool> message-error;
+    in property <LockNotice> notice;
+    in property <string> notice-title;
+    in property <string> notice-text;
+    in property <string> notice-hint;
     in property <string> jamak-label;
+    in property <string> jamak-note;
+    // "Jendela Dzuhur berakhir 15:10 WIB".
+    in property <string> window-end;
     in property <bool> proof-enabled;
     in property <string> proof-opens-at;
     in-out property <bool> jamak;
     callback take-photo(bool);
-    // Large text: the countdown gets its own line under the subtitle.
-    property <bool> stacked: 1rem > Size.stack-rem;
-    property <length> side: max(root.width >= Size.compact-breakpoint ? Space.s5 : Space.s4, (root.width - Size.content-max-width) / 2);
-    background: Theme.background;
+    property <bool> before: root.until-start-s >= 0;
+    property <bool> problem: root.notice == LockNotice.error || root.notice == LockNotice.timeout;
+    property <length> side: max(Space.s5, (root.width - Size.content-max-width) / 2);
+    background: Theme.lock-background;
     VerticalLayout {
-        padding-left: root.side;
-        padding-right: root.side;
-        padding-top: Space.s6;
-        padding-bottom: Space.s4;
-        spacing: Space.s3;
-        // Slint 1.19.1 measures wrapped text as one line outside a ScrollView, so every
-        // wrapping Text stretches into free space: the title grows upward, the rest downward.
-        Text {
-            text: root.title;
-            font-size: Type.headline * 1rem;
-            font-weight: Type.semibold;
-            letter-spacing: -0.01 * Type.headline * 1rem;
-            color: Theme.foreground;
-            horizontal-alignment: center;
-            vertical-alignment: bottom;
-            wrap: word-wrap;
+        ScrollView {
             vertical-stretch: 1;
-        }
-        if !root.stacked || root.until-start-s < 0: HorizontalLayout {
-            alignment: center;
-            vertical-stretch: 1;
-            spacing: Space.s1;
-            Text {
-                text: root.subtitle;
-                font-size: Type.body * 1rem;
-                color: Theme.muted-foreground;
-                horizontal-alignment: center;
-                vertical-alignment: top;
-                wrap: word-wrap;
-            }
-            if root.until-start-s >= 0: VerticalLayout {
+            VerticalLayout {
+                padding-left: root.side;
+                padding-right: root.side;
+                padding-top: Space.s2;
+                padding-bottom: Space.s3;
+                spacing: Space.s5 - Space.s1;
                 alignment: start;
-                Countdown {
-                    seconds: root.until-start-s;
-                    size: Type.body * 1rem;
-                    ink: Theme.muted-foreground;
-                    weight: Type.regular;
-                    a11y: root.until-start-a11y;
+                AppHeader {
+                    overline: Tr.lock-overline;
+                    title: Tr.lock-header;
+                    ink: Theme.lock-muted;
+                    muted: Theme.lock-muted;
+                }
+                // Figma "Prayer focus": centred with the lock; left-aligned with the camera
+                // after a failed photo (09, 10).
+                VerticalLayout {
+                    padding: Space.s3;
+                    spacing: root.problem ? Space.s3 - 2px : Space.s3 + 2px;
+                    HorizontalLayout {
+                        alignment: root.problem ? start : center;
+                        Image {
+                            source: root.problem ? @image-url("icons/camera.svg") : @image-url("icons/lock.svg");
+                            width: Size.icon-focus;
+                            height: Size.icon-focus;
+                            colorize: Theme.lock-muted;
+                            accessible-role: AccessibleRole.none;
+                        }
+                    }
+                    Text {
+                        text: root.title;
+                        font-family: Type.serif-family;
+                        font-size: Type.serif-lg * 1rem;
+                        color: Theme.lock-foreground;
+                        horizontal-alignment: root.problem ? left : center;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: root.problem ? start : center;
+                        spacing: Space.s1;
+                        Text {
+                            text: root.subtitle;
+                            font-size: Type.body * 1rem;
+                            color: Theme.lock-muted;
+                            horizontal-alignment: root.problem ? left : center;
+                            wrap: word-wrap;
+                        }
+                        if root.before: VerticalLayout {
+                            alignment: start;
+                            Countdown {
+                                seconds: root.until-start-s;
+                                size: Type.body * 1rem;
+                                ink: Theme.lock-muted;
+                                weight: Type.regular;
+                                a11y: root.until-start-a11y;
+                            }
+                        }
+                    }
+                    if root.before && !root.problem: HorizontalLayout {
+                        alignment: center;
+                        Countdown {
+                            seconds: root.until-start-s;
+                            size: min(Type.countdown-lg * 1rem, (root.width - 2 * root.side - 2 * Space.s3) / (6 * Size.digit-advance + 2 * Size.colon-advance));
+                            ink: Theme.lock-foreground;
+                            a11y: root.until-start-a11y;
+                        }
+                    }
+                    if !root.before && !root.problem: Text {
+                        text: Tr.prayer-time-in;
+                        font-size: Type.body * 1rem;
+                        font-weight: Type.semibold;
+                        color: Theme.lock-foreground;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.notice == LockNotice.error: Notice {
+                    on-lock: true;
+                    tone: NoticeTone.error;
+                    has-icon: true;
+                    icon: @image-url("icons/alert.svg");
+                    title: root.notice-title;
+                    text: root.notice-text;
+                    hint: root.notice-hint;
+                }
+                if root.notice == LockNotice.timeout: Notice {
+                    on-lock: true;
+                    tone: NoticeTone.warning;
+                    has-icon: true;
+                    icon: @image-url("icons/clock-lg.svg");
+                    title: root.notice-title;
+                    text: root.notice-text;
+                    hint: root.notice-hint;
+                }
+                if !root.problem: Card {
+                    fill: Theme.lock-card;
+                    Text {
+                        text: root.before ? Tr.lock-before-title : Tr.lock-after-title;
+                        font-size: Type.title * 1rem;
+                        font-weight: Type.semibold;
+                        color: Theme.lock-foreground;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        // A cancelled photo (information) replaces the explanation.
+                        text: root.notice == LockNotice.info ? root.notice-text
+                            : root.before ? Tr.lock-before-body : Tr.lock-after-body;
+                        font-size: Type.body * 1rem;
+                        line-height-factor: Type.lh-body;
+                        color: Theme.lock-muted;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.jamak-label != "": CheckRow {
+                    text: root.jamak-label;
+                    note: root.problem ? root.window-end : root.jamak-note;
+                    checked <=> root.jamak;
+                }
+                if !root.problem: Text {
+                    text: root.window-end;
+                    font-size: Type.caption * 1rem;
+                    color: Theme.lock-muted;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
                 }
             }
         }
-        if root.stacked && root.until-start-s >= 0: VerticalLayout {
-            alignment: start;
-            vertical-stretch: 1;
-            Text {
-                text: root.subtitle;
-                // Two lines' room: outside a ScrollView a wrapped Text is sized as one line.
-                min-height: 2 * Type.line-em * Type.body * 1rem;
-                font-size: Type.body * 1rem;
-                color: Theme.muted-foreground;
-                horizontal-alignment: center;
-                wrap: word-wrap;
-            }
-            HorizontalLayout {
-                alignment: center;
-                Countdown {
-                    seconds: root.until-start-s;
-                    size: Type.body * 1rem;
-                    ink: Theme.muted-foreground;
-                    weight: Type.regular;
-                    a11y: root.until-start-a11y;
-                }
-            }
-        }
-        if root.jamak-label != "": CheckRow {
-            text: root.jamak-label;
-            checked <=> root.jamak;
-        }
-        Button {
-            kind: ButtonKind.primary;
-            text: root.proof-enabled ? Tr.take-photo : root.proof-opens-at;
-            enabled: root.proof-enabled;
-            waiting: !root.proof-enabled;
-            icon: root.proof-enabled ? IconKind.none : IconKind.clock;
-            clicked => { root.take-photo(root.jamak); }
-        }
-        if root.message != "": HorizontalLayout {
+        VerticalLayout {
+            padding-left: root.side;
+            padding-right: root.side;
+            padding-top: Space.s3;
+            padding-bottom: Space.s2;
             spacing: Space.s2;
-            vertical-stretch: 0.3;
-            if root.message-error: VerticalLayout {
-                alignment: start;
-                Icon { kind: IconKind.alert; color: Theme.error; }
+            Button {
+                kind: ButtonKind.lock;
+                text: Tr.take-photo;
+                enabled: root.proof-enabled;
+                a11y-label: root.proof-enabled ? Tr.take-photo : Tr.take-photo + ". " + root.proof-opens-at;
+                clicked => { root.take-photo(root.jamak); }
             }
             Text {
-                text: root.message;
-                font-size: Type.body * 1rem;
-                line-height-factor: Type.lh-body;
-                color: root.message-error ? Theme.error : Theme.muted-foreground;
-                horizontal-alignment: root.message-error ? left : center;
-                vertical-alignment: top;
+                text: !root.proof-enabled ? root.proof-opens-at
+                    : root.problem ? Tr.photo-never-sent : Tr.essentials-allowed;
+                // Outside the ScrollView a wrapped Text is sized as one line (Slint 1.19.1):
+                // keep room for two at large font sizes.
+                min-height: (1rem > Size.stack-rem ? 2 : 1) * Type.line-em * Type.tiny * 1rem;
+                font-size: Type.tiny * 1rem;
+                color: Theme.lock-muted;
+                horizontal-alignment: center;
                 wrap: word-wrap;
-                horizontal-stretch: 1;
             }
-        }
-        Text {
-            text: Tr.self-choice;
-            font-size: Type.caption * 1rem;
-            line-height-factor: Type.lh-body;
-            color: Theme.muted-foreground;
-            horizontal-alignment: center;
-            vertical-alignment: bottom;
-            wrap: word-wrap;
-            vertical-stretch: 0.3;
         }
     }
 }

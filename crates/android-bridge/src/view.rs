@@ -2,9 +2,11 @@
 use chrono::{DateTime, Duration, Utc};
 use chrono_tz::Tz;
 use prayer_core::model::Source;
-use prayer_core::{Countdown, LockPhase, Prayer, Snapshot};
+use prayer_core::{Countdown, LockPhase, Prayer, PrayerKey, Snapshot, Status};
 
+use crate::history::{date_text, status_key};
 use crate::i18n::{K, Loc};
+use crate::proof;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -13,6 +15,8 @@ pub enum Screen {
     Settings,
     History,
     Onboarding,
+    /// App rules (opened from Settings).
+    Rules,
 }
 
 /// `Locked` always shows the lock screen; a lock screen asked for while `Free` falls back home.
@@ -40,6 +44,7 @@ pub fn back_action(s: Screen, opened_from: Screen) -> BackAction {
         Screen::Lock => BackAction::Consume,
         Screen::Home => BackAction::Default,
         Screen::Onboarding if opened_from == Screen::Settings => BackAction::GoTo(Screen::Settings),
+        Screen::Rules => BackAction::GoTo(Screen::Settings),
         _ => BackAction::GoTo(Screen::Home),
     }
 }
@@ -57,6 +62,11 @@ fn snap_tz(snap: &Snapshot) -> Tz {
 /// Minutes between lock start and the prayer time.
 fn lead_mins(c: &Countdown, until_lock: Duration) -> i64 {
     (c.until_prayer - until_lock).num_minutes()
+}
+
+/// "15:10 WIB": the clock time with the zone abbreviation of `tz` ("+03" where there is none).
+fn clock_zone(loc: Loc, t: DateTime<Utc>, tz: Tz) -> String {
+    format!("{} {}", loc.clock(t, tz), t.with_timezone(&tz).format("%Z"))
 }
 
 /// Whole seconds of `d`, at least 0 (the Slint countdowns take seconds).
@@ -79,9 +89,13 @@ pub struct LockView {
     /// Screen-reader text of `until_start_s` ("" once the prayer time has come).
     pub until_start_a11y: String,
     pub proof_enabled: bool,
-    /// Label of the waiting (not yet tappable) photo button.
+    /// Caption under the waiting (not yet tappable) photo button.
     pub proof_opens_at: String,
     pub jamak_label: Option<String>,
+    /// "Ashar hari ini ikut tercatat Jamak…" ("" without jamak).
+    pub jamak_note: String,
+    /// "Jendela Dzuhur berakhir 15:10 WIB".
+    pub window_end: String,
 }
 
 /// `None` while `Free`.
@@ -90,6 +104,7 @@ pub fn lock_view(snap: &Snapshot, now: DateTime<Utc>, loc: Loc) -> Option<LockVi
         key,
         prayer_start,
         proof_open,
+        end,
         ..
     } = &snap.phase
     else {
@@ -112,9 +127,9 @@ pub fn lock_view(snap: &Snapshot, now: DateTime<Utc>, loc: Loc) -> Option<LockVi
             None,
         )
     };
-    let jamak_label = match key.prayer {
-        Prayer::Dzuhur => Some(loc.f(K::JamakWith, &[&loc.prayer(Prayer::Ashar)])),
-        Prayer::Maghrib => Some(loc.f(K::JamakWith, &[&loc.prayer(Prayer::Isya)])),
+    let jamak_with = match key.prayer {
+        Prayer::Dzuhur => Some(loc.prayer(Prayer::Ashar)),
+        Prayer::Maghrib => Some(loc.prayer(Prayer::Isya)),
         _ => None,
     };
     Some(LockView {
@@ -124,8 +139,56 @@ pub fn lock_view(snap: &Snapshot, now: DateTime<Utc>, loc: Loc) -> Option<LockVi
         until_start_a11y: until_start_s.map_or_else(String::new, |s| countdown_a11y(loc, s)),
         proof_enabled: *proof_open,
         proof_opens_at: loc.f(K::ProofOpensAt, &[&at]),
-        jamak_label,
+        jamak_label: jamak_with.map(|p| loc.f(K::JamakWith, &[&p])),
+        jamak_note: jamak_with.map_or_else(String::new, |p| loc.f(K::JamakNote, &[&p])),
+        window_end: loc.f(
+            K::WindowEnds,
+            &[&name, &clock_zone(loc, *end, snap_tz(snap))],
+        ),
     })
+}
+
+/// How the lock screen shows a message about the last photo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeKind {
+    /// Not a failure (photo cancelled): replaces the explanation card.
+    Info,
+    /// The photo was refused (Figma 09).
+    Error,
+    /// The camera did not come back in time (Figma 10).
+    Timeout,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LockNotice {
+    pub kind: NoticeKind,
+    pub title: String,
+    pub text: String,
+    pub hint: String,
+}
+
+/// The lock-screen card for proof message `k` (`App::proof_message`).
+pub fn lock_notice(k: K, loc: Loc) -> LockNotice {
+    let (kind, title, hint) = match k {
+        K::CameraTimedOut => (
+            NoticeKind::Timeout,
+            loc.t(K::CameraNotBack),
+            loc.t(K::CameraGraceOver),
+        ),
+        K::PhotoRejected => (
+            NoticeKind::Error,
+            loc.t(K::PhotoNotUsable),
+            loc.t(K::PhotoHint),
+        ),
+        k if proof::is_error(k) => (NoticeKind::Error, loc.t(K::PhotoNotUsable), ""),
+        _ => (NoticeKind::Info, "", ""),
+    };
+    LockNotice {
+        kind,
+        title: title.into(),
+        text: loc.t(k).into(),
+        hint: hint.into(),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,7 +198,7 @@ pub enum HomeState {
     Ready,
 }
 
-/// The status badge on Home.
+/// How the lock line on Home is stressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     Free,
@@ -147,13 +210,16 @@ pub enum Phase {
     NoLock,
 }
 
-/// One prayer on the day line.
+/// One prayer of today's schedule.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DayRow {
     pub name: String,
     pub time: String,
-    pub passed: bool,
     pub next: bool,
+    /// "Berikutnya" on the next prayer, else today's record ("Tepat waktu", ...), else "".
+    pub status: String,
+    /// The record counts as prayed (on time or jamak): shown with a check.
+    pub done: bool,
     /// Screen-reader label: "Maghrib 17:33, berikutnya".
     pub a11y: String,
 }
@@ -161,31 +227,51 @@ pub struct DayRow {
 #[derive(Debug, Clone, PartialEq)]
 pub struct HomeView {
     pub state: HomeState,
-    /// "KOTA JAKARTA · Kemenag (myquran)".
+    /// "SELASA, 1 DESEMBER 2026" (region date; "" without a schedule).
+    pub date_line: String,
+    /// "Kota Jakarta · WIB".
     pub place: String,
-    /// "Berikutnya · Maghrib 17:33" ("" without a countdown).
-    pub next_line: String,
+    /// "Kemenag (myquran)".
+    pub source: String,
+    /// The schedule is the offline calculation.
+    pub offline: bool,
+    /// "Dzuhur" and "11:45" ("besok 04:06" for tomorrow); "" without a countdown.
+    pub next_name: String,
+    pub next_time: String,
     pub countdown_s: Option<i64>,
     /// Changes once a minute, not every second (screen readers).
     pub countdown_a11y: String,
-    /// "Kunci mulai 17:23 · dalam" (then `lock_in_s`), the no-lock text, or "" while locked.
+    /// "Kunci mulai 11:35 · 14 menit lagi", the no-lock text, or "" while locked.
     pub lock_line: String,
-    pub lock_in_s: Option<i64>,
-    /// Screen-reader text of `lock_in_s` ("" without it).
-    pub lock_in_a11y: String,
     pub phase: Phase,
-    pub phase_label: String,
     pub rows: Vec<DayRow>,
-    /// The "now" line sits above `rows[now_index]` (`rows.len()`: below the last).
-    pub now_index: usize,
+    /// "Terbit 05:25 · Tidak terkunci".
+    pub sunrise_line: String,
+}
+
+/// "KOTA JAKARTA" -> "Kota Jakarta" (the myquran names are capitals).
+fn title_case(s: &str) -> String {
+    s.split(' ')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map_or_else(String::new, |f| {
+                f.to_uppercase()
+                    .chain(c.flat_map(char::to_lowercase))
+                    .collect()
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// `soon`: from this long before the lock start, Home marks it ([`Phase::Soon`]).
+/// `records`: today's prayer records (`Store::records_between`).
 pub fn home_view(
     snap: &Snapshot,
     now: DateTime<Utc>,
     uzur: bool,
     soon: Duration,
+    records: &[(PrayerKey, Status)],
     loc: Loc,
 ) -> HomeView {
     let until_lock = snap.countdown.as_ref().and_then(|c| c.until_lock);
@@ -197,30 +283,26 @@ pub fn home_view(
         (_, None) if snap.countdown.is_some() => Phase::NoLock,
         (_, None) => Phase::Free,
     };
-    let phase_label = loc.t(match phase {
-        Phase::Locked => K::PhaseLockedShort,
-        Phase::Uzur => K::Uzur,
-        _ => K::PhaseFreeShort,
-    });
     let mut v = HomeView {
         state: HomeState::NoLocation,
+        date_line: String::new(),
         place: String::new(),
-        next_line: String::new(),
+        source: String::new(),
+        offline: false,
+        next_name: String::new(),
+        next_time: String::new(),
         countdown_s: None,
         countdown_a11y: String::new(),
         lock_line: String::new(),
-        lock_in_s: None,
-        lock_in_a11y: String::new(),
         phase,
-        phase_label: phase_label.into(),
         rows: Vec::new(),
-        now_index: 0,
+        sunrise_line: String::new(),
     };
     let Some(region) = &snap.region else {
         return v;
     };
     v.place = match &region.kabkota {
-        Some(k) => k.lokasi.clone(),
+        Some(k) => title_case(&k.lokasi),
         None => format!("{} ({})", region.country, region.tz),
     };
     let Some(day) = &snap.today else {
@@ -228,12 +310,19 @@ pub fn home_view(
         return v;
     };
     v.state = HomeState::Ready;
-    let source = loc.t(match day.source {
-        Source::MyQuran => K::SourceMyQuran,
-        Source::Aladhan => K::SourceAladhan,
-        Source::Offline => K::SourceOffline,
-    });
-    v.place = format!("{} · {source}", v.place);
+    if region.kabkota.is_some() {
+        v.place = format!("{} · {}", v.place, now.with_timezone(&day.tz).format("%Z"));
+    }
+    v.date_line = date_text(now.with_timezone(&day.tz).date_naive(), loc).to_uppercase();
+    v.source = loc
+        .t(match day.source {
+            Source::MyQuran => K::SourceMyQuran,
+            Source::Aladhan => K::SourceAladhan,
+            Source::Offline => K::SourceOffline,
+        })
+        .into();
+    v.offline = day.source == Source::Offline;
+    v.sunrise_line = loc.f(K::SunriseLine, &[&loc.clock(day.terbit, day.tz)]);
     let next = snap
         .countdown
         .as_ref()
@@ -243,33 +332,39 @@ pub fn home_view(
         .iter()
         .map(|&p| {
             let (name, time) = (loc.prayer(p), loc.clock(day.time(p), day.tz));
-            let (passed, next) = (day.time(p) <= now, next == Some(p));
-            let a11y = match (next, passed) {
-                (true, _) => format!("{name} {time}, {}", loc.t(K::RowNext)),
-                (_, true) => format!("{name} {time}, {}", loc.t(K::RowPassed)),
+            let record = records
+                .iter()
+                .find(|(k, _)| k.date == day.date && k.prayer == p)
+                .map(|&(_, st)| st);
+            let is_next = next == Some(p);
+            let status = match (is_next, record) {
+                (true, _) => loc.t(K::NextRow),
+                (_, Some(st)) => loc.t(status_key(st)),
+                _ => "",
+            };
+            let a11y = match (is_next, record, day.time(p) <= now) {
+                (true, _, _) => format!("{name} {time}, {}", loc.t(K::RowNext)),
+                (_, Some(_), _) => format!("{name} {time}, {status}"),
+                (_, None, true) => format!("{name} {time}, {}", loc.t(K::RowPassed)),
                 _ => format!("{name} {time}"),
             };
             DayRow {
                 name: name.into(),
                 time,
-                passed,
-                next,
+                next: is_next,
+                status: status.into(),
+                done: !is_next && matches!(record, Some(Status::TepatWaktu | Status::Jamak)),
                 a11y,
             }
         })
         .collect();
-    v.now_index = v.rows.iter().filter(|r| r.passed).count();
     if let Some(c) = &snap.countdown {
-        let name = loc.prayer(c.next.prayer);
         let at = loc.clock(c.prayer_at, day.tz);
-        v.next_line = if c.next.date == day.date {
-            format!("{} · {name} {at}", loc.t(K::NextLabel))
+        v.next_name = loc.prayer(c.next.prayer).into();
+        v.next_time = if c.next.date == day.date {
+            at
         } else {
-            format!(
-                "{} · {name} {} {at}",
-                loc.t(K::NextLabel),
-                loc.t(K::Tomorrow)
-            )
+            loc.f(K::TomorrowAt, &[&at])
         };
         let s = secs(c.until_prayer);
         v.countdown_s = Some(s);
@@ -277,9 +372,13 @@ pub fn home_view(
         match (&snap.phase, c.until_lock) {
             (LockPhase::Locked { .. }, _) => {}
             (_, Some(l)) => {
-                v.lock_line = loc.f(K::LockStartsAt, &[&loc.clock(now + l, day.tz)]);
-                v.lock_in_s = Some(secs(l));
-                v.lock_in_a11y = countdown_a11y(loc, secs(l));
+                // Whole minutes, rounded up: "1 menit lagi" until the lock starts.
+                let (at, mins) = (loc.clock(now + l, day.tz), (secs(l) + 59) / 60);
+                v.lock_line = if mins < 60 {
+                    loc.f(K::LockStartsAt, &[&at, &mins])
+                } else {
+                    loc.f(K::LockStartsAtLong, &[&at, &(mins / 60), &(mins % 60)])
+                };
             }
             (_, None) => v.lock_line = loc.t(K::NoLock).into(),
         }
@@ -416,7 +515,7 @@ mod tests {
                 Loc::ID,
                 "Menjelang Dzuhur", // ruling P8
                 "masuk 11:45 — dalam",
-                "Bisa difoto mulai 11:45",
+                "Bisa dipakai mulai 11:45",
                 "Sekalian jamak Ashar",
                 "0 jam 5 menit lagi",
             ),
@@ -424,7 +523,7 @@ mod tests {
                 EN12,
                 "Dhuhr is near",
                 "starts 11:45 AM — in",
-                "Photo opens at 11:45 AM",
+                "Available from 11:45 AM",
                 "Also pray Asr (jamak)",
                 "0 h 5 min left",
             ),
@@ -438,6 +537,18 @@ mod tests {
             assert!(!v.proof_enabled);
             assert_eq!(v.jamak_label.as_deref(), Some(jamak));
         }
+        let v = lock_view(&snap, t, Loc::ID).unwrap();
+        assert_eq!(
+            v.jamak_note,
+            "Ashar hari ini ikut tercatat Jamak dan tidak dikunci lagi."
+        );
+        assert_eq!(v.window_end, "Jendela Dzuhur berakhir 15:10 WIB");
+        let v = lock_view(&snap, t, EN12).unwrap();
+        assert_eq!(
+            v.jamak_note,
+            "Today's Asr is recorded as Jamak and will not lock again."
+        );
+        assert_eq!(v.window_end, "The Dhuhr window ends 3:10 PM WIB");
     }
 
     #[test]
@@ -446,8 +557,8 @@ mod tests {
         let t = wib(1, 11, 47);
         let snap = e.snapshot(t).unwrap();
         for (loc, title, sub) in [
-            (Loc::ID, "Waktunya Dzuhur", "masuk 11:45 · 2 mnt lalu"),
-            (Loc::EN, "Time for Dhuhr", "started 11:45 · 2 min ago"),
+            (Loc::ID, "Waktunya Dzuhur", "masuk 11:45 (2 mnt lalu)"),
+            (Loc::EN, "Time for Dhuhr", "started 11:45 (2 min ago)"),
         ] {
             let v = lock_view(&snap, t, loc).unwrap();
             assert_eq!((v.title.as_str(), v.subtitle.as_str()), (title, sub));
@@ -461,12 +572,8 @@ mod tests {
     fn jamak_only_on_dzuhur_or_maghrib() {
         let mut e = phone_engine();
         let t = wib(1, 15, 15); // Ashar aktif
-        assert_eq!(
-            lock_view(&e.snapshot(t).unwrap(), t, Loc::ID)
-                .unwrap()
-                .jamak_label,
-            None
-        );
+        let v = lock_view(&e.snapshot(t).unwrap(), t, Loc::ID).unwrap();
+        assert_eq!((v.jamak_label, v.jamak_note.as_str()), (None, ""));
         let t = wib(1, 18, 5); // Maghrib aktif
         let snap = e.snapshot(t).unwrap();
         for (loc, label) in [
@@ -494,6 +601,37 @@ mod tests {
         assert_eq!(back_action(Screen::Home, home), BackAction::Default);
         assert_eq!(back_action(Screen::History, home), BackAction::GoTo(home));
         assert_eq!(back_action(Screen::Settings, home), BackAction::GoTo(home));
+        assert_eq!(
+            back_action(Screen::Rules, home),
+            BackAction::GoTo(Screen::Settings)
+        );
+    }
+
+    #[test]
+    fn lock_notices_by_message() {
+        let n = lock_notice(K::PhotoRejected, Loc::ID);
+        assert_eq!(n.kind, NoticeKind::Error);
+        assert_eq!(n.title, "Foto belum bisa dipakai");
+        assert_eq!(
+            n.text,
+            "Foto terlalu gelap atau polos. Coba foto lagi di tempat yang lebih terang."
+        );
+        assert_eq!(
+            n.hint,
+            "Arahkan kamera ke area yang terang dan bertekstur, misalnya sajadah."
+        );
+        let n = lock_notice(K::CameraTimedOut, Loc::EN);
+        assert_eq!(n.kind, NoticeKind::Timeout);
+        assert_eq!(n.title, "The camera has not come back");
+        assert_eq!(
+            n.hint,
+            "The temporary camera access has ended. The lock stays on until the proof is accepted."
+        );
+        let n = lock_notice(K::PhotoUnreadable, Loc::EN);
+        assert_eq!((n.kind, n.hint.as_str()), (NoticeKind::Error, ""));
+        assert_eq!(n.title, "The photo cannot be used yet");
+        let n = lock_notice(K::ProofCancelled, Loc::ID);
+        assert_eq!((n.kind, n.title.as_str()), (NoticeKind::Info, ""));
     }
 
     #[test]
@@ -517,51 +655,68 @@ mod tests {
         let mut e = phone_engine();
         let t = wib(1, 11, 21);
         let snap = e.snapshot(t).unwrap();
-        for (loc, next, a11y, lock, lock_a11y, phase, row, subuh) in [
+        let subuh = PrayerKey {
+            date: snap.today.as_ref().unwrap().date,
+            prayer: Prayer::Subuh,
+        };
+        let records = [(subuh, Status::TepatWaktu)];
+        for (loc, date, time, a11y, lock, row, subuh) in [
             (
                 Loc::ID,
-                "Berikutnya · Dzuhur 11:45",
+                "SELASA, 1 DESEMBER 2026",
+                "11:45",
                 "0 jam 24 menit lagi",
-                "Kunci mulai 11:35 · dalam",
-                "0 jam 14 menit lagi",
-                "Bebas",
-                ("Dzuhur", "11:45", "Dzuhur 11:45, berikutnya"),
-                "Subuh 04:06, sudah lewat",
+                "Kunci mulai 11:35 · 14 menit lagi",
+                ("Dzuhur", "11:45", "Berikutnya", "Dzuhur 11:45, berikutnya"),
+                ("Tepat waktu", "Subuh 04:06, Tepat waktu"),
             ),
             (
                 EN12,
-                "Next · Dhuhr 11:45 AM",
+                "TUESDAY, 1 DECEMBER 2026",
+                "11:45 AM",
                 "0 h 24 min left",
-                "Lock starts 11:35 AM · in",
-                "0 h 14 min left",
-                "Free",
-                ("Dhuhr", "11:45 AM", "Dhuhr 11:45 AM, next"),
-                "Fajr 4:06 AM, passed",
+                "Lock starts 11:35 AM · in 14 min",
+                ("Dhuhr", "11:45 AM", "Next", "Dhuhr 11:45 AM, next"),
+                ("On time", "Fajr 4:06 AM, On time"),
             ),
         ] {
-            let v = home_view(&snap, t, false, SOON, loc);
+            let v = home_view(&snap, t, false, SOON, &records, loc);
             assert_eq!(v.state, HomeState::Ready);
-            assert_eq!(v.place, "KOTA JAKARTA · Kemenag (myquran)");
-            assert_eq!(v.next_line, next);
+            assert_eq!(v.date_line, date);
+            assert_eq!(v.place, "Kota Jakarta · WIB");
+            assert_eq!(v.source, "Kemenag (myquran)");
+            assert!(!v.offline);
+            assert_eq!((v.next_name.as_str(), v.next_time.as_str()), (row.0, time));
             assert_eq!(v.countdown_s, Some(24 * 60));
             assert_eq!(v.countdown_a11y, a11y);
             assert_eq!(v.lock_line, lock);
-            assert_eq!(v.lock_in_s, Some(14 * 60));
-            assert_eq!(v.lock_in_a11y, lock_a11y);
-            assert_eq!((v.phase, v.phase_label.as_str()), (Phase::Free, phase));
+            assert_eq!(v.phase, Phase::Free);
             let r = &v.rows[1];
-            assert_eq!((r.name.as_str(), r.time.as_str(), r.a11y.as_str()), row);
-            assert!(r.next && !r.passed);
-            assert!(v.rows[0].passed && !v.rows[0].next);
-            assert_eq!(v.rows[0].a11y, subuh);
-            assert_eq!(v.now_index, 1);
+            assert_eq!(
+                (
+                    r.name.as_str(),
+                    r.time.as_str(),
+                    r.status.as_str(),
+                    r.a11y.as_str()
+                ),
+                row
+            );
+            assert!(r.next && !r.done);
+            let r = &v.rows[0];
+            assert_eq!((r.status.as_str(), r.a11y.as_str()), subuh);
+            assert!(r.done && !r.next);
         }
-        let v = home_view(&snap, t, false, SOON, EN12);
+        let v = home_view(&snap, t, false, SOON, &[], EN12);
+        assert_eq!(v.rows[0].a11y, "Fajr 4:06 AM, passed");
+        assert_eq!((v.rows[0].status.as_str(), v.rows[0].done), ("", false));
         assert_eq!(
             (v.rows[4].name.as_str(), v.rows[4].time.as_str()),
             ("Isha", "7:13 PM")
         );
         assert_eq!(v.rows[4].a11y, "Isha 7:13 PM");
+        assert_eq!(v.sunrise_line, "Sunrise 5:25 AM · Not locked");
+        let v = home_view(&snap, t, false, SOON, &[], Loc::ID);
+        assert_eq!(v.sunrise_line, "Terbit 05:25 · Tidak terkunci");
     }
 
     #[test]
@@ -569,11 +724,21 @@ mod tests {
         let mut e = phone_engine();
         let t = wib(1, 11, 25);
         let snap = e.snapshot(t).unwrap();
-        let v = home_view(&snap, t, false, SOON, Loc::ID);
-        assert_eq!((v.phase, v.phase_label.as_str()), (Phase::Soon, "Bebas"));
-        assert_eq!(v.lock_in_s, Some(10 * 60));
-        let v = home_view(&snap, t, false, Duration::minutes(5), Loc::ID);
+        let v = home_view(&snap, t, false, SOON, &[], Loc::ID);
+        assert_eq!(v.phase, Phase::Soon);
+        assert_eq!(v.lock_line, "Kunci mulai 11:35 · 10 menit lagi");
+        let v = home_view(&snap, t, false, Duration::minutes(5), &[], Loc::ID);
         assert_eq!(v.phase, Phase::Free);
+        // Rounded up: 30 s before the lock it still says one minute.
+        let t = wib(1, 11, 34) + Duration::seconds(30);
+        let v = home_view(&e.snapshot(t).unwrap(), t, false, SOON, &[], Loc::ID);
+        assert_eq!(v.lock_line, "Kunci mulai 11:35 · 1 menit lagi");
+        let t = wib(1, 9, 0);
+        let snap = e.snapshot(t).unwrap();
+        let v = home_view(&snap, t, false, SOON, &[], Loc::ID);
+        assert_eq!(v.lock_line, "Kunci mulai 11:35 · 2 jam 35 menit lagi");
+        let v = home_view(&snap, t, false, SOON, &[], Loc::EN);
+        assert_eq!(v.lock_line, "Lock starts 11:35 · in 2 h 35 min");
     }
 
     #[test]
@@ -581,12 +746,8 @@ mod tests {
         let mut e = phone_engine();
         let t = wib(1, 11, 40);
         let snap = e.snapshot(t).unwrap();
-        for (loc, phase) in [(Loc::ID, "Terkunci"), (Loc::EN, "Locked")] {
-            let v = home_view(&snap, t, false, SOON, loc);
-            assert_eq!((v.phase, v.phase_label.as_str()), (Phase::Locked, phase));
-            assert_eq!((v.lock_line.as_str(), v.lock_in_s), ("", None));
-            assert_eq!(v.lock_in_a11y, "");
-        }
+        let v = home_view(&snap, t, false, SOON, &[], Loc::ID);
+        assert_eq!((v.phase, v.lock_line.as_str()), (Phase::Locked, ""));
     }
 
     #[test]
@@ -602,9 +763,8 @@ mod tests {
             ),
             (Loc::EN, "No lock (uzur, jamak, or already proven)"),
         ] {
-            let v = home_view(&snap, t, true, SOON, loc);
-            assert_eq!((v.lock_line.as_str(), v.lock_in_s), (line, None));
-            assert_eq!((v.phase, v.phase_label.as_str()), (Phase::Uzur, "Uzur"));
+            let v = home_view(&snap, t, true, SOON, &[], loc);
+            assert_eq!((v.phase, v.lock_line.as_str()), (Phase::Uzur, line));
         }
     }
 
@@ -614,11 +774,8 @@ mod tests {
         let t = wib(1, 11, 21);
         let mut snap = e.snapshot(t).unwrap();
         snap.countdown.as_mut().unwrap().until_lock = None; // jamak or already proven
-        for (loc, label) in [(Loc::ID, "Bebas"), (Loc::EN, "Free")] {
-            let v = home_view(&snap, t, false, SOON, loc);
-            assert_eq!((v.phase, v.phase_label.as_str()), (Phase::NoLock, label));
-            assert_eq!(v.lock_in_s, None);
-        }
+        let v = home_view(&snap, t, false, SOON, &[], Loc::ID);
+        assert_eq!(v.phase, Phase::NoLock);
     }
 
     #[test]
@@ -627,15 +784,14 @@ mod tests {
         let t = wib(1, 20, 0);
         let snap = e.snapshot(t).unwrap();
         // The Isya lock lasts until Subuh: Home shows this only once Isya is proven.
-        for (loc, next) in [
-            (Loc::ID, "Berikutnya · Subuh besok 04:06"),
-            (EN12, "Next · Fajr tomorrow 4:06 AM"),
+        for (loc, name, time) in [
+            (Loc::ID, "Subuh", "besok 04:06"),
+            (EN12, "Fajr", "tomorrow 4:06 AM"),
         ] {
-            let v = home_view(&snap, t, false, SOON, loc);
-            assert_eq!(v.next_line, next);
+            let v = home_view(&snap, t, false, SOON, &[], loc);
+            assert_eq!((v.next_name.as_str(), v.next_time.as_str()), (name, time));
             assert_eq!(v.countdown_s, Some((8 * 60 + 6) * 60));
-            assert!(v.rows.iter().all(|r| r.passed && !r.next));
-            assert_eq!(v.now_index, 5);
+            assert!(v.rows.iter().all(|r| !r.next));
         }
     }
 
@@ -643,16 +799,17 @@ mod tests {
     fn home_times_use_region_tz() {
         let mut e = phone_engine_with_makkah();
         let t = chrono::Utc.with_ymd_and_hms(2026, 12, 1, 6, 0, 0).unwrap();
-        let v = home_view(&e.snapshot(t).unwrap(), t, false, SOON, Loc::ID);
+        let v = home_view(&e.snapshot(t).unwrap(), t, false, SOON, &[], Loc::ID);
         assert_eq!(v.rows[1].time, "12:10"); // Riyadh clock, not WIB/UTC
-        assert_eq!(v.place, "SA (Asia/Riyadh) · Aladhan");
+        assert_eq!(v.place, "SA (Asia/Riyadh)");
+        assert_eq!(v.source, "Aladhan");
     }
 
     #[test]
     fn home_without_location() {
         let mut e = no_location_engine();
         let snap = e.snapshot(wib(1, 9, 0)).unwrap();
-        let v = home_view(&snap, wib(1, 9, 0), false, SOON, Loc::ID);
+        let v = home_view(&snap, wib(1, 9, 0), false, SOON, &[], Loc::ID);
         assert_eq!(v.state, HomeState::NoLocation);
         assert!(v.rows.is_empty() && v.place.is_empty() && v.countdown_s.is_none());
         assert_eq!(Loc::ID.t(K::WaitingLocation), "Menunggu lokasi…");
@@ -668,16 +825,23 @@ mod tests {
         e.set_location(-6.2088, 106.8456, wib(1, 0, 0)).unwrap();
         let t = wib(1, 11, 21);
         let mut snap = e.snapshot(t).unwrap();
-        let place = |snap: &Snapshot, loc| home_view(snap, t, false, SOON, loc).place;
-        assert_eq!(place(&snap, Loc::ID), "KOTA JAKARTA · Hitungan offline");
-        assert_eq!(place(&snap, Loc::EN), "KOTA JAKARTA · Offline calculation");
+        let v = home_view(&snap, t, false, SOON, &[], Loc::ID);
+        assert_eq!((v.source.as_str(), v.offline), ("Hitungan offline", true));
+        let v = home_view(&snap, t, false, SOON, &[], Loc::EN);
+        assert_eq!(v.source, "Offline calculation");
         snap.today = None;
-        let v = home_view(&snap, t, false, SOON, Loc::ID);
+        let v = home_view(&snap, t, false, SOON, &[], Loc::ID);
         assert_eq!(v.state, HomeState::Loading);
-        assert_eq!(v.place, "KOTA JAKARTA");
-        assert!(v.rows.is_empty() && v.next_line.is_empty() && v.countdown_s.is_none());
+        assert_eq!(v.place, "Kota Jakarta");
+        assert!(v.rows.is_empty() && v.next_name.is_empty() && v.countdown_s.is_none());
         assert_eq!(Loc::ID.t(K::LoadingSchedule), "Memuat jadwal…");
         assert_eq!(Loc::EN.t(K::LoadingSchedule), "Loading the schedule…");
+    }
+
+    #[test]
+    fn title_case_of_region_names() {
+        assert_eq!(title_case("KOTA JAKARTA"), "Kota Jakarta");
+        assert_eq!(title_case("KAB. BANDUNG BARAT"), "Kab. Bandung Barat");
     }
 
     #[test]

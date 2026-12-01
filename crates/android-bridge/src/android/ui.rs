@@ -13,8 +13,10 @@ use crate::history::{self, CellKind as Ck};
 use crate::i18n::{K, Loc, device_loc};
 use crate::onboarding::{self, Action, Answer, FirstRun, Popup, Progress, StepRow};
 use crate::settings_view::{self, LANGUAGES, OWN_PACKAGE};
-use crate::view::{self, BackAction, back_action, home_view, lock_view, screen_for};
-use crate::{proof, view::HomeState as Hs, view::Phase as Ph};
+use crate::view::{
+    self, BackAction, NoticeKind, back_action, home_view, lock_notice, lock_view, screen_for,
+};
+use crate::{view::HomeState as Hs, view::Phase as Ph};
 
 use prayer_core::{Language, LockPhase, SettingsError};
 
@@ -107,6 +109,7 @@ fn sync_history(ui: &AppWindow, a: &App) {
                                     Ck::NotYet => CellKind::NotYet,
                                     Ck::Before => CellKind::Before,
                                 },
+                                status: c.status.into(),
                                 label: c.label.into(),
                                 has_thumb: thumb.is_some(),
                                 thumb: thumb.unwrap_or_default(),
@@ -162,6 +165,10 @@ fn set_if_changed(
 /// Shows the permission state (Home banner, Settings row, App permissions screen).
 fn sync_permissions(ui: &AppWindow, &(state, exact_ok, popup): &Perms, loc: Loc) {
     ui.set_needs_setup(onboarding::needs_attention(&state, popup));
+    let [accessibility, _, location, _, battery, _] = state;
+    ui.set_guard_active(accessibility);
+    ui.set_location_granted(location);
+    ui.set_battery_ok(battery);
     let (required, recommended) = onboarding::screen_sections(&state, exact_ok, popup, loc);
     ui.set_all_permissions_done(required.iter().chain(&recommended).all(|r| r.done));
     let primary = required.iter().find(|r| !r.done).map(|r| r.key);
@@ -182,6 +189,7 @@ fn to_slint(s: view::Screen) -> Screen {
         view::Screen::Settings => Screen::Settings,
         view::Screen::History => Screen::History,
         view::Screen::Onboarding => Screen::Onboarding,
+        view::Screen::Rules => Screen::Rules,
     }
 }
 
@@ -192,49 +200,105 @@ fn from_slint(s: Screen) -> view::Screen {
         Screen::Settings => view::Screen::Settings,
         Screen::History => view::Screen::History,
         Screen::Onboarding => view::Screen::Onboarding,
+        Screen::Rules => view::Screen::Rules,
     }
 }
 
-/// Static labels and the language choice in `loc`'s language (R1).
+/// Static labels and the language choice in `loc`'s language (R1). Overlines are uppercased here.
 fn apply_labels(ui: &AppWindow, a: &App, loc: Loc) {
     let tr = ui.global::<Tr>();
-    tr.set_needs_setup(loc.t(K::NeedsSetup).into());
-    tr.set_history(loc.t(K::History).into());
-    tr.set_settings(loc.t(K::Settings).into());
-    tr.set_permissions(loc.t(K::Permissions).into());
-    tr.set_back(loc.t(K::Back).into());
-    tr.set_done(loc.t(K::Done).into());
-    tr.set_open_app_info(loc.t(K::OpenAppInfo).into());
-    tr.set_take_photo(loc.t(K::TakePhoto).into());
-    tr.set_self_choice(loc.t(K::SelfChoice).into());
-    tr.set_waiting_location(loc.t(K::WaitingLocation).into());
-    tr.set_allow_location(loc.t(K::AllowLocation).into());
-    tr.set_loading_schedule(loc.t(K::LoadingSchedule).into());
-    tr.set_lead_header(loc.t(K::LeadHeader).into());
-    tr.set_uzur_mode(loc.t(K::UzurMode).into());
-    tr.set_uzur_help(loc.t(K::UzurHelp).into());
-    tr.set_locked_apps(loc.t(K::LockedApps).into());
-    tr.set_language_header(loc.t(K::LanguageHeader).into());
-    tr.set_settings_locked(loc.t(K::SettingsLocked).into());
-    tr.set_decrease(loc.t(K::Decrease).into());
-    tr.set_increase(loc.t(K::Increase).into());
-    tr.set_perms_complete(loc.t(K::PermsComplete).into());
-    tr.set_perms_needed(loc.t(K::PermsNeeded).into());
-    tr.set_perms_required(loc.t(K::PermsRequired).into());
-    tr.set_perms_recommended(loc.t(K::PermsRecommended).into());
-    tr.set_all_permissions_done(loc.t(K::AllPermissionsDone).into());
-    tr.set_no_history(loc.t(K::NoHistory).into());
-    tr.set_history_empty_body(loc.t(K::HistoryEmptyBody).into());
-    tr.set_on_time(loc.t(K::OnTime).into());
-    tr.set_jamak(loc.t(K::Jamak).into());
-    tr.set_uzur(loc.t(K::Uzur).into());
-    tr.set_missed(loc.t(K::Missed).into());
-    tr.set_not_yet(loc.t(K::NotYet).into());
-    tr.set_prayer_names(strings(
-        prayer_core::Prayer::ALL
-            .iter()
-            .map(|&p| loc.prayer(p).to_string()),
-    ));
+    let t = |k| slint::SharedString::from(loc.t(k));
+    let up = |k: K| slint::SharedString::from(loc.t(k).to_uppercase());
+    tr.set_home_tab(t(K::HomeTab));
+    tr.set_history(t(K::History));
+    tr.set_settings(t(K::Settings));
+    tr.set_back(t(K::Back));
+    tr.set_greeting(t(K::Greeting));
+    tr.set_next_overline(up(K::NextOverline));
+    tr.set_schedule_title(t(K::ScheduleTitle));
+    tr.set_guard_on(t(K::GuardOn));
+    tr.set_reachable_title(t(K::ReachableTitle));
+    tr.set_reachable_body(t(K::ReachableBody));
+    tr.set_offline_title(t(K::OfflineTitle));
+    tr.set_offline_body(t(K::OfflineBody));
+    tr.set_recorded_title(t(K::RecordedTitle));
+    tr.set_loading_schedule(t(K::LoadingSchedule));
+    tr.set_needs_setup(t(K::NeedsSetup));
+    tr.set_app_overline(up(K::AppName));
+    tr.set_schedule_header(t(K::ScheduleHeader));
+    tr.set_waiting_location(t(K::WaitingLocation));
+    tr.set_allow_location(t(K::AllowLocation));
+    tr.set_location_hint(t(K::LocationHint));
+    tr.set_location_button(t(K::LocButton));
+    tr.set_location_privacy_title(t(K::LocationPrivacyTitle));
+    tr.set_location_privacy_body(t(K::LocationPrivacyBody));
+    tr.set_location_footnote(t(K::LocationFootnote));
+    tr.set_guard_off_title(t(K::GuardOffTitle));
+    tr.set_guard_off_body(t(K::GuardOffBody));
+    tr.set_guard_off_button(t(K::GuardOffButton));
+    tr.set_guard_off_footnote(t(K::GuardOffFootnote));
+    tr.set_battery_title(t(K::KeepRunningTitle));
+    tr.set_battery_body(t(K::KeepRunningBody));
+    tr.set_battery_button(t(K::KeepRunningButton));
+    tr.set_guard_off_schedule(t(K::GuardOffSchedule));
+    tr.set_guard_off_a11y(t(K::GuardOffA11y));
+    tr.set_lock_overline(up(K::LockOverline));
+    tr.set_lock_header(t(K::LockHeader));
+    tr.set_lock_before_title(t(K::LockBeforeTitle));
+    tr.set_lock_before_body(t(K::LockBeforeBody));
+    tr.set_lock_after_title(t(K::LockAfterTitle));
+    tr.set_lock_after_body(t(K::LockAfterBody));
+    tr.set_prayer_time_in(t(K::PrayerTimeIn));
+    tr.set_take_photo(t(K::TakePhoto));
+    tr.set_essentials_allowed(t(K::EssentialsAllowed));
+    tr.set_photo_never_sent(t(K::PhotoNeverSent));
+    tr.set_history_overline(up(K::HistoryOverline));
+    tr.set_history_title(t(K::HistoryTitle));
+    tr.set_history_range(loc.f(K::HistoryRange, &[&a.cfg.ui.history_days]).into());
+    tr.set_history_local(t(K::HistoryLocal));
+    tr.set_history_footnote(t(K::HistoryFootnote));
+    tr.set_no_history(t(K::NoHistory));
+    tr.set_history_empty_body(t(K::HistoryEmptyBody));
+    tr.set_on_time(t(K::OnTime));
+    tr.set_jamak(t(K::Jamak));
+    tr.set_uzur(t(K::Uzur));
+    tr.set_missed(t(K::Missed));
+    tr.set_not_yet(t(K::NotYet));
+    tr.set_settings_overline(up(K::SettingsOverline));
+    tr.set_lead_header(t(K::LeadHeader));
+    tr.set_lead_help(
+        loc.f(K::LeadHelp, &[&a.core_cfg.lock.max_lead_minutes])
+            .into(),
+    );
+    tr.set_uzur_mode(t(K::UzurMode));
+    tr.set_uzur_help(t(K::UzurHelp));
+    tr.set_uzur_on_overline(up(K::UzurOnOverline));
+    tr.set_uzur_on_title(t(K::UzurOnTitle));
+    tr.set_uzur_on_body(t(K::UzurOnBody));
+    tr.set_app_rules(t(K::AppRules));
+    tr.set_app_rules_help(t(K::AppRulesHelp));
+    tr.set_perms_all_on(t(K::PermsAllOn));
+    tr.set_perms_incomplete(t(K::PermsIncomplete));
+    tr.set_perms_manage(t(K::PermsManage));
+    tr.set_language_header(t(K::LanguageHeader));
+    tr.set_settings_locked(t(K::SettingsLocked));
+    tr.set_decrease(t(K::Decrease));
+    tr.set_increase(t(K::Increase));
+    tr.set_rules_overline(up(K::RulesOverline));
+    tr.set_rules_intro(t(K::RulesIntro));
+    tr.set_fixed_locked(t(K::FixedLocked));
+    tr.set_fixed_allowed(t(K::FixedAllowed));
+    tr.set_system_title(t(K::SystemTitle));
+    tr.set_system_body(t(K::SystemBody));
+    tr.set_permissions(t(K::Permissions));
+    tr.set_perms_overline(up(K::Permissions));
+    tr.set_perms_title(t(K::PermsTitle));
+    tr.set_perms_intro(t(K::PermsIntro));
+    tr.set_perms_required(up(K::PermsRequired));
+    tr.set_perms_recommended(up(K::PermsRecommended));
+    tr.set_all_permissions_done(t(K::AllPermissionsDone));
+    tr.set_done(t(K::Done));
+    tr.set_open_app_info(t(K::OpenAppInfo));
     tr.set_languages(strings(
         LANGUAGES.iter().map(|&(_, k)| loc.t(k).to_string()),
     ));
@@ -312,35 +376,47 @@ fn refresh(ui: &AppWindow, a: &App, requested: view::Screen) {
         Err(e) => return log::error!("snapshot failed: {e}"),
     };
     let soon = chrono::Duration::minutes(a.cfg.ui.lock_soon_mins);
-    let h = home_view(&snap, now, a.uzur(), soon, loc);
+    // Today's records (one small query): the status beside each prayer on Home.
+    let records = match &snap.today {
+        Some(d) => a.engine().store().records_between(d.date, d.date),
+        None => Ok(Vec::new()),
+    };
+    let records = records.unwrap_or_else(|e| {
+        log::warn!("today's records failed: {e}");
+        Vec::new()
+    });
+    let h = home_view(&snap, now, a.uzur(), soon, &records, loc);
     ui.set_home_state(match h.state {
         Hs::NoLocation => HomeState::NoLocation,
         Hs::Loading => HomeState::Loading,
         Hs::Ready => HomeState::Ready,
     });
+    ui.set_date_line(h.date_line.into());
     ui.set_place(h.place.into());
+    ui.set_source(h.source.into());
+    ui.set_offline(h.offline);
     let rows: Vec<PrayerRow> = h
         .rows
         .into_iter()
         .map(|r| PrayerRow {
             name: r.name.into(),
             time: r.time.into(),
-            passed: r.passed,
             next: r.next,
+            status: r.status.into(),
+            done: r.done,
             a11y: r.a11y.into(),
         })
         .collect();
-    // Unchanged (all but five times a day): keep the model.
+    // Unchanged (most ticks): keep the model.
     if !ui.get_times().iter().eq(rows.iter().cloned()) {
         ui.set_times(slint::ModelRc::new(slint::VecModel::from(rows)));
     }
-    ui.set_now_index(h.now_index as i32);
-    ui.set_next_line(h.next_line.into());
+    ui.set_next_name(h.next_name.into());
+    ui.set_next_time(h.next_time.into());
     ui.set_countdown_s(secs_or_none(h.countdown_s));
     ui.set_countdown_a11y(h.countdown_a11y.into());
     ui.set_lock_line(h.lock_line.into());
-    ui.set_lock_in_s(secs_or_none(h.lock_in_s));
-    ui.set_lock_in_a11y(h.lock_in_a11y.into());
+    ui.set_sunrise_line(h.sunrise_line.into());
     ui.set_phase(match h.phase {
         Ph::Free => Phase::Free,
         Ph::Soon => Phase::Soon,
@@ -348,10 +424,15 @@ fn refresh(ui: &AppWindow, a: &App, requested: view::Screen) {
         Ph::Uzur => Phase::Uzur,
         Ph::NoLock => Phase::NoLock,
     });
-    ui.set_phase_label(h.phase_label.into());
     ui.set_confirmation(a.home_confirmation(loc, now).into());
     ui.set_editable(matches!(snap.phase, LockPhase::Free));
     ui.set_screen(to_slint(screen_for(&snap.phase, requested)));
+    if let LockPhase::Locked { key, .. } = &snap.phase
+        && a.enter_lock(*key)
+    {
+        // Another prayer's lock: its jamak choice starts unticked.
+        ui.set_jamak(false);
+    }
     match lock_view(&snap, now, loc) {
         Some(v) => {
             ui.set_lock_title(v.title.into());
@@ -361,9 +442,21 @@ fn refresh(ui: &AppWindow, a: &App, requested: view::Screen) {
             ui.set_proof_enabled(v.proof_enabled);
             ui.set_proof_opens_at(v.proof_opens_at.into());
             ui.set_jamak_label(v.jamak_label.unwrap_or_default().into());
-            let note = a.proof_message(now);
-            ui.set_message(note.map_or("", |k| loc.t(k)).into());
-            ui.set_message_error(note.is_some_and(proof::is_error));
+            ui.set_jamak_note(v.jamak_note.into());
+            ui.set_window_end(v.window_end.into());
+            match a.proof_message(now).map(|k| lock_notice(k, loc)) {
+                Some(n) => {
+                    ui.set_notice(match n.kind {
+                        NoticeKind::Info => LockNotice::Info,
+                        NoticeKind::Error => LockNotice::Error,
+                        NoticeKind::Timeout => LockNotice::Timeout,
+                    });
+                    ui.set_notice_title(n.title.into());
+                    ui.set_notice_text(n.text.into());
+                    ui.set_notice_hint(n.hint.into());
+                }
+                None => ui.set_notice(LockNotice::None),
+            }
         }
         None => {
             a.clear_proof_state();
@@ -417,7 +510,7 @@ fn android_main(android: slint::android::AndroidApp) {
                     shown.set(Some(loc));
                     apply_labels(&ui, a, loc);
                     match ui.get_screen() {
-                        Screen::Settings => sync_settings(&ui, a, &apps.borrow()),
+                        Screen::Settings | Screen::Rules => sync_settings(&ui, a, &apps.borrow()),
                         Screen::History => sync_history(&ui, a),
                         _ => {}
                     }
@@ -508,7 +601,7 @@ fn android_main(android: slint::android::AndroidApp) {
                 }
                 nav_req.set(from_slint(s));
                 if let Some(ui) = nav_weak.upgrade() {
-                    if s == Screen::Settings {
+                    if s == Screen::Settings || s == Screen::Rules {
                         set_settings_message(&ui, a.loc(), None);
                         match shell::installed_apps(&nav_android) {
                             Ok(list) => *nav_apps.borrow_mut() = list,

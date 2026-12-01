@@ -669,20 +669,12 @@ mod tests {
         let (req, _) = screen_sections(&[true; 6], true, Popup::NotXiaomi, Loc::EN);
         assert_eq!(keys(&req), ["accessibility", "location"]);
         assert_eq!(
-            [
-                K::PermsRequired,
-                K::PermsRecommended,
-                K::AllPermissionsDone,
-                K::PermsNeeded,
-                K::PermsComplete
-            ]
-            .map(|k| (Loc::ID.t(k), Loc::EN.t(k))),
+            [K::PermsRequired, K::PermsRecommended, K::AllPermissionsDone,]
+                .map(|k| (Loc::ID.t(k), Loc::EN.t(k))),
             [
                 ("Wajib", "Required"),
                 ("Disarankan", "Recommended"),
                 ("Semua izin sudah diatur.", "All permissions are set."),
-                ("Perlu diatur", "Needs setup"),
-                ("Lengkap", "Complete"),
             ]
         );
     }
@@ -703,19 +695,19 @@ mod tests {
         let home = include_str!("../ui/home.slint");
         for p in [
             "Tr.needs-setup",
-            "Tr.history",
-            "Tr.settings",
+            "Tr.greeting",
+            "Tr.next-overline",
             "Tr.waiting-location",
             "Tr.allow-location",
             "Tr.loading-schedule",
+            "Tr.guard-off-title",
         ] {
             assert!(home.contains(p), "{p}");
         }
         let page = include_str!("../ui/onboarding.slint");
         for p in [
-            "Tr.permissions",
+            "Tr.perms-title",
             "Tr.done",
-            "Tr.perms-needed",
             "Tr.open-app-info",
             "Tr.perms-required",
             "Tr.perms-recommended",
@@ -725,18 +717,19 @@ mod tests {
         }
         assert!(page.contains("root.request(\"app_info\")"));
         let lock = include_str!("../ui/lock.slint");
-        assert!(lock.contains("Tr.take-photo") && lock.contains("Tr.self-choice"));
+        assert!(lock.contains("Tr.take-photo") && lock.contains("Tr.essentials-allowed"));
         let settings = include_str!("../ui/settings.slint");
         for p in [
             "Tr.permissions",
             "Tr.settings-locked",
             "Tr.uzur-help",
-            "Tr.perms-complete",
+            "Tr.perms-all-on",
+            "Tr.app-rules",
         ] {
             assert!(settings.contains(p), "{p}");
         }
         let components = include_str!("../ui/components.slint");
-        for p in ["Tr.back", "Tr.decrease", "Tr.increase"] {
+        for p in ["Tr.back", "Tr.decrease", "Tr.increase", "Tr.home-tab"] {
             assert!(components.contains(p), "{p}");
         }
         let all = [
@@ -748,11 +741,11 @@ mod tests {
             include_str!("../ui/history.slint"),
         ];
         // No hard-coded label text: every `text: "..."` literal is a symbol (the countdown
-        // colon), not a word.
+        // colon, a check, warning or refresh mark), not a word.
         for f in all {
             for line in f.lines().filter(|l| l.contains("text: \"")) {
                 let lit = line.split("text: \"").nth(1).unwrap();
-                assert!(lit.starts_with(':'), "{line}");
+                assert!(lit.starts_with([':', '✓', '!', '↻']), "{line}");
             }
         }
         assert_eq!(
@@ -768,7 +761,7 @@ mod tests {
             [
                 "Izin belum lengkap — Atur",
                 "Izin aplikasi",
-                "Sudah diatur",
+                "Sudah aktif",
                 "Buka Info aplikasi",
                 "Kembali",
                 "Foto bukti sholat"
@@ -787,7 +780,7 @@ mod tests {
             [
                 "Permissions incomplete — Set up",
                 "App permissions",
-                "Done",
+                "Turned on",
                 "Open App info",
                 "Back",
                 "Prayer photo proof"

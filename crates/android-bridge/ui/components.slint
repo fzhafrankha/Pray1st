@@ -1,20 +1,18 @@
-// Shared components of "Waktu Tenang" (docs/design/design-brief.md section 8). They consume
+// Shared components of the Figma design (docs/design/figma-implementation.md). They consume
 // tokens only (theme.slint); no colour, size or duration literals here.
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Space, Radius, Size, Type, Motion } from "theme.slint";
 import { Tr } from "tr.slint";
 
-export enum ButtonKind { primary, secondary }
-export enum IconKind { none, chevron, back, check, cross, lock-closed, lock-open, alert, exclaim, clock, minus, plus }
-export enum BadgeKind { on-time, done, jamak, uzur, missed, not-yet, needed, unlocked, locked }
-export enum BannerTone { warning, info, error }
+export enum ButtonKind { primary, tonal, lock }
+export enum IconKind { none, chevron, back, minus, plus }
+export enum NoticeTone { warning, error }
 
-// The eight drawn shapes (2px stroke, round caps, 24-unit box). Plus Jakarta Sans has no
-// check or cross glyph, so status marks are never text.
+// Drawn shapes for controls (2px stroke, round caps, 24-unit box); pictograms are the Figma
+// SVGs in icons/ (Image + colorize).
 export component Icon inherits Path {
     in property <IconKind> kind;
-    // Icons sit beside text, so they follow the system font size.
-    in property <length> size: Size.icon-md * (1rem / Size.rem-base);
+    in property <length> size: Size.icon-lg;
     in property <color> color: Theme.foreground;
     width: root.size;
     height: root.size;
@@ -27,13 +25,6 @@ export component Icon inherits Path {
     accessible-role: AccessibleRole.none;
     commands: root.kind == IconKind.chevron ? "M 9 5 L 16 12 L 9 19"
         : root.kind == IconKind.back ? "M 20 12 L 4 12 M 11 5 L 4 12 L 11 19"
-        : root.kind == IconKind.check ? "M 5 12.5 L 10 17.5 L 19 7"
-        : root.kind == IconKind.cross ? "M 6.5 6.5 L 17.5 17.5 M 17.5 6.5 L 6.5 17.5"
-        : root.kind == IconKind.lock-closed ? "M 5 11 L 19 11 L 19 21 L 5 21 Z M 8 11 L 8 7.5 A 4 4 0 0 1 16 7.5 L 16 11"
-        : root.kind == IconKind.lock-open ? "M 5 11 L 19 11 L 19 21 L 5 21 Z M 8 11 L 8 7.5 A 4 4 0 0 1 15.7 6"
-        : root.kind == IconKind.alert ? "M 21 12 A 9 9 0 1 1 3 12 A 9 9 0 1 1 21 12 Z M 12 7.5 L 12 12.5 M 12 16.2 L 12 16.3"
-        : root.kind == IconKind.exclaim ? "M 12 7 L 12 13 M 12 16.9 L 12 17"
-        : root.kind == IconKind.clock ? "M 21 12 A 9 9 0 1 1 3 12 A 9 9 0 1 1 21 12 Z M 12 7 L 12 12 L 15.5 14"
         : root.kind == IconKind.minus ? "M 6 12 L 18 12"
         : root.kind == IconKind.plus ? "M 6 12 L 18 12 M 12 6 L 12 18"
         : "";
@@ -45,7 +36,7 @@ component FocusRing inherits Rectangle {
     in property <length> around-width;
     in property <length> around-height;
     in property <length> around-y: 0px;
-    in property <length> radius: Radius.control;
+    in property <length> radius: Radius.button;
     x: -2 * Size.focus-ring;
     y: root.around-y - 2 * Size.focus-ring;
     width: root.around-width + 4 * Size.focus-ring;
@@ -55,53 +46,21 @@ component FocusRing inherits Rectangle {
     border-color: Theme.focus-ring;
 }
 
-// Status by shape and colour (never colour alone). Decorative: the visible text beside it,
-// or the History cell label, carries the meaning for screen readers.
-export component StatusBadge inherits Rectangle {
-    in property <BadgeKind> kind;
-    in property <length> size: Size.badge;
-    property <bool> filled: kind == BadgeKind.on-time || kind == BadgeKind.done || kind == BadgeKind.jamak || kind == BadgeKind.missed;
-    property <bool> ring: kind == BadgeKind.uzur || kind == BadgeKind.not-yet || kind == BadgeKind.needed;
-    width: root.size;
-    height: root.size;
-    border-radius: root.size / 2;
-    background: kind == BadgeKind.on-time || kind == BadgeKind.done ? Theme.success
-        : kind == BadgeKind.jamak ? Theme.info
-        : kind == BadgeKind.missed ? Theme.error : transparent;
-    border-width: root.ring ? Size.focus-ring : 0px;
-    border-color: kind == BadgeKind.uzur ? Theme.muted-foreground
-        : kind == BadgeKind.needed ? Theme.warning : Theme.outline;
-    accessible-role: AccessibleRole.none;
-    if kind == BadgeKind.on-time || kind == BadgeKind.done: Icon {
-        kind: IconKind.check;
-        size: root.size * 0.7;
-        color: Theme.on-success;
-    }
-    if kind == BadgeKind.missed: Icon {
-        kind: IconKind.cross;
-        size: root.size * 0.6;
-        color: Theme.on-error;
-    }
-    if kind == BadgeKind.needed: Icon {
-        // The ring is the circle; only the exclamation mark is drawn inside.
-        kind: IconKind.exclaim;
-        size: root.size;
-        color: Theme.warning;
-    }
-    if kind == BadgeKind.jamak || kind == BadgeKind.uzur: Text {
-        // Letter symbols, the same in both languages (Jamak, Uzur).
-        text: kind == BadgeKind.jamak ? "J" : "U";
-        font-size: root.size * 0.55;
-        font-weight: Type.semibold;
-        color: kind == BadgeKind.jamak ? Theme.on-info : Theme.muted-foreground;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    if kind == BadgeKind.unlocked || kind == BadgeKind.locked: Icon {
-        kind: root.kind == BadgeKind.locked ? IconKind.lock-closed : IconKind.lock-open;
-        size: root.size;
-        color: root.kind == BadgeKind.locked ? Theme.foreground : Theme.muted-foreground;
-    }
+// Small spaced capitals above a title ("SHOLAT BERIKUTNYA"); the text arrives uppercased.
+export component Overline inherits Text {
+    font-size: Type.overline * 1rem;
+    font-weight: Type.semibold;
+    letter-spacing: Type.overline-tracking * Type.overline * 1rem;
+    color: Theme.muted-foreground;
+    wrap: word-wrap;
+}
+
+// Body paragraph: wraps, Figma leading.
+export component Para inherits Text {
+    font-size: Type.body * 1rem;
+    line-height-factor: Type.lh-body;
+    color: Theme.muted-foreground;
+    wrap: word-wrap;
 }
 
 // One digit in a fixed-width box: Slint 1.19.1 cannot turn on tabular figures, so changing
@@ -116,7 +75,7 @@ component DigitBox inherits Text {
     accessible-role: AccessibleRole.none;
 }
 
-// H:MM:SS (hours without a leading zero) from whole seconds. Not animated (motion C-01).
+// HH:MM:SS from whole seconds (two-digit hours, as in the design). Not animated.
 export component Countdown inherits Rectangle {
     in property <int> seconds;
     in property <length> size;
@@ -130,7 +89,8 @@ export component Countdown inherits Rectangle {
     accessible-role: AccessibleRole.text;
     accessible-label: root.a11y;
     HorizontalLayout {
-        if root.h >= 10: DigitBox { size: root.size; color: root.ink; font-weight: root.weight; text: Math.floor(root.h / 10); }
+        if root.h >= 100: DigitBox { size: root.size; color: root.ink; font-weight: root.weight; text: Math.floor(root.h / 100); }
+        DigitBox { size: root.size; color: root.ink; font-weight: root.weight; text: Math.mod(Math.floor(root.h / 10), 10); }
         DigitBox { size: root.size; color: root.ink; font-weight: root.weight; text: Math.mod(root.h, 10); }
         DigitBox { size: root.size; color: root.ink; font-weight: root.weight; advance: Size.colon-advance; text: ":"; }
         DigitBox { size: root.size; color: root.ink; font-weight: root.weight; text: Math.floor(root.m / 10); }
@@ -141,49 +101,37 @@ export component Countdown inherits Rectangle {
     }
 }
 
-// Action. One `primary` per screen at most. `waiting`: not tappable yet, but the label
-// carries information, so it stays readable (muted, not disabled grey).
+// Action. One `primary` per screen at most; `tonal` for the others; `lock` on the dark lock
+// screen. `waiting`: not tappable yet (lock screen before the prayer time).
 export component Button inherits Rectangle {
-    in property <ButtonKind> kind: ButtonKind.secondary;
+    in property <ButtonKind> kind: ButtonKind.tonal;
     in property <string> text;
     in property <bool> enabled: true;
-    in property <bool> waiting;
-    in property <IconKind> icon: IconKind.none;
-    // Icon-only buttons (stepper) name themselves here.
     in property <string> a11y-label: root.text;
     callback clicked();
-    property <bool> primary: root.kind == ButtonKind.primary;
-    property <color> ink: !root.enabled ? (root.waiting ? Theme.muted-foreground : Theme.disabled-foreground)
-        : root.primary ? Theme.on-primary : Theme.foreground;
+    property <color> ink: root.kind == ButtonKind.lock ? (root.enabled ? Theme.on-lock-action : Theme.lock-muted)
+        : !root.enabled ? Theme.disabled-foreground
+        : root.kind == ButtonKind.primary ? Theme.on-primary : Theme.on-tonal;
     // Minimums live on the inner layout: on the root they would replace the height the
     // layout needs for a wrapped label (large font size).
-    border-radius: Radius.control;
-    background: !root.enabled ? Theme.disabled-background
-        : touch.has-hover ? (root.primary ? Theme.primary-hover : Theme.surface-hover)
-        : root.primary ? Theme.primary : Theme.surface;
-    border-width: root.enabled && !root.primary ? 1px : 0px;
-    border-color: Theme.outline;
+    border-radius: Radius.button;
+    background: root.kind == ButtonKind.lock ? (root.enabled ? Theme.lock-action : Theme.lock-action-waiting)
+        : !root.enabled ? Theme.disabled-background
+        : root.kind == ButtonKind.primary ? Theme.primary : Theme.tonal;
     accessible-role: AccessibleRole.button;
     accessible-label: root.a11y-label;
     accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
     HorizontalLayout {
-        min-height: root.primary ? Size.primary-height : Size.target-min;
-        min-width: Size.target-min;
-        padding-left: root.text == "" ? 0px : Space.s4;
-        padding-right: root.text == "" ? 0px : Space.s4;
+        min-height: Size.button-height;
+        padding-left: Space.s4;
+        padding-right: Space.s4;
         padding-top: Space.s3;
         padding-bottom: Space.s3;
-        spacing: Space.s2;
-        alignment: center;
-        if root.icon != IconKind.none: VerticalLayout {
-            alignment: center;
-            Icon { kind: root.icon; color: root.ink; }
-        }
-        if root.text != "": Text {
+        Text {
             text: root.text;
             color: root.ink;
-            font-size: Type.label * 1rem;
+            font-size: Type.body * 1rem;
             font-weight: Type.semibold;
             wrap: word-wrap;
             horizontal-alignment: center;
@@ -209,22 +157,21 @@ export component Button inherits Rectangle {
     if focus.has-focus: FocusRing { around-width: root.width; around-height: root.height; }
     states [
         pressed when touch.pressed && root.enabled: {
-            background: root.primary ? Theme.primary-pressed : Theme.surface-pressed;
+            background: root.kind == ButtonKind.primary ? Theme.primary-pressed
+                : root.kind == ButtonKind.lock ? Theme.lock-action-pressed : Theme.tonal-pressed;
             in { animate background { duration: Motion.instant; easing: linear; enabled: !Motion.reduce-motion; } }
             out { animate background { duration: Motion.fast; easing: ease-out; enabled: !Motion.reduce-motion; } }
         }
     ]
 }
 
-// On/off that applies at once. `checked` follows the data: a tap asks via `toggled`, Rust
-// stores it and sends the new value back (a refused change snaps back by itself).
+// On/off that applies at once (46 x 28, as the Figma toggles). `checked` follows the data:
+// a tap asks via `toggled`, Rust stores it and sends the new value back.
 export component Switch inherits Rectangle {
     in property <bool> checked;
     in property <bool> enabled: true;
     in property <string> label;
     callback toggled(bool);
-    property <length> knob: touch.pressed && root.enabled ? Size.switch-height - Space.s1
-        : root.checked ? Size.icon-lg : Size.icon-sm;
     width: Size.switch-width;
     min-height: Size.target-min;
     accessible-role: AccessibleRole.switch;
@@ -238,23 +185,17 @@ export component Switch inherits Rectangle {
         width: Size.switch-width;
         height: Size.switch-height;
         border-radius: Size.switch-height / 2;
-        background: !root.enabled ? Theme.disabled-background : root.checked ? Theme.primary : Theme.surface;
-        border-width: root.checked && root.enabled ? 0px : Size.focus-ring;
-        border-color: root.enabled ? Theme.outline : Theme.divider;
+        background: !root.enabled ? Theme.disabled-background : root.checked ? Theme.primary : Theme.switch-off;
         animate background { duration: Motion.fast; easing: linear; enabled: !Motion.reduce-motion; }
         Rectangle {
-            width: root.knob;
-            height: root.knob;
-            border-radius: root.knob / 2;
-            x: root.checked ? parent.width - (parent.height - root.knob) / 2 - root.knob : (parent.height - root.knob) / 2;
-            y: (parent.height - root.knob) / 2;
-            background: !root.enabled ? Theme.disabled-foreground : root.checked ? Theme.on-primary : Theme.outline;
-            animate x, y, width, height { duration: Motion.fast; easing: ease-out; enabled: !Motion.reduce-motion; }
-            if root.checked: Icon {
-                kind: IconKind.check;
-                size: Size.icon-sm * 0.75;
-                color: root.enabled ? Theme.primary : Theme.disabled-background;
-            }
+            property <length> inset: (Size.switch-height - Size.switch-knob) / 2;
+            width: Size.switch-knob;
+            height: Size.switch-knob;
+            border-radius: Size.switch-knob / 2;
+            x: root.checked ? parent.width - self.inset - self.width : self.inset;
+            y: self.inset;
+            background: !root.enabled ? Theme.disabled-foreground : root.checked ? Theme.on-primary : Theme.switch-knob;
+            animate x { duration: Motion.fast; easing: ease-out; enabled: !Motion.reduce-motion; }
         }
     }
     touch := TouchArea {
@@ -280,113 +221,145 @@ export component Switch inherits Rectangle {
     }
 }
 
-// Lock minutes of one prayer: - value +. At the limits the buttons stay active (Rust holds
-// the value), as before.
-export component Stepper inherits Rectangle {
-    in property <string> value-text;
-    horizontal-stretch: 0;
-    in property <bool> enabled: true;
+// A 44 x 44 tonal square holding a drawn icon (stepper - / +).
+component StepButton inherits Rectangle {
+    in property <IconKind> icon;
+    in property <bool> enabled;
     in property <string> label;
-    callback step(int);
-    accessible-role: AccessibleRole.spinbox;
+    callback clicked();
+    width: Size.step-box;
+    height: Size.step-box;
+    border-radius: Radius.small;
+    background: !root.enabled ? Theme.disabled-background : touch.pressed ? Theme.tonal-pressed : Theme.tonal;
+    accessible-role: AccessibleRole.button;
     accessible-label: root.label;
-    accessible-value: root.value-text;
     accessible-enabled: root.enabled;
-    accessible-action-increment => { if (root.enabled) { root.step(1); } }
-    accessible-action-decrement => { if (root.enabled) { root.step(-1); } }
-    HorizontalLayout {
-        spacing: Space.s2;
-        alignment: start;
-        Button {
-            width: Size.target-min;
-            icon: IconKind.minus;
-            enabled: root.enabled;
-            a11y-label: Tr.decrease + " " + root.label;
-            clicked => { root.step(-1); }
-        }
-        Text {
-            text: root.value-text;
-            min-width: 5.5 * Type.body-lg * 1rem;
-            font-size: Type.body-lg * 1rem;
-            font-weight: Type.semibold;
-            color: root.enabled ? Theme.foreground : Theme.disabled-foreground;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        Button {
-            width: Size.target-min;
-            icon: IconKind.plus;
-            enabled: root.enabled;
-            a11y-label: Tr.increase + " " + root.label;
-            clicked => { root.step(1); }
-        }
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Icon {
+        kind: root.icon;
+        size: Size.icon-md;
+        color: root.enabled ? Theme.foreground : Theme.disabled-foreground;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
     }
 }
 
-// A row inside a SectionGroup: title, optional subtitle, trailing children (switch, status),
-// optional chevron. `clickable` rows act on a tap anywhere in the row.
-export component ListRow inherits Rectangle {
+// Lock minutes of one prayer: [-] [10 mnt] [+]. At the limits the buttons stay active (Rust
+// holds the value), as before.
+export component Stepper inherits HorizontalLayout {
+    in property <string> value-text;
+    in property <bool> enabled: true;
+    in property <string> label;
+    callback step(int);
+    spacing: Space.s2;
+    alignment: start;
+    horizontal-stretch: 0;
+    StepButton {
+        icon: IconKind.minus;
+        enabled: root.enabled;
+        label: Tr.decrease + " " + root.label;
+        clicked => { root.step(-1); }
+    }
+    Rectangle {
+        min-width: Size.step-value;
+        min-height: Size.step-box;
+        border-radius: Radius.small;
+        background: root.enabled ? Theme.tonal : Theme.disabled-background;
+        accessible-role: AccessibleRole.spinbox;
+        accessible-label: root.label;
+        accessible-value: root.value-text;
+        accessible-enabled: root.enabled;
+        accessible-action-increment => { if (root.enabled) { root.step(1); } }
+        accessible-action-decrement => { if (root.enabled) { root.step(-1); } }
+        HorizontalLayout {
+            padding-left: Space.s2;
+            padding-right: Space.s2;
+            Text {
+                text: root.value-text;
+                font-size: Type.caption * 1rem;
+                font-weight: Type.medium;
+                color: root.enabled ? Theme.foreground : Theme.disabled-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+    StepButton {
+        icon: IconKind.plus;
+        enabled: root.enabled;
+        label: Tr.increase + " " + root.label;
+        clicked => { root.step(1); }
+    }
+}
+
+// A rounded block (radius 20) whose children stack with `spacing`.
+export component Card inherits Rectangle {
+    in property <color> fill: Theme.surface;
+    in property <length> pad: Space.card;
+    in property <length> pad-y: root.pad;
+    in property <length> spacing: Space.s2;
+    background: root.fill;
+    border-radius: Radius.card;
+    VerticalLayout {
+        padding-left: root.pad;
+        padding-right: root.pad;
+        padding-top: root.pad-y;
+        padding-bottom: root.pad-y;
+        spacing: root.spacing;
+        @children
+    }
+}
+
+// A white card that opens another screen: title + chevron, then a caption.
+export component NavCard inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
-    in property <bool> chevron;
-    in property <bool> clickable;
-    in property <bool> enabled: true;
-    // Hairline above every row but the first of its group.
-    in property <bool> divider-above;
+    in property <color> fill: Theme.surface;
+    in property <color> ink: Theme.foreground;
+    in property <length> title-size: Type.title-sm * 1rem;
     in property <string> a11y-label: root.title;
     callback clicked();
-    background: root.clickable && root.enabled && touch.has-hover ? Theme.surface-hover : transparent;
+    background: touch.pressed ? (root.fill == Theme.surface ? Theme.surface-pressed : Theme.tonal-pressed) : root.fill;
+    border-radius: Radius.card;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.a11y-label;
+    accessible-action-default => { root.clicked(); }
     touch := TouchArea {
-        enabled: root.clickable && root.enabled;
         clicked => { root.clicked(); }
     }
-    HorizontalLayout {
-        min-height: Size.row-min-height;
-        padding-left: Space.s4;
-        padding-right: Space.s4;
-        padding-top: Space.s3;
-        padding-bottom: Space.s3;
-        spacing: Space.s3;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            spacing: Space.s1;
+    VerticalLayout {
+        padding: Space.card;
+        spacing: Space.s1;
+        HorizontalLayout {
+            spacing: Space.s3;
             Text {
                 text: root.title;
-                font-size: Type.body-lg * 1rem;
-                color: root.enabled ? Theme.foreground : Theme.disabled-foreground;
+                font-size: root.title-size;
+                font-weight: Type.semibold;
+                color: root.ink;
                 wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                accessible-role: AccessibleRole.none;
             }
-            if root.subtitle != "": Text {
-                text: root.subtitle;
-                font-size: Type.caption * 1rem;
-                line-height-factor: Type.lh-body;
-                color: root.enabled ? Theme.muted-foreground : Theme.disabled-foreground;
-                wrap: word-wrap;
+            VerticalLayout {
+                alignment: center;
+                Icon { kind: IconKind.chevron; size: Size.icon-md; color: root.ink; }
             }
         }
-        @children
-        if root.chevron: VerticalLayout {
-            alignment: center;
-            Icon { kind: IconKind.chevron; color: Theme.muted-foreground; }
+        Text {
+            text: root.subtitle;
+            font-size: Type.small * 1rem;
+            line-height-factor: Type.lh-body;
+            color: Theme.muted-foreground;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
         }
-    }
-    if root.divider-above: Rectangle {
-        y: 0;
-        height: 1px;
-        background: Theme.divider;
-    }
-    // Navigation rows are buttons for screen readers; a row holding a switch leaves the
-    // role to the switch (the role must be constant, hence the conditional element).
-    if root.chevron: Rectangle {
-        accessible-role: AccessibleRole.button;
-        accessible-label: root.a11y-label;
-        accessible-enabled: root.enabled;
-        accessible-action-default => { if (root.clickable && root.enabled) { root.clicked(); } }
     }
     focus := FocusScope {
         focus-on-click: false;
-        enabled: root.clickable && root.enabled;
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") {
                 root.clicked();
@@ -395,106 +368,67 @@ export component ListRow inherits Rectangle {
             EventResult.reject
         }
     }
-    if focus.has-focus: Rectangle {
-        border-width: Size.focus-ring;
-        border-color: Theme.focus-ring;
-    }
-    states [
-        pressed when touch.pressed: {
-            background: Theme.surface-pressed;
-            in { animate background { duration: Motion.instant; easing: linear; enabled: !Motion.reduce-motion; } }
-            out { animate background { duration: Motion.fast; easing: ease-out; enabled: !Motion.reduce-motion; } }
-        }
-    ]
+    if focus.has-focus: FocusRing { around-width: root.width; around-height: root.height; radius: Radius.card; }
 }
 
-// Section title (outside) + one surface block with the rows.
-export component SectionGroup inherits VerticalLayout {
+// Warning or error card (Figma 09, 10, 17): icon, title, text, optional hint.
+export component Notice inherits Rectangle {
+    in property <NoticeTone> tone;
     in property <string> title;
-    spacing: Space.s2;
-    if root.title != "": Text {
-        text: root.title;
-        font-size: Type.label * 1rem;
-        font-weight: Type.semibold;
-        color: Theme.muted-foreground;
-        wrap: word-wrap;
-        accessible-role: AccessibleRole.text;
-    }
-    Rectangle {
-        background: Theme.surface;
-        border-radius: Radius.group;
-        border-width: Theme.surface-edge;
-        border-color: Theme.divider;
-        clip: true;
-        VerticalLayout {
-            @children
-        }
-    }
-}
-
-// Message strip: surface + 4px tone bar + icon + text (+ chevron when it opens something).
-export component Banner inherits Rectangle {
-    in property <BannerTone> tone;
     in property <string> text;
-    in property <bool> clickable;
-    callback clicked();
-    property <color> tone-color: root.tone == BannerTone.warning ? Theme.warning
-        : root.tone == BannerTone.error ? Theme.error : Theme.info;
-    background: Theme.surface;
-    border-width: Theme.surface-edge;
-    border-color: Theme.divider;
-    touch := TouchArea {
-        enabled: root.clickable;
-        clicked => { root.clicked(); }
-    }
-    HorizontalLayout {
-        Rectangle {
-            width: Size.marker;
-            background: root.tone-color;
-        }
-        HorizontalLayout {
-            padding-left: Space.s3;
-            padding-right: Space.s4;
-            padding-top: Space.s3;
-            padding-bottom: Space.s3;
-            spacing: Space.s3;
-            VerticalLayout {
-                alignment: center;
-                Icon {
-                    kind: root.tone == BannerTone.info ? IconKind.lock-closed : IconKind.alert;
-                    color: root.tone-color;
-                }
-            }
-            Text {
-                text: root.text;
-                font-size: Type.body * 1rem;
-                color: Theme.foreground;
-                wrap: word-wrap;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-            }
-            if root.clickable: VerticalLayout {
-                alignment: center;
-                Icon { kind: IconKind.chevron; color: Theme.muted-foreground; }
+    in property <string> hint;
+    in property <image> icon;
+    in property <bool> has-icon;
+    // On the lock screen: the light Figma colours in both modes.
+    in property <bool> on-lock;
+    property <color> ink: root.tone == NoticeTone.error ? (root.on-lock ? Theme.lock-error : Theme.error)
+        : (root.on-lock ? Theme.lock-warning : Theme.warning);
+    property <color> text-ink: root.on-lock ? Theme.lock-notice-text : Theme.foreground;
+    property <color> hint-ink: root.on-lock ? Theme.lock-notice-muted : Theme.muted-foreground;
+    background: root.tone == NoticeTone.error ? (root.on-lock ? Theme.lock-error-container : Theme.error-container)
+        : (root.on-lock ? Theme.lock-warning-container : Theme.warning-container);
+    border-radius: Radius.card;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.title == "" ? root.text : root.title + ". " + root.text;
+    VerticalLayout {
+        padding: Space.card-lg;
+        spacing: Space.s3;
+        if root.has-icon: HorizontalLayout {
+            alignment: start;
+            Image {
+                source: root.icon;
+                width: Size.icon-alert;
+                height: Size.icon-alert;
+                colorize: root.ink;
+                accessible-role: AccessibleRole.none;
             }
         }
-    }
-    if root.clickable: Rectangle {
-        accessible-role: AccessibleRole.button;
-        accessible-label: root.text;
-        accessible-action-default => { root.clicked(); }
-    }
-    if !root.clickable: Rectangle {
-        accessible-role: AccessibleRole.text;
-        accessible-label: root.text;
-    }
-    states [
-        pressed when touch.pressed: {
-            background: Theme.surface-pressed;
-            in { animate background { duration: Motion.instant; easing: linear; enabled: !Motion.reduce-motion; } }
-            out { animate background { duration: Motion.fast; easing: ease-out; enabled: !Motion.reduce-motion; } }
+        if root.title != "": Text {
+            text: root.title;
+            font-size: Type.headline * 1rem;
+            font-weight: Type.semibold;
+            color: root.ink;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
         }
-    ]
+        Text {
+            text: root.text;
+            font-size: Type.body-lg * 1rem;
+            line-height-factor: Type.lh-body;
+            color: root.text-ink;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
+        }
+        if root.hint != "": Text {
+            text: root.hint;
+            font-size: Type.small * 1rem;
+            line-height-factor: Type.lh-body;
+            color: root.hint-ink;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
+        }
+        @children
+    }
 }
 
 component SegmentOption inherits Rectangle {
@@ -502,10 +436,8 @@ component SegmentOption inherits Rectangle {
     in property <bool> selected;
     callback clicked();
     horizontal-stretch: 1;
-    border-radius: Radius.control;
-    background: root.selected ? Theme.primary : Theme.surface;
-    border-width: root.selected ? 0px : 1px;
-    border-color: Theme.outline;
+    border-radius: Radius.small;
+    background: root.selected ? Theme.primary : Theme.tonal;
     animate background { duration: Motion.fast; easing: linear; enabled: !Motion.reduce-motion; }
     accessible-role: AccessibleRole.radio-button;
     accessible-checkable: true;
@@ -516,22 +448,16 @@ component SegmentOption inherits Rectangle {
         clicked => { root.clicked(); }
     }
     HorizontalLayout {
-        min-height: Size.target-min;
+        min-height: Size.step-box;
         padding-left: Space.s3;
         padding-right: Space.s3;
         padding-top: Space.s2;
         padding-bottom: Space.s2;
-        spacing: Space.s1;
-        alignment: center;
-        if root.selected: VerticalLayout {
-            alignment: center;
-            Icon { kind: IconKind.check; size: Size.icon-sm; color: Theme.on-primary; }
-        }
         Text {
-            text: root.text;
-            font-size: Type.label * 1rem;
+            text: (root.selected ? "✓ " : "") + root.text;
+            font-size: Type.caption * 1rem;
             font-weight: Type.semibold;
-            color: root.selected ? Theme.on-primary : Theme.foreground;
+            color: root.selected ? Theme.on-primary : Theme.on-tonal;
             wrap: word-wrap;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -547,7 +473,7 @@ component SegmentOption inherits Rectangle {
             EventResult.reject
         }
     }
-    if focus.has-focus: FocusRing { around-width: root.width; around-height: root.height; }
+    if focus.has-focus: FocusRing { around-width: root.width; around-height: root.height; radius: Radius.small; }
 }
 
 // One choice out of a few (language). Stacks vertically when text is large or space is narrow.
@@ -574,41 +500,64 @@ export component Segmented inherits VerticalLayout {
     }
 }
 
-// Checkbox row (jamak on the lock screen); the whole 48px row toggles it.
+// Jamak checkbox on the lock screen (Figma "Jamak option" card); the whole card toggles it.
 export component CheckRow inherits Rectangle {
     in-out property <bool> checked;
     in property <string> text;
+    in property <string> note;
+    background: Theme.lock-card;
+    border-radius: Radius.card;
     accessible-role: AccessibleRole.checkbox;
     accessible-checkable: true;
     accessible-checked: root.checked;
-    accessible-label: root.text;
+    accessible-label: root.note == "" ? root.text : root.text + ". " + root.note;
     accessible-action-default => { root.checked = !root.checked; }
     touch := TouchArea {
         clicked => { root.checked = !root.checked; }
     }
-    HorizontalLayout {
-        min-height: Size.target-min;
-        spacing: Space.s3;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: Size.badge;
-                height: Size.badge;
-                border-radius: Radius.small;
-                background: root.checked ? Theme.primary : transparent;
-                border-width: root.checked ? 0px : Size.focus-ring;
-                border-color: Theme.outline;
-                animate background { duration: Motion.fast; easing: linear; enabled: !Motion.reduce-motion; }
-                if root.checked: Icon { kind: IconKind.check; size: Size.icon-sm; color: Theme.on-primary; }
+    VerticalLayout {
+        padding: Space.card;
+        spacing: Space.s2;
+        HorizontalLayout {
+            spacing: Space.s3;
+            min-height: Type.body-lg * 1rem * Type.line-em;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: Size.icon-sm;
+                    height: Size.icon-sm;
+                    border-width: root.checked ? 0px : Size.stroke;
+                    border-color: Theme.lock-foreground;
+                    background: root.checked ? Theme.lock-foreground : transparent;
+                    border-radius: Size.stroke;
+                    if root.checked: Text {
+                        text: "✓";
+                        font-size: Type.small * 1rem;
+                        font-weight: Type.semibold;
+                        color: Theme.lock-card;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            Text {
+                text: root.text;
+                font-size: Type.body-lg * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.lock-foreground;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                accessible-role: AccessibleRole.none;
             }
         }
-        Text {
-            text: root.text;
-            font-size: Type.body * 1rem;
-            color: Theme.foreground;
+        if root.note != "": Text {
+            text: root.note;
+            font-size: Type.small * 1rem;
+            line-height-factor: Type.lh-body;
+            color: Theme.lock-muted;
             wrap: word-wrap;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
+            accessible-role: AccessibleRole.none;
         }
     }
     focus := FocusScope {
@@ -621,64 +570,79 @@ export component CheckRow inherits Rectangle {
             EventResult.reject
         }
     }
-    if focus.has-focus: FocusRing { around-width: root.width; around-height: root.height; }
+    if focus.has-focus: FocusRing { around-width: root.width; around-height: root.height; radius: Radius.card; }
 }
 
-// Back arrow (48x48) + screen title. Scrolls with the content, so it never covers it.
-export component TopBar inherits HorizontalLayout {
-    in property <string> title;
+// 48 x 48 back arrow for screens opened from another one (permissions, app rules).
+export component BackButton inherits Rectangle {
+    in property <color> ink: Theme.foreground;
     callback back();
-    spacing: Space.s2;
-    back-button := Rectangle {
-        width: Size.target-min;
-        height: Size.target-min;
-        border-radius: Radius.control;
-        background: touch.pressed ? Theme.surface-pressed : touch.has-hover ? Theme.surface-hover : transparent;
-        animate background { duration: Motion.instant; easing: linear; enabled: !Motion.reduce-motion; }
-        accessible-role: AccessibleRole.button;
-        accessible-label: Tr.back;
-        accessible-action-default => { root.back(); }
-        touch := TouchArea {
-            clicked => { root.back(); }
-        }
-        Icon {
-            kind: IconKind.back;
-            // Grows with the title, but stays inside its 48px target.
-            size: min(Size.icon-lg * (1rem / Size.rem-base), Size.target-min - Space.s2);
-            color: Theme.foreground;
-        }
-        focus := FocusScope {
-            focus-on-click: false;
-            key-pressed(event) => {
-                if (event.text == " " || event.text == "\n") {
-                    root.back();
-                    return EventResult.accept;
-                }
-                EventResult.reject
+    width: Size.target-min;
+    height: Size.target-min;
+    border-radius: Radius.small;
+    background: touch.pressed ? Theme.surface-pressed : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: Tr.back;
+    accessible-action-default => { root.back(); }
+    touch := TouchArea {
+        clicked => { root.back(); }
+    }
+    Icon { kind: IconKind.back; color: root.ink; }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.back();
+                return EventResult.accept;
             }
+            EventResult.reject
         }
-        if focus.has-focus: FocusRing { around-width: root.width; around-height: root.height; }
+    }
+    if focus.has-focus: FocusRing { around-width: root.width; around-height: root.height; radius: Radius.small; }
+}
+
+// The Figma "App header": overline + large title. Scrolls with the content.
+export component AppHeader inherits VerticalLayout {
+    in property <string> overline;
+    in property <string> title;
+    in property <bool> back-button;
+    in property <color> ink: Theme.foreground;
+    in property <color> muted: Theme.muted-foreground;
+    callback back();
+    padding-top: Space.s3;
+    padding-bottom: Space.s4;
+    spacing: Space.s2;
+    if root.back-button: HorizontalLayout {
+        alignment: start;
+        BackButton {
+            ink: root.ink;
+            back => { root.back(); }
+        }
+    }
+    Overline {
+        text: root.overline;
+        color: root.muted;
     }
     Text {
         text: root.title;
-        font-size: Type.title * 1rem;
+        // Capped: "Assalamu’alaikum" is one word and cannot wrap at 200 % font size.
+        font-size: min(Type.header * 1rem, Size.header-max);
         font-weight: Type.semibold;
-        color: Theme.foreground;
+        color: root.ink;
         wrap: word-wrap;
-        vertical-alignment: center;
-        horizontal-stretch: 1;
         accessible-role: AccessibleRole.text;
     }
 }
 
-// A scrolling screen: one column, screen margin (16 / 24 from 600px), at most
-// content-max-width wide and centred. New screens fade in (motion N-01).
+// A scrolling screen: one column, 24px margin, at most content-max-width wide and centred.
+// New screens fade in.
 export component Page inherits Rectangle {
-    in property <length> spacing: Space.s5;
-    out property <length> side: max(root.width >= Size.compact-breakpoint ? Space.s5 : Space.s4, (root.width - Size.content-max-width) / 2);
+    in property <length> spacing: Space.s4;
+    in property <color> fill: Theme.background;
+    out property <length> side: max(Space.s5, (root.width - Size.content-max-width) / 2);
     out property <length> content-width: root.width - 2 * root.side;
     property <bool> shown;
-    background: Theme.background;
+    background: root.fill;
     opacity: root.shown ? 1 : 0;
     animate opacity { duration: Motion.fade; easing: linear; enabled: !Motion.reduce-motion; }
     init => { root.shown = true; }
@@ -686,11 +650,86 @@ export component Page inherits Rectangle {
         VerticalLayout {
             padding-left: root.side;
             padding-right: root.side;
-            padding-top: Space.s4;
+            padding-top: Space.s2;
             padding-bottom: Space.s6;
             spacing: root.spacing;
             alignment: start;
             @children
+        }
+    }
+}
+
+component Tab inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    horizontal-stretch: 1;
+    accessible-role: AccessibleRole.tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    VerticalLayout {
+        padding-top: Space.s2;
+        padding-bottom: Space.s3;
+        spacing: Space.s1;
+        alignment: start;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: Size.tab-pill-width;
+                height: Size.tab-pill-height;
+                border-radius: Size.tab-pill-height / 2;
+                background: root.selected ? Theme.tonal : touch.pressed ? Theme.surface-pressed : transparent;
+                Image {
+                    source: root.icon;
+                    width: Size.icon-lg;
+                    height: Size.icon-lg;
+                    colorize: root.selected ? Theme.on-tonal : Theme.muted-foreground;
+                    accessible-role: AccessibleRole.none;
+                }
+            }
+        }
+        Text {
+            text: root.text;
+            font-size: Type.tiny * 1rem;
+            font-weight: root.selected ? Type.semibold : Type.regular;
+            color: root.selected ? Theme.on-tonal : Theme.muted-foreground;
+            horizontal-alignment: center;
+            overflow: elide;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+}
+
+export enum TabKind { home, history, settings }
+
+// Bottom navigation: Beranda / Riwayat / Pengaturan.
+export component TabBar inherits Rectangle {
+    in property <TabKind> selected;
+    callback select(TabKind);
+    background: Theme.tab-bar;
+    HorizontalLayout {
+        Tab {
+            icon: @image-url("icons/home.svg");
+            text: Tr.home-tab;
+            selected: root.selected == TabKind.home;
+            clicked => { root.select(TabKind.home); }
+        }
+        Tab {
+            icon: @image-url("icons/history.svg");
+            text: Tr.history;
+            selected: root.selected == TabKind.history;
+            clicked => { root.select(TabKind.history); }
+        }
+        Tab {
+            icon: @image-url("icons/settings.svg");
+            text: Tr.settings;
+            selected: root.selected == TabKind.settings;
+            clicked => { root.select(TabKind.settings); }
         }
     }
 }
