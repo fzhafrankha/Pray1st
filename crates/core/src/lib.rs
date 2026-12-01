@@ -20,6 +20,6 @@ pub use engine::{
 };
 pub use http::{HttpError, HttpGet, UreqHttp};
 pub use model::{DaySchedule, Prayer};
-pub use records::{DeviceIdentity, DeviceKind, PrayerKey, Settings, Status};
+pub use records::{DeviceIdentity, DeviceKind, Language, PrayerKey, Settings, Status};
 pub use region::Region;
 pub use store::Store;

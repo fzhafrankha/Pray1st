@@ -464,6 +464,23 @@ fn settings_getter_defaults_then_stored() {
     assert_eq!(e.settings().unwrap().lead_minutes, [10, 10, 20, 10, 10]);
 }
 
+/// R1: the UI language is a stored setting, default "follow system", changeable even while locked.
+#[test]
+fn language_setting_defaults_to_system_and_persists() {
+    let mut e = phone_engine_jakarta();
+    assert_eq!(
+        e.settings().unwrap().language,
+        prayer_core::Language::System
+    );
+    e.set_language(prayer_core::Language::English, wib(1, 11, 40))
+        .unwrap();
+    assert_eq!(
+        e.settings().unwrap().language,
+        prayer_core::Language::English
+    );
+    assert_eq!(e.settings().unwrap().lead_minutes, [10; 5]);
+}
+
 /// The photo check can run before taking a lock on the Engine; the window rules still apply.
 #[test]
 fn checked_photo_records_with_precomputed_result() {

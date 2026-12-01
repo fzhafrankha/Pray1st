@@ -400,6 +400,7 @@ mod tests {
         Settings {
             lead_minutes: [5, 10, 15, 20, 25],
             uzur: true,
+            language: crate::records::Language::English,
             updated_at: Utc.with_ymd_and_hms(2026, 12, 1, 6, 0, 0).unwrap(),
         }
     }
@@ -492,6 +493,20 @@ mod tests {
         assert_eq!(s.last_location().unwrap(), None);
         s.set_last_location(-6.2, 106.8).unwrap();
         assert_eq!(s.last_location().unwrap(), Some((-6.2, 106.8)));
+    }
+
+    #[test]
+    fn settings_without_language_read_as_system() {
+        let s = Store::open_in_memory().unwrap();
+        s.conn
+            .execute(
+                "INSERT INTO settings VALUES (1, '{\"lead_minutes\":[1,2,3,4,5],\"uzur\":false,\"updated_at\":\"2026-12-01T06:00:00Z\"}')",
+                [],
+            )
+            .unwrap();
+        let got = s.settings().unwrap().unwrap();
+        assert_eq!(got.language, crate::records::Language::System);
+        assert_eq!(got.lead_minutes, [1, 2, 3, 4, 5]);
     }
 
     #[test]

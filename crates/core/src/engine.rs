@@ -12,8 +12,8 @@ use crate::lock::{LockWindow, windows_at, windows_for};
 use crate::model::{DaySchedule, Prayer};
 use crate::photo::{PhotoError, photo_is_usable};
 use crate::records::{
-    DeviceIdentity, DeviceKind, PrayerKey, ProofKind, Settings, Status, UnlockEvent, final_status,
-    is_unlocked,
+    DeviceIdentity, DeviceKind, Language, PrayerKey, ProofKind, Settings, Status, UnlockEvent,
+    final_status, is_unlocked,
 };
 use crate::region::{Region, RegionResolver, distance_km};
 use crate::schedule::ScheduleService;
@@ -347,6 +347,15 @@ impl Engine {
         self.update_settings(now, |s| s.uzur = on)
     }
 
+    /// UI language; allowed in any phase (it changes no lock).
+    pub fn set_language(
+        &mut self,
+        language: Language,
+        now: DateTime<Utc>,
+    ) -> Result<(), SettingsError> {
+        self.update_settings(now, |s| s.language = language)
+    }
+
     /// Clamped to `lock.max_lead_minutes`.
     pub fn set_lead_minutes(
         &mut self,
@@ -390,6 +399,7 @@ impl Engine {
         Ok(stored.unwrap_or(Settings {
             lead_minutes: [self.cfg.lock.default_lead_minutes; Prayer::ALL.len()],
             uzur: false,
+            language: Language::System,
             updated_at: DateTime::<Utc>::UNIX_EPOCH,
         }))
     }
