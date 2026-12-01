@@ -352,6 +352,10 @@ fn android_main(android: slint::android::AndroidApp) {
                     // System language or 12/24-hour setting may have changed (R2: every tick).
                     shell::sync_device(&droid);
                     let relabelled = relabel();
+                    if relabelled {
+                        // The notification shows clock times too (12/24-hour or system language changed).
+                        shell::tick(&droid);
+                    }
                     refresh(&ui, a, req.get());
                     let locked = ui.get_screen() == Screen::Lock;
                     let mut first = first_tick.borrow_mut();
@@ -461,6 +465,10 @@ fn android_main(android: slint::android::AndroidApp) {
                 };
                 let r = a.set_language(l, a.now());
                 log::info!("language -> {l:?}");
+                // The choice moves even when the shown language stays (English on an English system).
+                if r.is_ok() {
+                    ui.set_language(i);
+                }
                 // Labels, rows and the notification switch now, not on the next tick.
                 relocalize();
                 if let Some(perms) = shell::permission_state(&droid) {

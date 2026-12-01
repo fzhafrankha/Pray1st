@@ -127,11 +127,12 @@ object Shell {
     @JvmStatic
     fun permissionState(activity: Activity): BooleanArray {
         val lock = ComponentName(activity, LockService::class.java)
-        // Stored as `pkg/.Short` or `pkg/full.Name`: compare parsed component names. Switched on
-        // but not bound (e.g. "Stop" in active apps, API 33+, which Android does not undo) is
-        // reported as off, so Home asks the user to switch it off and on again.
+        // Stored as `pkg/.Short` or `pkg/full.Name`: compare parsed component names. Only the
+        // switch counts: right after an app update the service is still rebinding, and asking
+        // then would be a false prompt. A switched-on guard that is not running (crash) is shown
+        // by the notification ("Penjaga kunci mati"), which reads LockService.instance.
         val a11y = Settings.Secure.getString(activity.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            .orEmpty().split(':').any { ComponentName.unflattenFromString(it) == lock } && LockService.instance != null
+            .orEmpty().split(':').any { ComponentName.unflattenFromString(it) == lock }
         val notifications = if (Build.VERSION.SDK_INT >= 33) {
             granted(activity, Manifest.permission.POST_NOTIFICATIONS)
         } else {
