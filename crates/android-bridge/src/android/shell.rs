@@ -126,8 +126,12 @@ pub fn permission_state(app: &AndroidApp) -> Option<([bool; 6], bool)> {
         let env = env(app)?;
         let arr = env.auto_local(JBooleanArray::from(arr));
         let mut buf = [0u8; 7];
-        env.get_boolean_array_region(&*arr, 0, &mut buf)?;
-        Ok(buf)
+        let r = env.get_boolean_array_region(&*arr, 0, &mut buf);
+        // A short array throws: never leave the exception pending on this attached thread.
+        if env.exception_check()? {
+            env.exception_clear()?;
+        }
+        r.map(|()| buf)
     };
     let [a, n, l, b, p, d, exact] = read()
         .inspect_err(|e| log::error!("permissionState failed: {e}"))

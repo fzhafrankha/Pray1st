@@ -3,6 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
+use slint::android::android_activity::{MainEvent, PollEvent};
 use slint::{ComponentHandle, Model, Timer, TimerMode};
 
 use super::shell;
@@ -200,7 +201,15 @@ fn refresh(ui: &AppWindow, a: &App, requested: view::Screen) {
 #[unsafe(no_mangle)]
 fn android_main(android: slint::android::AndroidApp) {
     super::init_logging();
-    if let Err(e) = slint::android::init(android.clone()) {
+    // Activity resumed (back from a permission dialog or a settings screen): re-read permissions.
+    let resumed = Rc::new(Cell::new(true));
+    let flag = resumed.clone();
+    let listener = move |e: &PollEvent<'_>| {
+        if let PollEvent::Main(MainEvent::Resume { .. }) = e {
+            flag.set(true);
+        }
+    };
+    if let Err(e) = slint::android::init_with_event_listener(android.clone(), listener) {
         return log::error!("slint init failed: {e}");
     }
     let ui = match AppWindow::new() {
@@ -213,7 +222,6 @@ fn android_main(android: slint::android::AndroidApp) {
         Some(a) => {
             let requested = Rc::new(Cell::new(view::Screen::Home));
             refresh(&ui, a, requested.get());
-            sync_permissions(&ui, &android);
             let (weak, req, droid) = (ui.as_weak(), requested.clone(), android.clone());
             let (nav_weak, nav_req) = (ui.as_weak(), requested.clone());
             timer.start(
@@ -222,8 +230,9 @@ fn android_main(android: slint::android::AndroidApp) {
                 move || {
                     if let Some(ui) = weak.upgrade() {
                         refresh(&ui, a, req.get());
-                        // A permission dialog or settings screen reports back by this re-read.
-                        if matches!(ui.get_screen(), Screen::Home | Screen::Onboarding) {
+                        // Permission results arrive by re-reading: after a resume, and every
+                        // tick only while the onboarding screen is open.
+                        if resumed.take() || ui.get_screen() == Screen::Onboarding {
                             sync_permissions(&ui, &droid);
                         }
                     }
@@ -245,7 +254,7 @@ fn android_main(android: slint::android::AndroidApp) {
                     if s == Screen::History {
                         sync_history(&ui, a);
                     }
-                    if s == Screen::Onboarding {
+                    if matches!(s, Screen::Home | Screen::Onboarding) {
                         sync_permissions(&ui, &nav_android);
                     }
                     refresh(&ui, a, nav_req.get());

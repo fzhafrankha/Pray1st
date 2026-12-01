@@ -1,4 +1,4 @@
-import { Button } from "std-widgets.slint";
+import { Button, ScrollView } from "std-widgets.slint";
 
 export struct PrayerRow { name: string, time: string, next: bool }
 
@@ -16,36 +16,39 @@ export component HomeScreen inherits Rectangle {
     callback open-history();
     callback open-onboarding();
     background: #0f2a22;
-    VerticalLayout {
-        padding: 32px;
-        spacing: 12px;
-        Text { text: "Pengingat Sholat"; font-size: 28px; color: #e8d9a8; }
-        if root.needs-setup: Button { text: "Izin belum lengkap — Atur"; primary: true; clicked => { root.open-onboarding(); } }
-        // Slint 1.19.1 on Android measures wrapped text as one line (see lock.slint): a stretch
-        // factor gives wrapping text room.
-        Text { text: root.region; font-size: 22px; color: white; wrap: word-wrap; vertical-stretch: 0.3; }
-        Text { text: root.source; font-size: 16px; color: #a8c4b8; wrap: word-wrap; vertical-stretch: 0.1; }
-        for row in root.times: HorizontalLayout {
-            Text {
-                text: row.name;
-                font-size: 22px;
-                font-weight: row.next ? 800 : 400;
-                color: row.next ? #e8d9a8 : white;
+    ScrollView {
+        VerticalLayout {
+            padding: 32px;
+            spacing: 12px;
+            alignment: start;
+            Text { text: "Pengingat Sholat"; font-size: 28px; color: #e8d9a8; }
+            if root.needs-setup: Button { text: "Izin belum lengkap — Atur"; primary: true; clicked => { root.open-onboarding(); } }
+            // Inside a ScrollView wrapped text measures its real height (device-checked; the
+            // one-line bug of lock.slint does not apply), so no stretch workaround here.
+            Text { text: root.region; font-size: 22px; color: white; wrap: word-wrap; }
+            Text { text: root.source; font-size: 16px; color: #a8c4b8; wrap: word-wrap; }
+            for row in root.times: HorizontalLayout {
+                Text {
+                    text: row.name;
+                    font-size: 22px;
+                    font-weight: row.next ? 800 : 400;
+                    color: row.next ? #e8d9a8 : white;
+                }
+                Text {
+                    text: row.time;
+                    font-size: 22px;
+                    font-weight: row.next ? 800 : 400;
+                    color: row.next ? #e8d9a8 : white;
+                    horizontal-alignment: right;
+                }
             }
-            Text {
-                text: row.time;
-                font-size: 22px;
-                font-weight: row.next ? 800 : 400;
-                color: row.next ? #e8d9a8 : white;
-                horizontal-alignment: right;
-            }
+            Text { text: root.next-line; font-size: 20px; color: white; wrap: word-wrap; }
+            Text { text: root.lock-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; }
+            Text { text: root.phase-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; }
+            Text { text: root.confirmation; font-size: 18px; color: #f2c48d; wrap: word-wrap; }
+            Button { text: "Riwayat"; clicked => { root.open-history(); } }
+            Button { text: "Pengaturan"; clicked => { root.open-settings(); } }
+            Button { text: "Izin aplikasi"; clicked => { root.open-onboarding(); } }
         }
-        Text { text: root.next-line; font-size: 20px; color: white; wrap: word-wrap; vertical-stretch: 0.3; }
-        Text { text: root.lock-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; vertical-stretch: 0.3; }
-        Text { text: root.phase-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; vertical-stretch: 0.1; }
-        Text { text: root.confirmation; font-size: 18px; color: #f2c48d; wrap: word-wrap; vertical-stretch: 1; vertical-alignment: top; }
-        Button { text: "Riwayat"; clicked => { root.open-history(); } }
-        Button { text: "Pengaturan"; clicked => { root.open-settings(); } }
-        Button { text: "Izin aplikasi"; clicked => { root.open-onboarding(); } }
     }
 }

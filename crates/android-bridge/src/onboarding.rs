@@ -27,7 +27,7 @@ const ROWS: [(&str, &str, &str, &str); 6] = [
     (
         "accessibility",
         "Izin Aksesibilitas",
-        "Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi mana yang sedang dibuka, supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan tidak mengirim apa pun ke internet. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu ⋮ › Izinkan setelan terbatas, lalu kembali ke sini.",
+        "Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi mana yang sedang dibuka, supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan data aksesibilitas tidak dikirim ke mana pun. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu titik tiga di pojok kanan atas › Izinkan setelan terbatas, lalu kembali ke sini.",
         "Saya mengerti, buka Pengaturan Aksesibilitas",
     ),
     (
@@ -151,7 +151,7 @@ mod tests {
                 (
                     "accessibility",
                     "Izin Aksesibilitas",
-                    "Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi mana yang sedang dibuka, supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan tidak mengirim apa pun ke internet. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu ⋮ › Izinkan setelan terbatas, lalu kembali ke sini.",
+                    "Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi mana yang sedang dibuka, supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan data aksesibilitas tidak dikirim ke mana pun. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu titik tiga di pojok kanan atas › Izinkan setelan terbatas, lalu kembali ke sini.",
                     "Saya mengerti, buka Pengaturan Aksesibilitas",
                     true
                 ),
