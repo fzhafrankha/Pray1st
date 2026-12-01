@@ -8,6 +8,11 @@ val abis = (findProperty("abis") as String? ?: "arm64-v8a,x86_64")
     .split(",").map { it.trim() }.filter { it.isNotEmpty() }
 val bridgeDir = rootDir.resolve("../../crates/android-bridge").canonicalFile
 val jniLibsDir = projectDir.resolve("src/main/jniLibs")
+// Per-ABI APKs for release only; debug stays one universal app-debug.apk (AGP rejects
+// ndk.abiFilters together with ABI splits, so exactly one of the two is applied).
+val releaseSplits = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+// Release signing from the user's ~/.gradle/gradle.properties; the keystore never enters the repo.
+val releaseKeystore = findProperty("prayer.keystore") as String?
 
 android {
     namespace = "id.prayerreminder.app"
@@ -20,8 +25,36 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        ndk { abiFilters += abis }
+        if (!releaseSplits) ndk { abiFilters += abis }
     }
+    signingConfigs {
+        if (releaseKeystore != null) create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = findProperty("prayer.keystorePassword") as String?
+            keyAlias = findProperty("prayer.keyAlias") as String?
+            keyPassword = findProperty("prayer.keyPassword") as String?
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            if (releaseKeystore != null) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                logger.warn("prayer.keystore not set in ~/.gradle/gradle.properties: release APK is unsigned")
+            }
+        }
+    }
+    splits {
+        abi {
+            isEnable = releaseSplits
+            reset()
+            include(*abis.toTypedArray())
+            isUniversalApk = false
+        }
+    }
+    // .so stored compressed: sideload download size matters more than first-start time.
+    packaging { jniLibs.useLegacyPackaging = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

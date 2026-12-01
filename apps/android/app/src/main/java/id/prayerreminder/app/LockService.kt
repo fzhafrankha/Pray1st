@@ -46,7 +46,12 @@ class LockService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName) return
+        // Our own window (lock screen, capture bridge) is in front: a later recheck() must not
+        // re-judge the app that was in front before it, or it pulls the lock screen over the camera.
+        if (pkg == packageName) {
+            lastPkg = pkg
+            return
+        }
         // A lock that starts while the shade/keyboard is up judges the app underneath.
         if (pkg !in overlays) lastPkg = pkg
         judge(pkg)
