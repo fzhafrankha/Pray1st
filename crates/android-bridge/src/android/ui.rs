@@ -118,11 +118,11 @@ fn sync_history(ui: &AppWindow, a: &App) {
 
 /// Re-reads the permission state (Home banner and onboarding rows); keeps the last on failure.
 fn sync_permissions(ui: &AppWindow, android: &slint::android::AndroidApp) {
-    let Some((state, exact_ok)) = shell::permission_state(android) else {
+    let Some((state, exact_ok, popup)) = shell::permission_state(android) else {
         return;
     };
-    ui.set_needs_setup(onboarding::needs_attention(&state));
-    let rows: Vec<StepUi> = onboarding::screen_rows(&state, exact_ok)
+    ui.set_needs_setup(onboarding::needs_attention(&state, popup));
+    let rows: Vec<StepUi> = onboarding::screen_rows(&state, exact_ok, popup)
         .into_iter()
         .map(|r| StepUi {
             key: r.key.into(),

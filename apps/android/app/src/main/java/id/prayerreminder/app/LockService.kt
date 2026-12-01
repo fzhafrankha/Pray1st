@@ -43,6 +43,19 @@ class LockService : AccessibilityService() {
     private var pipDragging = false
     private val handler = Handler(Looper.getMainLooper())
 
+    /** The lock screen was asked for and no window of ours has shown since. */
+    private var lockPending = false
+
+    /** Some OEMs (HyperOS/MIUI without its pop-up permission) drop the start silently. */
+    private val lockNotShown = Runnable {
+        if (!lockPending) return@Runnable
+        lockPending = false
+        val front = windows.firstOrNull { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        if (front != null && windowPkgs[front.id] == packageName) return@Runnable
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        Log.w(TAG, "lock: lock screen did not show -> HOME")
+    }
+
     /** Split screen already toggled off once: toggling again while it closes would reopen it. */
     private var splitClosing = false
 
@@ -102,7 +115,10 @@ class LockService : AccessibilityService() {
         }
         // Our own window (lock screen, capture bridge) is in front: a later recheck() must not
         // re-judge the app that was in front before it, or it pulls the lock screen over the camera.
-        if (pkg == packageName) return
+        if (pkg == packageName) {
+            lockPending = false
+            return
+        }
         judge(pkg)
     }
 
@@ -218,6 +234,9 @@ class LockService : AccessibilityService() {
             // Our window is in front now, even when no event says so (a reorder) or the locked
             // app's own event arrives late: a later recheck() must not pull it over the camera.
             lastPkg = packageName
+            lockPending = true
+            handler.removeCallbacks(lockNotShown)
+            handler.postDelayed(lockNotShown, LOCK_SHOWN_TIMEOUT_MS)
             Log.i(TAG, "lock: ${shown(pkg)} -> lock screen")
         } catch (e: Exception) {
             performGlobalAction(GLOBAL_ACTION_HOME)
@@ -260,6 +279,9 @@ class LockService : AccessibilityService() {
         private const val PIP_DRAG_MS = 1200L
         private const val PIP_DISMISS_Y = 0.92f
         private const val PIP_RETRY_MS = 1000L
+
+        /** Platform calibration: our window shows well within this, else the start was dropped. */
+        private const val LOCK_SHOWN_TIMEOUT_MS = 1000L
 
         /** Dismiss drags per PiP window; after that the lock screen alone covers the app. */
         private const val PIP_MAX_DRAGS = 3

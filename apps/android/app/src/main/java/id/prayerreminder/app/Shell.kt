@@ -2,6 +2,7 @@ package id.prayerreminder.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
@@ -12,6 +13,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import android.util.Log
 
@@ -19,6 +21,15 @@ import android.util.Log
 object Shell {
     private const val TAG = "PrayerKt"
     private const val PERMISSION_REQUEST = 1
+
+    /** MIUI `OP_BACKGROUND_START_ACTIVITY` (platform constant of HyperOS/MIUI). */
+    private const val MIUI_OP_BACKGROUND_START = 10021
+    private const val MIUI_PERM_EDITOR = "miui.intent.action.APP_PERM_EDITOR"
+    private const val MIUI_SECURITY_CENTER = "com.miui.securitycenter"
+    private val MIUI_PERM_EDITORS = listOf(
+        "com.miui.permcenter.permissions.PermissionsEditorActivity",
+        "com.miui.permcenter.permissions.AppPermissionsEditorActivity",
+    )
 
     /** Onboarding keys whose runtime-permission dialog was already shown in this process. */
     private val asked = mutableSetOf<String>()
@@ -54,7 +65,8 @@ object Shell {
 
     /**
      * Onboarding state, in `onboarding.rs` order: accessibility, notifications, location,
-     * background location, battery, device admin, exact alarms allowed.
+     * background location, battery, device admin, exact alarms allowed, then the Xiaomi pop-up
+     * op: Xiaomi device, op readable, op allowed.
      */
     @JvmStatic
     fun permissionState(activity: Activity): BooleanArray {
@@ -78,7 +90,30 @@ object Shell {
         }
         val battery = activity.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(activity.packageName)
         val admin = activity.getSystemService(DevicePolicyManager::class.java).isAdminActive(AdminReceiver.component(activity))
-        return booleanArrayOf(a11y, notifications, location, background, battery, admin, Alarms.canBeExact(activity))
+        val xiaomi = isXiaomi()
+        val popup = if (xiaomi) backgroundPopup(activity) else null
+        return booleanArrayOf(
+            a11y, notifications, location, background, battery, admin, Alarms.canBeExact(activity),
+            xiaomi, popup != null, popup == true,
+        )
+    }
+
+    /** Xiaomi, Redmi and POCO all report manufacturer "Xiaomi" (HyperOS/MIUI). */
+    private fun isXiaomi() = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
+
+    /**
+     * HyperOS/MIUI op "show pop-up windows while running in the background": without it the
+     * lock screen cannot start from the background. Hidden API: null when it cannot be read.
+     */
+    private fun backgroundPopup(ctx: Context): Boolean? = try {
+        val check = AppOpsManager::class.java.getMethod(
+            "checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java,
+        )
+        val mode = check.invoke(ctx.getSystemService(AppOpsManager::class.java), MIUI_OP_BACKGROUND_START, Process.myUid(), ctx.packageName)
+        mode == AppOpsManager.MODE_ALLOWED
+    } catch (e: Exception) {
+        Log.w(TAG, "MIUI pop-up op unreadable: $e")
+        null
     }
 
     /** Opens the system screen or permission dialog of onboarding step [key]. */
@@ -121,11 +156,27 @@ object Shell {
                     .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, Native.onboardingText(key)),
             )
             "app_info" -> a.startActivity(appInfo(a))
+            "xiaomi_popup" -> openMiuiPermissions(a)
             "exact_alarm" -> if (Build.VERSION.SDK_INT >= 31) {
                 a.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg))
             }
             else -> Log.w(TAG, "unknown onboarding key $key")
         }
+    }
+
+    /** The app's page in the HyperOS/MIUI permission editor ("Other permissions"), else App info. */
+    private fun openMiuiPermissions(a: Activity) {
+        for (cls in MIUI_PERM_EDITORS) {
+            try {
+                a.startActivity(
+                    Intent(MIUI_PERM_EDITOR).setClassName(MIUI_SECURITY_CENTER, cls).putExtra("extra_pkgname", a.packageName),
+                )
+                return
+            } catch (e: Exception) { // missing on this MIUI version, or not exported
+                Log.w(TAG, "no MIUI editor $cls: $e")
+            }
+        }
+        a.startActivity(appInfo(a))
     }
 
     /** A permanently denied permission shows no dialog: from the second ask on, open App info. */

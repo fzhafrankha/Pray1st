@@ -5,6 +5,8 @@ use jni::objects::{JBooleanArray, JClass, JObject, JObjectArray, JString, JValue
 use jni::{JNIEnv, JavaVM};
 use slint::android::AndroidApp;
 
+use crate::onboarding::Popup;
+
 const SHELL_CLASS: &str = "id.prayerreminder.app.Shell";
 
 /// `'static` so the permanently attached env (and its results) outlive one call.
@@ -121,13 +123,13 @@ pub fn tick(app: &AndroidApp) {
 }
 
 /// Onboarding state `([accessibility, notifications, location, background location, battery,
-/// device admin], exact alarms allowed)`; `None` when the call fails (logged).
-pub fn permission_state(app: &AndroidApp) -> Option<([bool; 6], bool)> {
-    let read = || -> jni::errors::Result<[u8; 7]> {
+/// device admin], exact alarms allowed, Xiaomi pop-up)`; `None` when the call fails (logged).
+pub fn permission_state(app: &AndroidApp) -> Option<([bool; 6], bool, Popup)> {
+    let read = || -> jni::errors::Result<[u8; 10]> {
         let arr = call_shell(app, "permissionState", "(Landroid/app/Activity;)[Z", &[])?.l()?;
         let env = env(app)?;
         let arr = env.auto_local(JBooleanArray::from(arr));
-        let mut buf = [0u8; 7];
+        let mut buf = [0u8; 10];
         let r = env.get_boolean_array_region(&*arr, 0, &mut buf);
         // A short array throws: never leave the exception pending on this attached thread.
         if env.exception_check()? {
@@ -135,11 +137,17 @@ pub fn permission_state(app: &AndroidApp) -> Option<([bool; 6], bool)> {
         }
         r.map(|()| buf)
     };
-    let [a, n, l, b, p, d, exact] = read()
+    let [a, n, l, b, p, d, exact, xiaomi, known, allowed] = read()
         .inspect_err(|e| log::error!("permissionState failed: {e}"))
         .ok()?
         .map(|v| v != 0);
-    Some(([a, n, l, b, p, d], exact))
+    let popup = match (xiaomi, known, allowed) {
+        (false, ..) => Popup::NotXiaomi,
+        (true, false, _) => Popup::Unknown,
+        (true, true, true) => Popup::Allowed,
+        (true, true, false) => Popup::Denied,
+    };
+    Some(([a, n, l, b, p, d], exact, popup))
 }
 
 /// Opens the system screen or permission dialog for onboarding step `key` (`onboarding::STEPS`).
