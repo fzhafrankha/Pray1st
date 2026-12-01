@@ -7,6 +7,8 @@ tick_ms = 1000
 thumb_px = 160
 # How long Home shows the "proof recorded" confirmation after an accepted proof.
 confirm_secs = 6
+# Settings screen: one -/+ press changes a prayer's lock lead time by this many minutes.
+lead_step_minutes = 5
 
 [schedule]
 # A schedule URL whose background fetch failed is not retried before this many minutes

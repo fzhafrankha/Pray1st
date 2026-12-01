@@ -1,8 +1,9 @@
 import { Palette } from "std-widgets.slint";
 import { LockScreen } from "lock.slint";
 import { HomeScreen, PrayerRow } from "home.slint";
+import { SettingsScreen, AppRowUi } from "settings.slint";
 
-export { PrayerRow }
+export { PrayerRow, AppRowUi }
 
 export enum Screen { home, lock, settings, history, onboarding }
 
@@ -21,6 +22,15 @@ export component AppWindow inherits Window {
     in property <string> jamak-label;
     in property <bool> proof-enabled;
     in-out property <bool> jamak;
+    in property <[string]> lead-names;
+    in property <[string]> lead-values;
+    in property <bool> uzur;
+    in property <bool> editable;
+    in property <[AppRowUi]> apps;
+    in property <string> settings-message;
+    callback lead-step(int, int);
+    callback set-uzur(bool);
+    callback set-app-locked(string, bool);
     callback take-photo(bool);
     callback navigate(Screen);
     // true = Back handled; false lets NativeActivity close.
@@ -45,7 +55,19 @@ export component AppWindow inherits Window {
             jamak <=> root.jamak;
             take-photo(j) => { root.take-photo(j); }
         }
-        if root.screen != Screen.lock: HomeScreen {
+        if root.screen == Screen.settings: SettingsScreen {
+            lead-names: root.lead-names;
+            lead-values: root.lead-values;
+            uzur: root.uzur;
+            editable: root.editable;
+            apps: root.apps;
+            settings-message: root.settings-message;
+            lead-step(i, d) => { root.lead-step(i, d); }
+            set-uzur(on) => { root.set-uzur(on); }
+            set-app-locked(pkg, on) => { root.set-app-locked(pkg, on); }
+            back => { root.navigate(Screen.home); }
+        }
+        if root.screen != Screen.lock && root.screen != Screen.settings: HomeScreen {
             region: root.region;
             source: root.source;
             times: root.times;
@@ -53,6 +75,7 @@ export component AppWindow inherits Window {
             lock-line: root.lock-line;
             phase-line: root.phase-line;
             confirmation: root.confirmation;
+            open-settings => { root.navigate(Screen.settings); }
         }
     }
 }

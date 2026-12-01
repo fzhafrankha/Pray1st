@@ -1,7 +1,7 @@
 //! Rust -> Kotlin: static calls into `id.prayerreminder.app.Shell` from the `android_main` thread.
 use std::sync::OnceLock;
 
-use jni::objects::{JClass, JObject, JValue, JValueOwned};
+use jni::objects::{JClass, JObject, JObjectArray, JString, JValue, JValueOwned};
 use jni::{JNIEnv, JavaVM};
 use slint::android::AndroidApp;
 
@@ -78,4 +78,43 @@ pub fn start_capture(app: &AndroidApp, jamak: bool, id: i64) -> jni::errors::Res
         &[JValue::Bool(jamak.into()), JValue::Long(id)],
     )
     .map(drop)
+}
+
+/// Launchable apps as `(package, label)`; empty when the call fails.
+pub fn installed_apps(app: &AndroidApp) -> Vec<(String, String)> {
+    let read = || -> jni::errors::Result<Vec<String>> {
+        let arr = call_shell(
+            app,
+            "installedApps",
+            "(Landroid/app/Activity;)[Ljava/lang/String;",
+            &[],
+        )?
+        .l()?;
+        let arr = JObjectArray::from(arr);
+        let vm = VM.get().expect("set by call_shell");
+        let mut env = vm.attach_current_thread_permanently()?;
+        let n = env.get_array_length(&arr)?;
+        (0..n)
+            .map(|i| {
+                let s = env.get_object_array_element(&arr, i)?;
+                Ok(env.get_string(&JString::from(s))?.into())
+            })
+            .collect()
+    };
+    let flat = read().unwrap_or_else(|e| {
+        log::error!("installedApps failed: {e}");
+        Vec::new()
+    });
+    flat.as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[pkg, label]| (pkg.clone(), label.clone()))
+        .collect()
+}
+
+/// Restarts `PrayerService` so the notification and alarms follow changed settings.
+pub fn restart_service(app: &AndroidApp) {
+    if let Err(e) = call_shell(app, "restartService", "(Landroid/app/Activity;)V", &[]) {
+        log::error!("restartService failed: {e}");
+    }
 }

@@ -16,6 +16,7 @@ pub struct UiConfig {
     pub tick_ms: u64,
     pub thumb_px: u32,
     pub confirm_secs: i64,
+    pub lead_step_minutes: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -62,6 +63,11 @@ impl AndroidConfig {
         }
         if c.ui.confirm_secs <= 0 {
             return Err(ConfigError::Invalid("ui.confirm_secs harus > 0".into()));
+        }
+        if c.ui.lead_step_minutes == 0 {
+            return Err(ConfigError::Invalid(
+                "ui.lead_step_minutes harus > 0".into(),
+            ));
         }
         if c.schedule.retry_failed_after_mins <= 0 {
             return Err(ConfigError::Invalid(
@@ -145,6 +151,9 @@ mod tests {
         assert!(AndroidConfig::from_toml_str(&bad).is_err());
         let bad =
             include_str!("../config/android.toml").replace("confirm_secs = 6", "confirm_secs = 0");
+        assert!(AndroidConfig::from_toml_str(&bad).is_err());
+        let bad = include_str!("../config/android.toml")
+            .replace("lead_step_minutes = 5", "lead_step_minutes = 0");
         assert!(AndroidConfig::from_toml_str(&bad).is_err());
         let bad = include_str!("../config/android.toml")
             .replace("jump_margin_secs = 30", "jump_margin_secs = 0");

@@ -1,5 +1,5 @@
 //! Slint UI on `android.app.NativeActivity`.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -7,9 +7,68 @@ use slint::{ComponentHandle, Timer, TimerMode};
 
 use super::shell;
 use crate::app::{App, NO_APP_TEXT, app};
+use crate::settings_view::{self, OWN_PACKAGE};
 use crate::view::{self, BackAction, back_action, home_view, lock_view, screen_for};
 
+use prayer_core::{LockPhase, SettingsError};
+
 slint::include_modules!();
+
+fn strings(v: impl Iterator<Item = String>) -> slint::ModelRc<slint::SharedString> {
+    let v: Vec<slint::SharedString> = v.map(Into::into).collect();
+    slint::ModelRc::new(slint::VecModel::from(v))
+}
+
+/// Loads the settings screen from the engine. Not part of `refresh`: replacing the app list
+/// every tick would reset its scroll position.
+fn sync_settings(ui: &AppWindow, a: &App, installed: &[(String, String)]) {
+    let e = a.engine();
+    match settings_view::lead_rows(&e) {
+        Ok(rows) => {
+            ui.set_lead_names(strings(rows.iter().map(|r| r.0.to_string())));
+            ui.set_lead_values(strings(rows.into_iter().map(|r| r.1)));
+        }
+        Err(err) => log::error!("lead rows failed: {err}"),
+    }
+    if let Ok(s) = e.settings() {
+        ui.set_uzur(s.uzur);
+    }
+    match settings_view::app_rows(&e, installed, OWN_PACKAGE) {
+        Ok(rows) => {
+            let rows: Vec<AppRowUi> = rows
+                .into_iter()
+                .map(|r| AppRowUi {
+                    pkg: r.pkg.into(),
+                    label: r.label.into(),
+                    note: r.note.into(),
+                    toggle: r.state.locked(),
+                    fixed: r.state.fixed(),
+                })
+                .collect();
+            ui.set_apps(slint::ModelRc::new(slint::VecModel::from(rows)));
+        }
+        Err(err) => log::error!("app rows failed: {err}"),
+    }
+}
+
+/// After a settings change: restart the service on success, show the message on failure,
+/// and re-sync the screen either way (so a refused switch snaps back).
+fn finish_change(
+    ui: &AppWindow,
+    a: &App,
+    android: &slint::android::AndroidApp,
+    installed: &[(String, String)],
+    r: Result<(), SettingsError>,
+) {
+    match r {
+        Ok(()) => {
+            ui.set_settings_message("".into());
+            shell::restart_service(android);
+        }
+        Err(e) => ui.set_settings_message(settings_view::settings_message(&e).into()),
+    }
+    sync_settings(ui, a, installed);
+}
 
 fn to_slint(s: view::Screen) -> Screen {
     match s {
@@ -56,6 +115,7 @@ fn refresh(ui: &AppWindow, a: &App, requested: view::Screen) {
     ui.set_lock_line(h.lock_line.into());
     ui.set_phase_line(h.phase_line.into());
     ui.set_confirmation(a.home_confirmation(now).into());
+    ui.set_editable(matches!(snap.phase, LockPhase::Free));
     ui.set_screen(to_slint(screen_for(&snap.phase, requested)));
     match lock_view(&snap, now) {
         Some(v) => {
@@ -99,11 +159,37 @@ fn android_main(android: slint::android::AndroidApp) {
                     }
                 },
             );
+            let installed: Rc<RefCell<Vec<(String, String)>>> = Rc::default();
+            let (nav_apps, nav_android) = (installed.clone(), android.clone());
             ui.on_navigate(move |s| {
                 nav_req.set(from_slint(s));
                 if let Some(ui) = nav_weak.upgrade() {
+                    if s == Screen::Settings {
+                        *nav_apps.borrow_mut() = shell::installed_apps(&nav_android);
+                        ui.set_settings_message("".into());
+                        sync_settings(&ui, a, &nav_apps.borrow());
+                    }
                     refresh(&ui, a, nav_req.get());
                 }
+            });
+            let step = a.cfg.ui.lead_step_minutes;
+            let (weak, apps, droid) = (ui.as_weak(), installed.clone(), android.clone());
+            ui.on_lead_step(move |i, d| {
+                let Some(ui) = weak.upgrade() else { return };
+                let r = settings_view::change_lead(&mut a.engine(), i as usize, d, step, a.now());
+                finish_change(&ui, a, &droid, &apps.borrow(), r);
+            });
+            let (weak, apps, droid) = (ui.as_weak(), installed.clone(), android.clone());
+            ui.on_set_uzur(move |on| {
+                let Some(ui) = weak.upgrade() else { return };
+                let r = a.engine().set_uzur(on, a.now());
+                finish_change(&ui, a, &droid, &apps.borrow(), r);
+            });
+            let (weak, apps, droid) = (ui.as_weak(), installed, android.clone());
+            ui.on_set_app_locked(move |pkg, locked| {
+                let Some(ui) = weak.upgrade() else { return };
+                let r = a.engine().set_app_allowed(&pkg, !locked, a.now());
+                finish_change(&ui, a, &droid, &apps.borrow(), r);
             });
             ui.on_take_photo(move |jamak| {
                 let id = a.begin_capture(a.now());

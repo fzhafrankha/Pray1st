@@ -1,3 +1,5 @@
+import { Button } from "std-widgets.slint";
+
 export struct PrayerRow { name: string, time: string, next: bool }
 
 export component HomeScreen inherits Rectangle {
@@ -8,6 +10,7 @@ export component HomeScreen inherits Rectangle {
     in property <string> lock-line;
     in property <string> phase-line;
     in property <string> confirmation;
+    callback open-settings();
     background: #0f2a22;
     VerticalLayout {
         padding: 32px;
@@ -36,5 +39,6 @@ export component HomeScreen inherits Rectangle {
         Text { text: root.lock-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; vertical-stretch: 0.3; }
         Text { text: root.phase-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; vertical-stretch: 0.1; }
         Text { text: root.confirmation; font-size: 18px; color: #f2c48d; wrap: word-wrap; vertical-stretch: 1; vertical-alignment: top; }
+        Button { text: "Pengaturan"; clicked => { root.open-settings(); } }
     }
 }

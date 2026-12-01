@@ -1,0 +1,63 @@
+import { Button, Switch, ScrollView } from "std-widgets.slint";
+
+export struct AppRowUi { pkg: string, label: string, note: string, toggle: bool, fixed: bool }
+
+// Settings: lock lead minutes per prayer, uzur mode, per-app lock list. One scrolling column.
+export component SettingsScreen inherits Rectangle {
+    in property <[string]> lead-names;
+    in property <[string]> lead-values;
+    in property <bool> uzur;
+    in property <bool> editable;
+    in property <[AppRowUi]> apps;
+    in property <string> settings-message;
+    callback lead-step(int, int);
+    callback set-uzur(bool);
+    callback set-app-locked(string, bool);
+    callback back();
+    background: #0f2a22;
+    ScrollView {
+        VerticalLayout {
+            padding: 24px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 12px;
+                Button { text: "Kembali"; clicked => { root.back(); } }
+                Text { text: "Pengaturan"; font-size: 26px; color: #e8d9a8; vertical-alignment: center; }
+            }
+            // Slint 1.19.1 on Android measures wrapped text as one line (see lock.slint).
+            Text { text: root.settings-message; font-size: 16px; color: #f2c48d; wrap: word-wrap; vertical-stretch: 0.3; }
+            Text { text: "Menit kunci sebelum sholat"; font-size: 18px; color: #a8c4b8; }
+            for name[i] in root.lead-names: HorizontalLayout {
+                spacing: 12px;
+                Text { text: name; font-size: 20px; color: white; vertical-alignment: center; horizontal-stretch: 1; }
+                Button { text: "−"; enabled: root.editable; clicked => { root.lead-step(i, -1); } }
+                Text { text: root.lead-values[i]; font-size: 20px; color: #e8d9a8; vertical-alignment: center; horizontal-alignment: center; min-width: 80px; }
+                Button { text: "+"; enabled: root.editable; clicked => { root.lead-step(i, 1); } }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                Text { text: "Mode uzur"; font-size: 20px; color: white; vertical-alignment: center; horizontal-stretch: 1; }
+                // Turning it off stays possible whatever the phase.
+                Switch {
+                    checked: root.uzur;
+                    enabled: root.editable || root.uzur;
+                    toggled => { root.set-uzur(self.checked); }
+                }
+            }
+            Text { text: "Aplikasi yang dikunci"; font-size: 18px; color: #a8c4b8; }
+            for row in root.apps: HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text { text: row.label; font-size: 20px; color: white; overflow: elide; }
+                    Text { text: row.note; font-size: 14px; color: #a8c4b8; overflow: elide; }
+                }
+                Switch {
+                    checked: row.toggle;
+                    enabled: root.editable && !row.fixed;
+                    toggled => { root.set-app-locked(row.pkg, self.checked); }
+                }
+            }
+        }
+    }
+}
