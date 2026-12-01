@@ -99,6 +99,12 @@ pub fn is_unlocked(key: PrayerKey, events: &[UnlockEvent], device: &DeviceIdenti
     events.iter().any(|e| e.key == key && opens(e)) || covered_by_jamak(key, events).any(opens)
 }
 
+/// When `key` was proven: its earliest own event, else the earliest jamak event covering it.
+pub fn proof_time(key: PrayerKey, events: &[UnlockEvent]) -> Option<DateTime<Utc>> {
+    let own = events.iter().filter(|e| e.key == key).map(|e| e.at).min();
+    own.or_else(|| covered_by_jamak(key, events).map(|e| e.at).min())
+}
+
 pub fn final_status(key: PrayerKey, events: &[UnlockEvent], uzur: bool) -> Status {
     if events.iter().any(|e| e.key == key) {
         Status::TepatWaktu
@@ -180,6 +186,18 @@ mod tests {
         let e = [ev(1, Prayer::Ashar, "phone", ProofKind::Photo, true)];
         let d = dev("phone", DeviceKind::Primary);
         assert!(!is_unlocked(key(1, Prayer::Maghrib), &e, &d));
+    }
+
+    #[test]
+    fn proof_time_own_then_jamak() {
+        let d = ev(1, Prayer::Dzuhur, "a", ProofKind::Photo, true);
+        let ashar = key(1, Prayer::Ashar);
+        assert_eq!(
+            proof_time(key(1, Prayer::Dzuhur), std::slice::from_ref(&d)),
+            Some(d.at)
+        );
+        assert_eq!(proof_time(ashar, std::slice::from_ref(&d)), Some(d.at));
+        assert_eq!(proof_time(key(1, Prayer::Isya), &[d]), None);
     }
 
     #[test]

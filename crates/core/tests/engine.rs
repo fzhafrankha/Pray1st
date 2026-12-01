@@ -91,6 +91,16 @@ fn jamak_skips_ashar() {
     e.snapshot(wib(1, 18, 0)).unwrap();
     let recs = e.store().records_between(d(1), d(1)).unwrap();
     assert!(recs.contains(&(key(1, Prayer::Ashar), Status::Jamak)));
+    // Both records carry the proof time; a missed prayer has none.
+    let t = wib(1, 11, 50);
+    let recs = e.store().records_with_time_between(d(1), d(1)).unwrap();
+    assert!(recs.contains(&(key(1, Prayer::Dzuhur), Status::TepatWaktu, Some(t))));
+    assert!(recs.contains(&(key(1, Prayer::Ashar), Status::Jamak, Some(t))));
+    assert!(
+        recs.iter()
+            .filter(|r| r.1 == Status::Terlewat)
+            .all(|r| r.2.is_none())
+    );
 }
 
 #[test]

@@ -36,6 +36,11 @@ const SCHEMA_V2: &str = "
 CREATE TABLE history_start (id INTEGER PRIMARY KEY CHECK (id = 1), at TEXT NOT NULL);
 ";
 
+/// When the proof was given (records written before v3 keep NULL: no time shown).
+const SCHEMA_V3: &str = "
+ALTER TABLE records ADD COLUMN proof_at TEXT;
+";
+
 fn enc<T: Serialize>(v: &T) -> Result<String, StoreError> {
     match serde_json::to_value(v)? {
         serde_json::Value::String(s) => Ok(s),
@@ -88,6 +93,11 @@ impl Store {
         if v < 2 {
             conn.execute_batch(&format!(
                 "BEGIN; {SCHEMA_V2} PRAGMA user_version = 2; COMMIT;"
+            ))?;
+        }
+        if v < 3 {
+            conn.execute_batch(&format!(
+                "BEGIN; {SCHEMA_V3} PRAGMA user_version = 3; COMMIT;"
             ))?;
         }
         Ok(Store { conn })
@@ -223,22 +233,45 @@ impl Store {
     }
 
     pub fn put_record(&self, key: PrayerKey, status: Status) -> Result<(), StoreError> {
+        self.put_record_at(key, status, None)
+    }
+
+    /// Like [`Store::put_record`], with the proof time (`None`: no proof). The time follows the
+    /// status that wins the merge; a kept status keeps its own time unless it had none.
+    pub fn put_record_at(
+        &self,
+        key: PrayerKey,
+        status: Status,
+        proof_at: Option<DateTime<Utc>>,
+    ) -> Result<(), StoreError> {
         let tx = self.conn.unchecked_transaction()?;
         let (d, p) = (key.date.to_string(), enc(&key.prayer)?);
-        let old: Option<String> = tx
+        let old: Option<(String, Option<String>)> = tx
             .query_row(
-                "SELECT status FROM records WHERE date=?1 AND prayer=?2",
+                "SELECT status, proof_at FROM records WHERE date=?1 AND prayer=?2",
                 params![d, p],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;
-        let best = match old {
-            Some(o) => merge_status(dec(&o)?, status),
-            None => status,
+        let (best, at) = match old {
+            Some((o, old_at)) => {
+                let o: Status = dec(&o)?;
+                let old_at = old_at.as_deref().map(dec_time).transpose()?;
+                let best = merge_status(o, status);
+                (
+                    best,
+                    if best == o {
+                        old_at.or(proof_at)
+                    } else {
+                        proof_at.or(old_at)
+                    },
+                )
+            }
+            None => (status, proof_at),
         };
         tx.execute(
-            "INSERT OR REPLACE INTO records VALUES (?1,?2,?3)",
-            params![d, p, enc(&best)?],
+            "INSERT OR REPLACE INTO records (date, prayer, status, proof_at) VALUES (?1,?2,?3,?4)",
+            params![d, p, enc(&best)?, at.map(|t| t.to_rfc3339())],
         )?;
         Ok(tx.commit()?)
     }
@@ -248,36 +281,43 @@ impl Store {
         from: NaiveDate,
         to: NaiveDate,
     ) -> Result<Vec<(PrayerKey, Status)>, StoreError> {
-        self.try_records_between(from, to)
+        Ok(self
+            .records_with_time_between(from, to)?
+            .into_iter()
+            .map(|(k, s, _)| (k, s))
+            .collect())
     }
 
-    fn try_records_between(
+    /// Records with their proof time (`None` for no proof, or a record written before v3).
+    pub fn records_with_time_between(
         &self,
         from: NaiveDate,
         to: NaiveDate,
-    ) -> Result<Vec<(PrayerKey, Status)>, StoreError> {
-        let mut st = self
-            .conn
-            .prepare("SELECT date,prayer,status FROM records WHERE date BETWEEN ?1 AND ?2")?;
+    ) -> Result<Vec<(PrayerKey, Status, Option<DateTime<Utc>>)>, StoreError> {
+        let mut st = self.conn.prepare(
+            "SELECT date,prayer,status,proof_at FROM records WHERE date BETWEEN ?1 AND ?2",
+        )?;
         let rows = st.query_map(params![from.to_string(), to.to_string()], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, String>(2)?,
+                r.get::<_, Option<String>>(3)?,
             ))
         })?;
         let mut out = Vec::new();
         for row in rows {
-            let (d, p, s) = row?;
+            let (d, p, s, at) = row?;
             out.push((
                 PrayerKey {
                     date: dec_date(&d)?,
                     prayer: dec::<Prayer>(&p)?,
                 },
                 dec(&s)?,
+                at.as_deref().map(dec_time).transpose()?,
             ));
         }
-        out.sort_by_key(|(k, _)| *k);
+        out.sort_by_key(|(k, _, _)| *k);
         Ok(out)
     }
 
@@ -478,6 +518,58 @@ mod tests {
         let t = DateTime::<Utc>::UNIX_EPOCH + chrono::Duration::hours(5);
         s.set_history_start(t).unwrap();
         assert_eq!(s.history_start().unwrap(), Some(t));
+    }
+
+    #[test]
+    fn v2_records_migrate_without_time() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(&format!(
+            "{SCHEMA} {SCHEMA_V2} PRAGMA user_version = 2;
+             INSERT INTO records VALUES ('2026-12-01','Subuh','TepatWaktu');"
+        ))
+        .unwrap();
+        let s = Store::init(conn).unwrap();
+        let d = key().date;
+        assert_eq!(
+            s.records_with_time_between(d, d).unwrap(),
+            vec![(key(), Status::TepatWaktu, None)]
+        );
+        // Reopening an up-to-date store changes nothing.
+        let v: i64 = s
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, 3);
+        // A merge into an old row without time takes the new time.
+        let t = Utc.with_ymd_and_hms(2026, 11, 30, 21, 10, 0).unwrap();
+        s.put_record_at(key(), Status::TepatWaktu, Some(t)).unwrap();
+        assert_eq!(s.records_with_time_between(d, d).unwrap()[0].2, Some(t));
+    }
+
+    #[test]
+    fn record_time_follows_the_winning_status() {
+        let s = Store::open_in_memory().unwrap();
+        let d = key().date;
+        let t1 = Utc.with_ymd_and_hms(2026, 11, 30, 21, 10, 0).unwrap();
+        let t2 = t1 + chrono::Duration::minutes(5);
+        s.put_record_at(key(), Status::Jamak, Some(t1)).unwrap();
+        s.put_record_at(key(), Status::TepatWaktu, Some(t2))
+            .unwrap();
+        assert_eq!(
+            s.records_with_time_between(d, d).unwrap(),
+            vec![(key(), Status::TepatWaktu, Some(t2))]
+        );
+        // A losing status never replaces the time.
+        s.put_record_at(key(), Status::Terlewat, None).unwrap();
+        s.put_record_at(key(), Status::Jamak, Some(t1)).unwrap();
+        assert_eq!(
+            s.records_with_time_between(d, d).unwrap(),
+            vec![(key(), Status::TepatWaktu, Some(t2))]
+        );
+        assert_eq!(
+            s.records_between(d, d).unwrap(),
+            vec![(key(), Status::TepatWaktu)]
+        );
     }
 
     #[test]
