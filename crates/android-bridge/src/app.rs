@@ -9,7 +9,9 @@ use prayer_core::{Config, DeviceIdentity, DeviceKind, Engine, HttpGet, PrayerKey
 use crate::clock::{Clock, DebugJump, debug_target};
 use crate::config::AndroidConfig;
 use crate::proof::{self, ProofOutcome};
-use crate::view::prayer_name;
+use crate::view::{
+    NOTIFICATION_FALLBACK_TITLE, NotificationView, next_wake, notification_view, prayer_name,
+};
 
 pub const PROOF_ACCEPTED: &str = "Alhamdulillah, tercatat tepat waktu.";
 pub const PROOF_CANCELLED: &str = "Foto dibatalkan. Ketuk “Foto bukti sholat” bila sudah siap.";
@@ -228,6 +230,28 @@ impl App {
         true
     }
 
+    /// One foreground-service wake: refresh when due, then one snapshot (which also
+    /// finalizes ended windows) for the notification and the next alarm. Times returned are
+    /// device wall time (`Clock::to_real`).
+    pub fn service_tick(&self, now: DateTime<Utc>, guard_active: bool) -> ServiceState {
+        self.refresh_if_due(now);
+        let every = self.refresh_interval();
+        let snap = self.engine().snapshot(now);
+        let mut st = match snap {
+            Ok(s) => ServiceState {
+                view: notification_view(&s, now, guard_active),
+                next_wake: next_wake(&s, now, every),
+            },
+            Err(e) => {
+                log::warn!("service snapshot failed: {e}");
+                ServiceState::fallback(now + every)
+            }
+        };
+        st.view.countdown_to = st.view.countdown_to.map(|t| self.clock.to_real(t));
+        st.next_wake = self.clock.to_real(st.next_wake);
+        st
+    }
+
     /// Debug hook: applies `debug_target` to the clock; returns the log line.
     pub fn debug_jump(&self, cmd: &str) -> String {
         let now = self.now();
@@ -248,6 +272,38 @@ impl App {
             "debug jump={cmd} offset={offset}s now={}",
             now.to_rfc3339_opts(SecondsFormat::Secs, true)
         )
+    }
+}
+
+/// What the foreground service shows and when it wakes next, in device wall time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServiceState {
+    pub view: NotificationView,
+    pub next_wake: DateTime<Utc>,
+}
+
+impl ServiceState {
+    /// No data (no `App`, store error): app name, no countdown, wake at `next_wake`.
+    pub fn fallback(next_wake: DateTime<Utc>) -> ServiceState {
+        ServiceState {
+            view: NotificationView {
+                title: NOTIFICATION_FALLBACK_TITLE.into(),
+                text: String::new(),
+                countdown_to: None,
+            },
+            next_wake,
+        }
+    }
+
+    /// `[title, text, countdownTargetMs (-1 = none), nextWakeMs]` for the JNI.
+    pub fn lines(self) -> [String; 4] {
+        let ms = |t: DateTime<Utc>| t.timestamp_millis().to_string();
+        [
+            self.view.title,
+            self.view.text,
+            self.view.countdown_to.map_or("-1".into(), ms),
+            ms(self.next_wake),
+        ]
     }
 }
 
@@ -354,6 +410,28 @@ mod tests {
             a.debug_jump("reset")
                 .starts_with("debug jump=reset offset=0s now=")
         );
+    }
+
+    #[test]
+    fn service_tick_converts_to_device_time() {
+        let a = jakarta_app(&temp_dir("service_tick"));
+        let t = wib(1, 11, 21);
+        let st = a.service_tick(t, true);
+        assert_eq!(st.view.title, "Dzuhur 11:45");
+        assert_eq!(st.view.countdown_to, Some(wib(1, 11, 35)));
+        assert_eq!(st.next_wake, wib(1, 11, 35));
+        a.clock.shift(Duration::minutes(10)); // debug clock 10 min ahead of the device
+        let st = a.service_tick(t, false);
+        assert_eq!(st.view.countdown_to, Some(wib(1, 11, 25)));
+        assert_eq!(st.next_wake, wib(1, 11, 25));
+        let l = st.lines();
+        assert_eq!(l[2], wib(1, 11, 25).timestamp_millis().to_string());
+        assert_eq!(
+            l[1],
+            "Penjaga kunci mati — buka aplikasi untuk mengaktifkan"
+        );
+        let none = ServiceState::fallback(wib(1, 12, 0)).lines();
+        assert_eq!(none[..3], ["Pengingat Sholat", "", "-1"]);
     }
 
     #[test]

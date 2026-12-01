@@ -16,6 +16,9 @@ import java.time.Instant
 object Alarms {
     private const val TAG = "PrayerKt"
 
+    fun canBeExact(ctx: Context): Boolean =
+        AlarmManagerCompat.canScheduleExactAlarms(ctx.getSystemService(AlarmManager::class.java))
+
     fun schedule(ctx: Context, atMillis: Long) {
         val am = ctx.getSystemService(AlarmManager::class.java)
         val pi = PendingIntent.getBroadcast(

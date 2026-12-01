@@ -11,11 +11,10 @@ use jni::sys::{jboolean, jdouble, jlong, jlongArray, jobjectArray, jstring};
 use prayer_core::{Config, RegionChange, UreqHttp};
 
 use super::init_logging;
-use crate::app::{APP, App, app, lock_decision};
+use crate::app::{APP, App, ServiceState, app, lock_decision};
 use crate::config::{AndroidConfig, location_request};
 use crate::net::DeferredHttp;
 use crate::proof::SAVE_FAILED;
-use crate::view::{NOTIFICATION_FALLBACK_TITLE, NotificationView, next_wake, notification_view};
 
 /// Runs `f`; a panic is logged and replaced by `default` so it never reaches the JVM.
 fn guard<T>(name: &str, default: T, f: impl FnOnce() -> T) -> T {
@@ -156,43 +155,27 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_refreshIntervalMs(
     })
 }
 
-/// Alarm / service start: schedule refresh when due, then a snapshot (which also finalizes
-/// the history of windows that have ended). Panic default: no-op (logged).
+/// One foreground-service wake: schedule refresh when due, then a single snapshot (which also
+/// finalizes ended windows) gives `[title, text, countdownTargetMs, nextWakeMs]`, times in
+/// device wall-clock ms (countdown -1 = none). No `App` or panic default:
+/// `["Pengingat Sholat", "", "-1", <real now + refresh_interval_mins>]`; null only if the JVM
+/// cannot allocate the array.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_onAlarm(_env: JNIEnv, _this: JObject) {
-    guard("onAlarm", (), || {
-        let Some(a) = app() else {
-            return log::error!("alarm dropped: no engine");
-        };
-        let now = a.now();
-        a.refresh_if_due(now);
-        if let Err(e) = a.engine().snapshot(now) {
-            log::warn!("alarm snapshot failed: {e}");
-        }
-    })
-}
-
-/// `None` without an `App` or when the store fails.
-fn notification(guard_active: bool) -> Option<NotificationView> {
-    let a = app()?;
-    let now = a.now();
-    let snap = a.engine().snapshot(now).ok()?;
-    Some(notification_view(&snap, now, guard_active))
-}
-
-/// `[title, text]` of the ongoing notification. Panic (or no data) default:
-/// `["Pengingat Sholat", ""]`; null only if the JVM cannot allocate the array.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_notificationLines(
+pub extern "system" fn Java_id_prayerreminder_app_Native_serviceState(
     mut env: JNIEnv,
     _this: JObject,
     guard_active: jboolean,
 ) -> jobjectArray {
-    let fallback = || [NOTIFICATION_FALLBACK_TITLE.to_string(), String::new()];
-    let lines = guard("notificationLines", fallback(), || {
-        notification(guard_active != 0).map_or_else(fallback, |n| [n.title, n.text])
+    let fallback = || {
+        let mins = AndroidConfig::embedded().schedule.refresh_interval_mins;
+        let wake = Utc::now() + chrono::Duration::minutes(mins);
+        ServiceState::fallback(wake).lines()
+    };
+    let lines = guard("serviceState", fallback(), || match app() {
+        Some(a) => a.service_tick(a.now(), guard_active != 0).lines(),
+        None => fallback(),
     });
-    guard("notificationLines", std::ptr::null_mut(), || {
+    guard("serviceState", std::ptr::null_mut(), || {
         let Ok(arr) = env.new_object_array(lines.len() as i32, "java/lang/String", JObject::null())
         else {
             return std::ptr::null_mut();
@@ -212,39 +195,15 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_notificationLines(
     })
 }
 
-/// Device wall time (ms) the notification chronometer counts down to; -1 for none.
-/// Panic default: -1.
+/// Delay of the exact alarm that retries a blocked foreground-service start, ms.
+/// Panic default: 0 (Kotlin then does not retry).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_countdownTargetMillis(
+pub extern "system" fn Java_id_prayerreminder_app_Native_blockedRetryMs(
     _env: JNIEnv,
     _this: JObject,
 ) -> jlong {
-    guard("countdownTargetMillis", -1, || {
-        let (Some(a), Some(t)) = (app(), notification(true).and_then(|n| n.countdown_to)) else {
-            return -1;
-        };
-        a.clock.to_real(t).timestamp_millis()
-    })
-}
-
-/// Device wall time (ms) of the next alarm (`view::next_wake`). No `App`, store error or
-/// panic: real now + `refresh_interval_mins`.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_nextWakeMillis(
-    _env: JNIEnv,
-    _this: JObject,
-) -> jlong {
-    let mins = AndroidConfig::embedded().schedule.refresh_interval_mins;
-    let fallback = (Utc::now() + chrono::Duration::minutes(mins)).timestamp_millis();
-    guard("nextWakeMillis", fallback, || {
-        let Some(a) = app() else { return fallback };
-        let now = a.now();
-        let every = a.refresh_interval();
-        let at = a
-            .engine()
-            .snapshot(now)
-            .map_or(now + every, |s| next_wake(&s, now, every));
-        a.clock.to_real(at).timestamp_millis()
+    guard("blockedRetryMs", 0, || {
+        AndroidConfig::embedded().schedule.blocked_retry_secs * 1000
     })
 }
 

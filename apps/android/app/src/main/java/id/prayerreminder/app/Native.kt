@@ -24,17 +24,15 @@ object Native {
     /** Default network came up: retry failed schedule fetches and refresh. */
     external fun onNetworkAvailable()
 
-    /** Alarm / service start: refresh schedules when due, finalize ended windows. */
-    external fun onAlarm()
+    /**
+     * One service wake (refresh when due, finalize ended windows), from a single snapshot:
+     * `[title, text, countdownTargetMs (-1 = none), nextWakeMs]`, wall-clock ms; null only if
+     * the JVM is out of memory.
+     */
+    external fun serviceState(guardActive: Boolean): Array<String>?
 
-    /** `[title, text]` of the ongoing notification; null only if the JVM is out of memory. */
-    external fun notificationLines(guardActive: Boolean): Array<String>?
-
-    /** Wall-clock ms the notification chronometer counts down to; -1 for no countdown. */
-    external fun countdownTargetMillis(): Long
-
-    /** Wall-clock ms of the next service wake-up (lock start, prayer time, lock end, refresh). */
-    external fun nextWakeMillis(): Long
+    /** Delay of the exact alarm retrying a blocked service start, ms; 0 = do not retry. */
+    external fun blockedRetryMs(): Long
 
     external fun debugJump(cmd: String): String
 

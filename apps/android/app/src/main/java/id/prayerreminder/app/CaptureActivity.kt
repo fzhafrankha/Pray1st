@@ -47,7 +47,11 @@ class CaptureActivity : Activity() {
         if (resultCode == RESULT_OK && file.length() > 0) {
             val jamak = intent.getBooleanExtra(EXTRA_JAMAK, false)
             // Decoding a full-size photo is too slow for the main thread.
-            Thread { Native.submitPhoto(id, file.absolutePath, jamak) }.start()
+            val app = applicationContext
+            Thread {
+                // Accepted: the lock is over, so the notification must stop asking for a photo.
+                if (Native.submitPhoto(id, file.absolutePath, jamak).isEmpty()) PrayerService.start(app)
+            }.start()
         } else {
             file.delete()
             Native.captureCancelled(id)
