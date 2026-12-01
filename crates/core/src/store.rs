@@ -72,6 +72,9 @@ fn enq(conn: &Connection, kind: &str, json: &str) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// A record with its proof time (`None`: no proof, or written before schema v3).
+pub type RecordRow = (PrayerKey, Status, Option<DateTime<Utc>>);
+
 pub struct Store {
     conn: Connection,
 }
@@ -293,7 +296,7 @@ impl Store {
         &self,
         from: NaiveDate,
         to: NaiveDate,
-    ) -> Result<Vec<(PrayerKey, Status, Option<DateTime<Utc>>)>, StoreError> {
+    ) -> Result<Vec<RecordRow>, StoreError> {
         let mut st = self.conn.prepare(
             "SELECT date,prayer,status,proof_at FROM records WHERE date BETWEEN ?1 AND ?2",
         )?;
