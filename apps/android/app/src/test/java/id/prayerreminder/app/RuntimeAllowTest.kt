@@ -15,6 +15,12 @@ class RuntimeAllowTest {
             "com.google.android.apps.nexuslauncher", "com.oem.dialer", "com.oem.contacts")))
     }
 
+    // Device fix D2: Settings' FallbackHome (priority -1000) answers HOME on AOSP; it is no launcher.
+    @Test fun fallbackHomeIsNoLauncher() {
+        val homes = listOf("com.miui.home" to 0, "com.android.settings" to -1000, "com.oem.launcher" to 10)
+        assertEquals(listOf("com.miui.home", "com.oem.launcher"), RuntimeAllow.launchers(homes))
+    }
+
     @Test fun allowListHasNoDuplicates() {
         val l = RuntimeAllow.allowList("p", listOf("x", "x"), listOf("x"))
         assertEquals(l.size, l.toSet().size)

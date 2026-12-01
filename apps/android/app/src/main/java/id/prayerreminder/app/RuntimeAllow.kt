@@ -64,10 +64,16 @@ object RuntimeAllow {
             packagesFor(ctx, Intent(Intent.ACTION_DIAL)) +
             packagesFor(ctx, Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI))
 
-    /** Every launcher, including Settings' FallbackHome (still locked: never_allowed in core). */
+    /**
+     * Real launchers from HOME resolvers `(package, priority)`: Settings' FallbackHome answers
+     * HOME with a negative priority (-1000) and must not make Settings allowed.
+     */
+    fun launchers(homes: List<Pair<String, Int>>): List<String> = homes.filter { it.second >= 0 }.map { it.first }
+
     fun collect(ctx: Context): Array<String> {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        return allowList(ctx.packageName, packagesFor(ctx, home), phoneApps(ctx))
+        val homes = ctx.packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName to it.priority }
+        return allowList(ctx.packageName, launchers(homes), phoneApps(ctx))
     }
 
     fun cameras(ctx: Context): Array<String> =
