@@ -8,6 +8,14 @@
 
 Dokumen ini cukup rinci untuk diimplementasikan tanpa menebak. Nama komponen, properti, dan berkas yang disebut mengikat. Sintaks Slint dicek oleh compiler di Fase 9.
 
+> **Digantikan (2026-12-01):** pengguna meminta aplikasi mengikuti desain Figma "Prayer1st"
+> (`axhJO9QcVzuU2BUS3d13oN`). Desain Figma kini target visual yang mengikat dan mengalahkan
+> brief ini bila berbeda: navigasi tab bawah (Beranda/Riwayat/Pengaturan), kartu hijau
+> "Sholat berikutnya", layar kunci hijau tua dengan judul serif (Lora), huruf Inter, palet baru.
+> Pemetaan frame → layar, penyimpangan, dan pertanyaan terbuka: `figma-implementation.md`.
+> Bagian brief ini yang tetap berlaku: perilaku (kunci, bukti kamera, pop-up pertama kali, dua
+> bahasa, 12/24 jam, inset, tombol Back), aturan aksesibilitas (§10), dan batas Slint (§15).
+
 ---
 
 ## 1. Pernyataan arah
