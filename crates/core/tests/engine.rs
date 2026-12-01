@@ -463,3 +463,24 @@ fn settings_getter_defaults_then_stored() {
     e.set_lead_minutes(Prayer::Ashar, 20, wib(1, 9, 0)).unwrap();
     assert_eq!(e.settings().unwrap().lead_minutes, [10, 10, 20, 10, 10]);
 }
+
+/// The photo check can run before taking a lock on the Engine; the window rules still apply.
+#[test]
+fn checked_photo_records_with_precomputed_result() {
+    let mut e = phone_engine_jakarta();
+    e.snapshot(wib(1, 11, 36)).unwrap();
+    assert!(matches!(
+        e.submit_checked_photo(Ok(true), false, wib(1, 11, 40)),
+        Err(UnlockError::ProofNotOpen)
+    ));
+    assert!(matches!(
+        e.submit_checked_photo(Ok(false), false, wib(1, 11, 50)),
+        Err(UnlockError::PhotoRejected)
+    ));
+    e.submit_checked_photo(Ok(true), false, wib(1, 11, 50))
+        .unwrap();
+    assert!(matches!(
+        e.snapshot(wib(1, 11, 51)).unwrap().phase,
+        LockPhase::Free
+    ));
+}

@@ -132,7 +132,7 @@ impl App {
             let _ = std::fs::remove_file(pending);
             return None;
         }
-        let r = proof::submit(&mut self.engine(), pending, jamak, now);
+        let r = proof::submit(|| self.engine(), &self.core_cfg.photo, pending, jamak, now);
         let outcome = match &r {
             Ok((k, jpeg)) => {
                 let journal = self.files.join("journal");

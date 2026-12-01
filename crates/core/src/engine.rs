@@ -315,8 +315,19 @@ impl Engine {
         jamak: bool,
         now: DateTime<Utc>,
     ) -> Result<(), UnlockError> {
+        self.submit_checked_photo(photo_is_usable(jpeg, &self.cfg.photo), jamak, now)
+    }
+
+    /// [`Self::submit_photo`] with the caller's `photo_is_usable(jpeg, &cfg.photo)` result, so
+    /// the slow JPEG decode can run before locking a shared Engine. Primary device only.
+    pub fn submit_checked_photo(
+        &mut self,
+        usable: Result<bool, PhotoError>,
+        jamak: bool,
+        now: DateTime<Utc>,
+    ) -> Result<(), UnlockError> {
         let w = self.proof_target(DeviceKind::Primary, jamak, now)?;
-        if !photo_is_usable(jpeg, &self.cfg.photo).map_err(UnlockError::Photo)? {
+        if !usable.map_err(UnlockError::Photo)? {
             return Err(UnlockError::PhotoRejected);
         }
         self.record_proof(w.key, ProofKind::Photo, jamak, now)

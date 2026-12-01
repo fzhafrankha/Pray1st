@@ -72,7 +72,9 @@ fn finish_change(
 /// Builds the history model on entering the screen (thumbnails are decoded from disk).
 fn sync_history(ui: &AppWindow, a: &App) {
     let dir = a.files.join("journal");
-    match history::load_history(&mut a.engine(), a.now(), a.cfg.ui.history_days, &dir) {
+    // Bound first: a guard in the match scrutinee would hold the Engine mutex while thumbnails decode.
+    let r = history::load_history(&mut a.engine(), a.now(), a.cfg.ui.history_days, &dir);
+    match r {
         Ok(days) => {
             ui.set_history_message(
                 if days.is_empty() {

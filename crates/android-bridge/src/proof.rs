@@ -1,10 +1,13 @@
 //! Photo proof: submit to the Engine, archive to the journal, and the capture marker that
 //! keeps the camera grace alive across process death.
+use std::ops::DerefMut;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use image::ImageFormat;
+use prayer_core::config::PhotoConfig;
 use prayer_core::engine::UnlockError;
+use prayer_core::photo::photo_is_usable;
 use prayer_core::{Engine, LockPhase, PrayerKey};
 
 use crate::view::prayer_name;
@@ -48,14 +51,18 @@ pub fn journal_paths(journal_dir: &Path, key: PrayerKey) -> (PathBuf, PathBuf) {
 }
 
 /// Records the proof; returns the key and the photo bytes for `save_journal`, which the
-/// caller runs after releasing the Engine lock. `Err` is the user-facing message.
-pub fn submit(
-    engine: &mut Engine,
+/// caller runs after releasing the Engine lock. `Err` is the user-facing message. The photo is
+/// read and decoded before `engine` is called, so a shared Engine is locked only to record.
+pub fn submit<E: DerefMut<Target = Engine>>(
+    engine: impl FnOnce() -> E,
+    photo: &PhotoConfig,
     pending: &Path,
     jamak: bool,
     now: DateTime<Utc>,
 ) -> Result<(PrayerKey, Vec<u8>), String> {
     let jpeg = std::fs::read(pending).map_err(|_| MISSING_PHOTO.to_string())?;
+    let usable = photo_is_usable(&jpeg, photo);
+    let mut engine = engine();
     let key = match engine.snapshot(now) {
         Ok(s) => match s.phase {
             LockPhase::Locked { key, .. } => key,
@@ -64,7 +71,7 @@ pub fn submit(
         Err(e) => return Err(unlock_message(&UnlockError::Store(e)).into()),
     };
     engine
-        .submit_photo(&jpeg, jamak, now)
+        .submit_checked_photo(usable, jamak, now)
         .map_err(|e| unlock_message(&e).to_string())?;
     Ok((key, jpeg))
 }
@@ -127,10 +134,10 @@ mod tests {
     use super::*;
     use crate::app::App;
     use crate::testsupport::{jakarta_app, phone_engine, temp_dir};
-    use prayer_core::Prayer;
     use prayer_core::photo::PhotoError;
     use prayer_core::store::StoreError;
     use prayer_core::testutil::{FakeHttp, black_jpeg, textured_jpeg, wib};
+    use prayer_core::{Config, Prayer};
 
     #[test]
     fn accepted_photo_goes_to_journal() {
@@ -138,7 +145,14 @@ mod tests {
         let mut e = phone_engine();
         let pending = dir.join("pending.jpg");
         std::fs::write(&pending, textured_jpeg()).unwrap();
-        let (key, jpeg) = submit(&mut e, &pending, false, wib(1, 11, 50)).unwrap();
+        let (key, jpeg) = submit(
+            || &mut e,
+            &Config::embedded().photo,
+            &pending,
+            false,
+            wib(1, 11, 50),
+        )
+        .unwrap();
         assert_eq!(key.prayer, Prayer::Dzuhur);
         save_journal(&pending, &jpeg, &dir.join("journal"), key, 160).unwrap();
         let (photo, thumb) = journal_paths(&dir.join("journal"), key);
@@ -154,7 +168,14 @@ mod tests {
         let mut e = phone_engine();
         let pending = dir.join("pending.jpg");
         std::fs::write(&pending, black_jpeg()).unwrap();
-        let err = submit(&mut e, &pending, false, wib(1, 11, 50)).unwrap_err();
+        let err = submit(
+            || &mut e,
+            &Config::embedded().photo,
+            &pending,
+            false,
+            wib(1, 11, 50),
+        )
+        .unwrap_err();
         assert_eq!(
             err,
             "Foto terlalu gelap atau polos. Coba foto lagi di tempat yang lebih terang."
@@ -165,9 +186,17 @@ mod tests {
     #[test]
     fn missing_photo_file() {
         let dir = temp_dir("proof_missing");
-        let mut e = phone_engine();
+        // The file is read before the Engine is locked.
+        let no_lock = || -> std::sync::MutexGuard<'static, Engine> { unreachable!() };
         assert_eq!(
-            submit(&mut e, &dir.join("nope.jpg"), false, wib(1, 11, 50)).unwrap_err(),
+            submit(
+                no_lock,
+                &Config::embedded().photo,
+                &dir.join("nope.jpg"),
+                false,
+                wib(1, 11, 50)
+            )
+            .unwrap_err(),
             "Foto tidak ditemukan. Coba foto lagi."
         );
     }
