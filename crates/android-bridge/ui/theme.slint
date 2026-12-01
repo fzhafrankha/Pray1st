@@ -1,0 +1,109 @@
+// Design tokens of "Waktu Tenang". Source of truth: docs/design/tokens.json and
+// docs/design/design-tokens.md; change values there first. The only file with colour literals.
+import { Palette } from "std-widgets.slint";
+// Plus Jakarta Sans (SIL OFL 1.1, fonts/OFL.txt): three static weights, one family.
+import "./fonts/PlusJakartaSans-Regular.ttf";
+import "./fonts/PlusJakartaSans-Medium.ttf";
+import "./fonts/PlusJakartaSans-SemiBold.ttf";
+
+export global Theme {
+    // The Android backend sets Palette.color-scheme from Configuration.uiMode and updates it
+    // live; `unknown` (desktop without a reported scheme) falls back to light.
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> background: dark ? #0E1512 : #F3EFE6;
+    out property <color> surface: dark ? #16201C : #FBF8F2;
+    out property <color> foreground: dark ? #ECE7DC : #1A1E1B;
+    out property <color> muted-foreground: dark ? #A3ACA5 : #575F59;
+    out property <color> primary: dark ? #86C9AE : #1D5A45;
+    out property <color> on-primary: dark ? #0B1F17 : #FFFFFF;
+    out property <color> primary-pressed: dark ? #77B59C : #386E5B;
+    out property <color> primary-hover: dark ? #7CBBA2 : #2F6754;
+    out property <color> surface-pressed: dark ? #27302B : #E9E7E1;
+    out property <color> surface-hover: dark ? #1F2824 : #F2EFE9;
+    out property <color> accent: dark ? #DDB46A : #85570F;
+    out property <color> outline: dark ? #7B857F : #767D77;
+    out property <color> divider: dark ? #26322D : #DDD6C8;
+    out property <color> success: dark ? #8AD3A2 : #22643E;
+    out property <color> on-success: dark ? #0B2114 : #FFFFFF;
+    out property <color> warning: dark ? #E9C46F : #855600;
+    out property <color> error: dark ? #F0A493 : #A3301D;
+    out property <color> on-error: dark ? #3A0E06 : #FFFFFF;
+    out property <color> info: dark ? #9CC3E6 : #2D5677;
+    out property <color> on-info: dark ? #0A2136 : #FFFFFF;
+    out property <color> focus-ring: primary;
+    out property <color> disabled-foreground: dark ? #6C7670 : #7A807B;
+    out property <color> disabled-background: dark ? #1C2622 : #E6E1D6;
+    // Elevation 1: surfaces get a hairline edge in light only (tone difference is enough in dark).
+    out property <length> surface-edge: dark ? 0px : 1px;
+}
+
+export global Space {
+    out property <length> s1: 4px;
+    out property <length> s2: 8px;
+    out property <length> s3: 12px;
+    out property <length> s4: 16px;
+    out property <length> s5: 24px;
+    out property <length> s6: 32px;
+}
+
+export global Radius {
+    out property <length> small: 6px;
+    out property <length> control: 12px;
+    out property <length> group: 16px;
+}
+
+export global Size {
+    out property <length> target-min: 48px;
+    out property <length> primary-height: 56px;
+    out property <length> row-min-height: 56px;
+    out property <length> icon-sm: 16px;
+    out property <length> icon-md: 20px;
+    out property <length> icon-lg: 24px;
+    out property <length> badge: 22px;
+    out property <length> badge-small: 16px;
+    out property <length> marker: 4px;
+    out property <length> now-line: 2px;
+    out property <length> focus-ring: 2px;
+    out property <length> stroke: 2px; // drawn icons
+    out property <length> switch-width: 52px;
+    out property <length> switch-height: 32px;
+    out property <length> content-max-width: 560px;
+    out property <length> wide-breakpoint: 720px;
+    out property <length> compact-breakpoint: 600px;
+    // Rows holding text and a control stack below this content width (or above 1rem = 18px).
+    out property <length> stack-width: 340px;
+    out property <length> stack-rem: 18px;
+    // 1rem at font scale 1.0 on Android: icons beside text grow by 1rem / rem-base.
+    out property <length> rem-base: 14px;
+    out property <float> digit-advance: 0.73; // em; widest digit "0" is 0.724 em at weight 500
+    out property <float> colon-advance: 0.33; // em
+}
+
+// Multipliers of 1rem. On Android 1rem = 14px x fontScale (Slint platform default);
+// `rem` is not allowed inside a global, so components write `Type.body * 1rem`.
+export global Type {
+    out property <string> family: "Plus Jakarta Sans";
+    out property <float> display: 64 / 14;
+    out property <float> headline: 28 / 14;
+    out property <float> title: 20 / 14;
+    out property <float> body-lg: 18 / 14;
+    out property <float> body: 16 / 14;
+    out property <float> label: 15 / 14;
+    out property <float> caption: 13 / 14;
+    out property <int> regular: 400;
+    out property <int> medium: 500;
+    out property <int> semibold: 600;
+    out property <float> lh-tight: 1.0;
+    out property <float> lh-body: 1.19;
+    // Natural line height of Plus Jakarta Sans (ascender 1038 + descender 222 per 1000 em).
+    out property <float> line-em: 1.26;
+}
+
+export global Motion {
+    // Android: Slint itself disables `animate` when "Remove animations" is on.
+    // Desktop/iOS later: set from Rust (see motion-specification.md section 3).
+    in property <bool> reduce-motion: false;
+    out property <duration> instant: 80ms;
+    out property <duration> fast: 160ms;
+    out property <duration> fade: 150ms;
+}
