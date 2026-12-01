@@ -61,11 +61,11 @@ fn new_jstring(name: &str, env: &mut JNIEnv, s: String) -> jstring {
 /// The Engine's HTTP: fetches run on its worker thread, never under the Engine mutex.
 static NET: OnceLock<DeferredHttp> = OnceLock::new();
 
-/// Worker batch done: refresh with the fetched bodies, then drop them.
+/// Worker batch done: refresh with the fetched bodies, then drop them (kept while there is
+/// no `App` to consume them).
 fn on_batch() {
-    if let Some(a) = app() {
-        a.refresh_schedules(a.now());
-    }
+    let Some(a) = app() else { return };
+    a.refresh_schedules(a.now());
     if let Some(n) = NET.get() {
         n.clear_ready();
     }
