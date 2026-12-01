@@ -2,7 +2,7 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use chrono::{DateTime, Duration, Utc};
-use prayer_core::{LockPhase, Snapshot};
+use pray1st_core::{LockPhase, Snapshot};
 
 #[derive(Debug, Default)]
 pub struct Clock {
@@ -80,7 +80,7 @@ pub fn debug_target(
 mod tests {
     use super::*;
     use crate::testsupport::phone_engine;
-    use prayer_core::testutil::wib;
+    use pray1st_core::testutil::wib;
 
     #[test]
     fn to_real_undoes_shift() {

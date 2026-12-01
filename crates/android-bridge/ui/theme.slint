@@ -1,0 +1,155 @@
+// Design tokens of the Figma design "Pray1st" (docs/design/figma-implementation.md). Source
+// of truth: docs/design/tokens.json; change values there first. The only file with colour literals.
+import { Palette } from "std-widgets.slint";
+// Inter (UI) and Lora (serif titles), both SIL OFL 1.1 (fonts/OFL-Inter.txt, fonts/OFL-Lora.txt).
+import "./fonts/Inter-Regular.ttf";
+import "./fonts/Inter-Medium.ttf";
+import "./fonts/Inter-SemiBold.ttf";
+import "./fonts/Lora-Regular.ttf";
+
+export global Theme {
+    // The Android backend sets Palette.color-scheme from Configuration.uiMode and updates it
+    // live; `unknown` (desktop without a reported scheme) falls back to light. The Figma file
+    // defines light only; dark is derived (contrast-checked in tokens.json).
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> background: dark ? #0F1613 : #F8F7F2;
+    out property <color> surface: dark ? #19231F : #FFFFFF;
+    out property <color> foreground: dark ? #E4ECE7 : #183D33;
+    out property <color> muted-foreground: dark ? #A2B2AA : #5E6F67;
+    // Filled actions; also the accent text ("Berikutnya", "Tepat waktu").
+    out property <color> primary: dark ? #8FD0B8 : #135C4B;
+    out property <color> on-primary: dark ? #0B2A21 : #FFFFFF;
+    out property <color> primary-pressed: dark ? #7DBDA5 : #0E4A3C;
+    // Tonal blocks: secondary buttons, the next prayer row, the selected tab, notes.
+    out property <color> tonal: dark ? #23332D : #E8EFE6;
+    out property <color> on-tonal: dark ? #A8DCC8 : #135C4B;
+    out property <color> tonal-pressed: dark ? #2E423A : #D6E2D6;
+    out property <color> surface-pressed: dark ? #222E29 : #EEF1EC;
+    // The next-prayer card on Home (white text in both modes).
+    out property <color> hero: dark ? #1A5A4A : #135C4B;
+    out property <color> on-hero: #FFFFFF;
+    out property <color> on-hero-muted: #BED5C9;
+    out property <color> error: dark ? #F0A493 : #923D30;
+    out property <color> error-container: dark ? #3B211C : #FCEAE4;
+    out property <color> warning: dark ? #EBC27E : #80521E;
+    out property <color> warning-container: dark ? #3A2D15 : #FFF0D6;
+    out property <color> switch-off: dark ? #45524C : #C5CFC6;
+    out property <color> switch-knob: dark ? #E4ECE7 : #FFFFFF;
+    out property <color> tab-bar: dark ? #19231F : #FFFFFF;
+    out property <color> divider: dark ? #2A3631 : #E3E6E0;
+    out property <color> focus-ring: primary;
+    out property <color> disabled-foreground: dark ? #75837C : #7C8A83;
+    out property <color> disabled-background: dark ? #1E2925 : #E6E9E3;
+    // The lock screen is dark green in both modes (the Figma lock frames).
+    out property <color> lock-background: #103E33;
+    out property <color> lock-card: #1C5143;
+    out property <color> lock-foreground: #FFFFFF;
+    out property <color> lock-muted: #BED5C9;
+    out property <color> lock-action: #E8EFE6;
+    out property <color> on-lock-action: #103E33;
+    out property <color> lock-action-pressed: #D2DED3;
+    out property <color> lock-action-waiting: #335F51;
+    // Notices on the lock screen keep the light containers of Figma 09 / 10 in both modes.
+    out property <color> lock-error: #923D30;
+    out property <color> lock-error-container: #FCEAE4;
+    out property <color> lock-warning: #80521E;
+    out property <color> lock-warning-container: #FFF0D6;
+    out property <color> lock-notice-text: #183D33;
+    out property <color> lock-notice-muted: #5E6F67;
+}
+
+export global Space {
+    out property <length> s1: 4px;
+    out property <length> s2: 8px;
+    out property <length> s3: 12px;
+    out property <length> s4: 16px;
+    out property <length> s5: 24px;
+    out property <length> s6: 32px;
+    out property <length> card: 18px; // card padding
+    out property <length> card-lg: 20px;
+    out property <length> hero-x: 22px;
+}
+
+export global Radius {
+    out property <length> chip: 8px;
+    out property <length> small: 12px;
+    out property <length> button: 16px;
+    out property <length> card: 20px;
+}
+
+export global Size {
+    out property <length> target-min: 48px;
+    out property <length> button-height: 52px;
+    out property <length> step-box: 44px;
+    out property <length> step-value: 64px;
+    out property <length> thumb: 42px;
+    out property <length> icon-sm: 16px;
+    out property <length> icon-md: 20px;
+    out property <length> icon-lg: 24px;
+    out property <length> icon-alert: 28px;
+    out property <length> icon-focus: 48px;
+    out property <length> icon-check-lg: 52px;
+    out property <length> icon-pin-lg: 56px;
+    out property <length> icon-welcome: 72px;
+    out property <length> icon-shield-lg: 36px;
+    // "Proof accepted": height of the photo strip (Figma 11).
+    out property <length> receipt-height: 114px;
+    out property <length> tab-pill-width: 64px;
+    out property <length> tab-pill-height: 32px;
+    out property <length> focus-ring: 2px;
+    out property <length> stroke: 2px; // drawn icons
+    out property <length> switch-width: 46px;
+    out property <length> switch-height: 28px;
+    out property <length> switch-knob: 22px;
+    out property <length> content-max-width: 560px;
+    out property <length> header-max: 34px;
+    // Rows holding text and a control stack below this content width (or above 1rem = 18px).
+    out property <length> stack-width: 340px;
+    out property <length> stack-rem: 18px;
+    // 1rem at font scale 1.0 on Android: icons beside text grow by 1rem / rem-base.
+    out property <length> rem-base: 14px;
+    out property <float> digit-advance: 0.67; // em; widest Inter digit "4" is 0.666 em at 600
+    out property <float> colon-advance: 0.32; // em
+}
+
+// Multipliers of 1rem (Figma px / 14). On Android 1rem = 14px x fontScale (Slint platform
+// default); `rem` is not allowed inside a global, so components write `Type.body * 1rem`.
+export global Type {
+    out property <string> family: "Inter";
+    out property <string> serif-family: "Lora";
+    out property <float> countdown-lg: 50 / 14;
+    out property <float> countdown: 48 / 14;
+    out property <float> serif-xl: 34 / 14;
+    out property <float> serif-lg: 33 / 14;
+    out property <float> serif-md: 31 / 14;
+    out property <float> header: 27 / 14;
+    out property <float> prayer: 25 / 14;
+    out property <float> title-lg: 22 / 14;
+    out property <float> headline: 21 / 14;
+    out property <float> title: 17 / 14;
+    out property <float> title-sm: 16 / 14;
+    out property <float> body-lg: 15 / 14;
+    out property <float> body: 14 / 14;
+    out property <float> small: 13 / 14;
+    out property <float> caption: 12 / 14;
+    out property <float> tiny: 11 / 14;
+    out property <float> overline: 10 / 14;
+    out property <int> regular: 400;
+    out property <int> medium: 500;
+    out property <int> semibold: 600;
+    // Figma leading 1.45 over Inter's natural 1.21.
+    out property <float> lh-body: 1.2;
+    out property <float> overline-tracking: 0.11; // em
+    // Natural line height of Inter (ascender + descender per em).
+    out property <float> line-em: 1.21;
+    // Lora titles on the welcome screen (Figma 01: leading 1.18 over Lora's natural 1.28).
+    out property <float> lh-serif: 0.92;
+}
+
+export global Motion {
+    // Android: Slint itself disables `animate` when "Remove animations" is on.
+    in property <bool> reduce-motion: false;
+    out property <duration> instant: 80ms;
+    out property <duration> fast: 160ms;
+    out property <duration> fade: 150ms;
+}

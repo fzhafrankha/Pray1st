@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use prayer_core::{HttpError, HttpGet};
+use pray1st_core::{HttpError, HttpGet};
 
 #[derive(Default)]
 struct State {
@@ -120,9 +120,9 @@ impl HttpGet for DeferredHttp {
 mod tests {
     use super::*;
     use crate::testsupport::{ALADHAN_MAKKAH, MQ_URL, MYQURAN};
-    use prayer_core::model::Source;
-    use prayer_core::testutil::{FakeHttp, wib};
-    use prayer_core::{Config, DeviceIdentity, DeviceKind, Engine, Store};
+    use pray1st_core::model::Source;
+    use pray1st_core::testutil::{FakeHttp, wib};
+    use pray1st_core::{Config, DeviceIdentity, DeviceKind, Engine, Store};
     use std::sync::atomic::AtomicUsize;
     use std::sync::atomic::Ordering::SeqCst;
 

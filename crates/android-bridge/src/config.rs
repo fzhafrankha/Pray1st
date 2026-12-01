@@ -1,6 +1,6 @@
 //! `AndroidConfig`: the Android shell's tuning surface, embedded from `config/android.toml`.
-use prayer_core::Config;
-use prayer_core::config::ConfigError;
+use pray1st_core::Config;
+use pray1st_core::config::ConfigError;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -8,16 +8,29 @@ pub struct AndroidConfig {
     pub ui: UiConfig,
     pub schedule: RefreshConfig,
     pub location: LocationTuning,
+    pub guard: GuardConfig,
+    pub notification: NotificationConfig,
     pub debug: DebugConfig,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct NotificationConfig {
+    pub progress_refresh_secs: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct GuardConfig {
+    pub unbound_grace_secs: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct UiConfig {
     pub tick_ms: u64,
     pub thumb_px: u32,
-    pub confirm_secs: i64,
+    pub receipt_px: u32,
     pub lead_step_minutes: u32,
     pub history_days: u32,
+    pub lock_soon_mins: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -61,8 +74,13 @@ impl AndroidConfig {
         if c.ui.thumb_px == 0 {
             return Err(ConfigError::Invalid("ui.thumb_px harus > 0".into()));
         }
-        if c.ui.confirm_secs <= 0 {
-            return Err(ConfigError::Invalid("ui.confirm_secs harus > 0".into()));
+        if c.ui.receipt_px == 0 {
+            return Err(ConfigError::Invalid("ui.receipt_px harus > 0".into()));
+        }
+        if c.guard.unbound_grace_secs <= 0 {
+            return Err(ConfigError::Invalid(
+                "guard.unbound_grace_secs harus > 0".into(),
+            ));
         }
         if c.ui.lead_step_minutes == 0 {
             return Err(ConfigError::Invalid(
@@ -71,6 +89,9 @@ impl AndroidConfig {
         }
         if c.ui.history_days == 0 {
             return Err(ConfigError::Invalid("ui.history_days harus > 0".into()));
+        }
+        if c.ui.lock_soon_mins <= 0 {
+            return Err(ConfigError::Invalid("ui.lock_soon_mins harus > 0".into()));
         }
         if c.schedule.retry_failed_after_mins <= 0 {
             return Err(ConfigError::Invalid(
@@ -95,6 +116,11 @@ impl AndroidConfig {
         if c.location.gps_one_shot_secs <= 0 {
             return Err(ConfigError::Invalid(
                 "location.gps_one_shot_secs harus > 0".into(),
+            ));
+        }
+        if c.notification.progress_refresh_secs <= 0 {
+            return Err(ConfigError::Invalid(
+                "notification.progress_refresh_secs harus > 0".into(),
             ));
         }
         if c.debug.jump_margin_secs <= 0 {
@@ -134,6 +160,7 @@ mod tests {
             ("min_interval_mins = 15", "min_interval_mins = 0"),
             ("gps_timeout_secs = 90", "gps_timeout_secs = 0"),
             ("gps_one_shot_secs = 30", "gps_one_shot_secs = 0"),
+            ("progress_refresh_secs = 60", "progress_refresh_secs = 0"),
         ] {
             let bad = include_str!("../config/android.toml").replace(from, to);
             assert!(AndroidConfig::from_toml_str(&bad).is_err(), "{from}");
@@ -147,13 +174,19 @@ mod tests {
         let bad = include_str!("../config/android.toml").replace("thumb_px = 160", "thumb_px = 0");
         assert!(AndroidConfig::from_toml_str(&bad).is_err());
         let bad =
-            include_str!("../config/android.toml").replace("confirm_secs = 6", "confirm_secs = 0");
+            include_str!("../config/android.toml").replace("receipt_px = 1080", "receipt_px = 0");
+        assert!(AndroidConfig::from_toml_str(&bad).is_err());
+        let bad = include_str!("../config/android.toml")
+            .replace("unbound_grace_secs = 10", "unbound_grace_secs = 0");
         assert!(AndroidConfig::from_toml_str(&bad).is_err());
         let bad = include_str!("../config/android.toml")
             .replace("lead_step_minutes = 5", "lead_step_minutes = 0");
         assert!(AndroidConfig::from_toml_str(&bad).is_err());
         let bad =
             include_str!("../config/android.toml").replace("history_days = 30", "history_days = 0");
+        assert!(AndroidConfig::from_toml_str(&bad).is_err());
+        let bad = include_str!("../config/android.toml")
+            .replace("lock_soon_mins = 10", "lock_soon_mins = 0");
         assert!(AndroidConfig::from_toml_str(&bad).is_err());
         let bad = include_str!("../config/android.toml")
             .replace("jump_margin_secs = 30", "jump_margin_secs = 0");

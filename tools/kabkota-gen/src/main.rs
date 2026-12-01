@@ -10,7 +10,7 @@ mod normalize;
 use serde::Deserialize;
 use std::{thread::sleep, time::Duration};
 
-const UA: &str = "PrayerReminder-datagen/0.1";
+const UA: &str = "Pray1st-datagen/0.1";
 const MYQURAN: &str = "https://api.myquran.com/v2/sholat";
 const NOMINATIM: &str = "https://nominatim.openstreetmap.org/search";
 const NOMINATIM_GAP: Duration = Duration::from_millis(1100); // usage policy: >=1 req/s

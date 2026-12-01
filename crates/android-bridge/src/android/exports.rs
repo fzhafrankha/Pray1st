@@ -7,17 +7,16 @@ use std::time::Duration;
 use chrono::Utc;
 use jni::JNIEnv;
 use jni::objects::{JObject, JObjectArray, JString};
-use jni::sys::{jboolean, jdouble, jint, jlong, jlongArray, jobjectArray, jstring};
-use prayer_core::{Config, RegionChange, UreqHttp};
+use jni::sys::{jboolean, jdouble, jlong, jlongArray, jobjectArray, jstring};
+use pray1st_core::{Config, RegionChange, UreqHttp};
 
-use super::PROMPT_ANSWER;
+use super::PROOF_REQUEST;
 use super::init_logging;
 use crate::app::{APP, App, ServiceState, app, lock_decision};
 use crate::config::{AndroidConfig, location_request};
 use crate::i18n::{self, K, Loc, device_loc};
 use crate::net::DeferredHttp;
-use crate::onboarding::Answer;
-use prayer_core::Language;
+use pray1st_core::Language;
 
 /// Runs `f`; a panic is logged and replaced by `default` so it never reaches the JVM.
 fn guard<T>(name: &str, default: T, f: impl FnOnce() -> T) -> T {
@@ -91,7 +90,7 @@ fn spawn_net() -> DeferredHttp {
 
 /// Creates the process `App` once. Panic default: no-op (logged).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_init(
+pub extern "system" fn Java_id_pray1st_app_Native_init(
     mut env: JNIEnv,
     _this: JObject,
     files_dir: JString,
@@ -123,10 +122,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_init(
 /// Default network became available (ConnectivityManager thread): retry failed fetches now.
 /// Panic default: no-op (logged).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_onNetworkAvailable(
-    _env: JNIEnv,
-    _this: JObject,
-) {
+pub extern "system" fn Java_id_pray1st_app_Native_onNetworkAvailable(_env: JNIEnv, _this: JObject) {
     guard("onNetworkAvailable", (), || {
         if let Some(n) = NET.get() {
             n.reset_failures();
@@ -141,10 +137,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_onNetworkAvailable(
 /// within `refresh_interval_mins`, queueing fetches for anything missing or failed.
 /// Panic default: no-op (logged).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_refreshSchedules(
-    _env: JNIEnv,
-    _this: JObject,
-) {
+pub extern "system" fn Java_id_pray1st_app_Native_refreshSchedules(_env: JNIEnv, _this: JObject) {
     guard("refreshSchedules", (), || {
         if let Some(a) = app() {
             a.refresh_if_due(a.now());
@@ -154,7 +147,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_refreshSchedules(
 
 /// Period of the Kotlin refresh tick, ms. Panic default: 0 (Kotlin then does not schedule).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_refreshIntervalMs(
+pub extern "system" fn Java_id_pray1st_app_Native_refreshIntervalMs(
     _env: JNIEnv,
     _this: JObject,
 ) -> jlong {
@@ -164,12 +157,11 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_refreshIntervalMs(
 }
 
 /// One status tick (`Tick.kt`): schedule refresh when due, then a single snapshot (which also
-/// finalizes ended windows) gives `[title, text, countdownTargetMs, nextWakeMs]`, times in
-/// device wall-clock ms (countdown -1 = none). No `App` or panic default:
-/// `[<app name>, "", "-1", <real now + refresh_interval_mins>]`; null only if the JVM
-/// cannot allocate the array.
+/// finalizes ended windows) gives the 15 lines of `ServiceState::lines`, times in device
+/// wall-clock ms. No `App` or panic default: the app name, no countdown, a wake at real now +
+/// `refresh_interval_mins`; null only if the JVM cannot allocate the array.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_serviceState(
+pub extern "system" fn Java_id_pray1st_app_Native_serviceState(
     mut env: JNIEnv,
     _this: JObject,
     guard_active: jboolean,
@@ -206,7 +198,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_serviceState(
 /// `[minTimeMs, minDistanceM, gpsTimeoutMs, gpsOneShotMs]` for the Kotlin `Locator`.
 /// Panic default: null (Kotlin then does not register).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_locationRequest(
+pub extern "system" fn Java_id_pray1st_app_Native_locationRequest(
     env: JNIEnv,
     _this: JObject,
 ) -> jlongArray {
@@ -231,7 +223,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_locationRequest(
 
 /// Lock decision for a foreground package. Panic default: true (fail-closed).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_isAppLocked(
+pub extern "system" fn Java_id_pray1st_app_Native_isAppLocked(
     mut env: JNIEnv,
     _this: JObject,
     pkg: JString,
@@ -247,7 +239,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_isAppLocked(
 
 /// Location fix from the OS. Panic default: no-op (logged).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_setLocation(
+pub extern "system" fn Java_id_pray1st_app_Native_setLocation(
     _env: JNIEnv,
     _this: JObject,
     lat: jdouble,
@@ -269,7 +261,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_setLocation(
 /// Debug clock jump (`lock|prelock|proof|end|reset|+N|-N`); returns the log line.
 /// Panic default: empty string.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_debugJump(
+pub extern "system" fn Java_id_pray1st_app_Native_debugJump(
     mut env: JNIEnv,
     _this: JObject,
     cmd: JString,
@@ -290,7 +282,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_debugJump(
 /// stale (`id` is not the current capture), else the user-facing message.
 /// Panic default: the "could not save the proof" message.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_submitPhoto(
+pub extern "system" fn Java_id_pray1st_app_Native_submitPhoto(
     mut env: JNIEnv,
     _this: JObject,
     id: jlong,
@@ -314,7 +306,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_submitPhoto(
 /// Capture `id` closed without a photo (or no camera app); ignored when stale.
 /// Panic default: no-op (logged).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_captureCancelled(
+pub extern "system" fn Java_id_pray1st_app_Native_captureCancelled(
     _env: JNIEnv,
     _this: JObject,
     id: jlong,
@@ -329,7 +321,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_captureCancelled(
 /// Launchers, IMEs, SystemUI, own package (Kotlin `RuntimeAllow`) → never locked.
 /// Panic default: no-op (logged).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_setRuntimeAllowed(
+pub extern "system" fn Java_id_pray1st_app_Native_setRuntimeAllowed(
     mut env: JNIEnv,
     _this: JObject,
     pkgs: JObjectArray,
@@ -347,7 +339,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_setRuntimeAllowed(
 /// Camera apps that answer ACTION_IMAGE_CAPTURE → open during the photo capture grace.
 /// Panic default: no-op (logged).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_setRuntimeCameraApps(
+pub extern "system" fn Java_id_pray1st_app_Native_setRuntimeCameraApps(
     mut env: JNIEnv,
     _this: JObject,
     pkgs: JObjectArray,
@@ -366,7 +358,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_setRuntimeCameraApps(
 /// `admin_disable` warning, `app_name`, `channel`); "" for an unknown key.
 /// Panic default: empty string.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_text(
+pub extern "system" fn Java_id_pray1st_app_Native_text(
     mut env: JNIEnv,
     _this: JObject,
     key: JString,
@@ -383,7 +375,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_text(
 /// System language (`Locale.getDefault().language`) and `DateFormat.is24HourFormat` (R1, R2).
 /// Panic default: no-op (logged).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_setDevice(
+pub extern "system" fn Java_id_pray1st_app_Native_setDevice(
     mut env: JNIEnv,
     _this: JObject,
     language: JString,
@@ -395,15 +387,11 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_setDevice(
     })
 }
 
-/// The first-run pop-up was answered (1 continue, 0 later, 2 App info: ask again).
-/// Panic default: no-op (logged).
+/// The notification's "Buka untuk mengambil foto" was tapped: the lock screen takes the
+/// photo (or waits for the jamak choice). Panic default: no-op (logged).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_promptAnswer(
-    _env: JNIEnv,
-    _this: JObject,
-    answer: jint,
-) {
-    guard("promptAnswer", (), || {
-        *PROMPT_ANSWER.lock().unwrap_or_else(|p| p.into_inner()) = Some(Answer::from_code(answer));
+pub extern "system" fn Java_id_pray1st_app_Native_requestProof(_env: JNIEnv, _this: JObject) {
+    guard("requestProof", (), || {
+        PROOF_REQUEST.store(true, std::sync::atomic::Ordering::SeqCst);
     })
 }

@@ -29,7 +29,7 @@ min_mean_luma = 20
 min_luma_stddev = 12
 
 [apps]
-always_allowed = ["com.whatsapp", "com.whatsapp.w4b", "com.android.dialer", "com.google.android.dialer", "com.android.contacts", "com.google.android.contacts", "com.android.server.telecom", "com.samsung.android.dialer", "com.samsung.android.app.contacts", "com.samsung.android.incallui", "com.android.incallui", "com.android.phone", "id.prayerreminder.app", "WhatsApp", "PrayerReminder"]
+always_allowed = ["com.whatsapp", "com.whatsapp.w4b", "com.android.dialer", "com.google.android.dialer", "com.android.contacts", "com.google.android.contacts", "com.android.server.telecom", "com.samsung.android.dialer", "com.samsung.android.app.contacts", "com.samsung.android.incallui", "com.android.incallui", "com.android.phone", "id.pray1st.app", "WhatsApp", "Pray1st"]
 never_allowed = ["com.android.settings", "com.google.android.packageinstaller", "com.android.packageinstaller"]
 camera_apps = ["com.android.camera", "com.android.camera2", "com.google.android.GoogleCamera", "com.sec.android.app.camera", "com.oppo.camera", "com.miui.camera"]
 photo_capture_grace_secs = 120

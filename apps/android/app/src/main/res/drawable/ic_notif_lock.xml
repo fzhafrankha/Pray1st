@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma 6:69 "lock" (16 px, stroke 1.2), coloured with the action colour (light/dark). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp" android:height="16dp"
+    android:viewportWidth="16" android:viewportHeight="16">
+    <path android:strokeColor="@color/action" android:strokeWidth="1.2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M4.66667,6.66667V4.66667C4.66667,3.78261 5.01786,2.93477 5.64298,2.30964C6.2681,1.68452 7.11595,1.33333 8,1.33333C8.88406,1.33333 9.7319,1.68452 10.357,2.30964C10.9821,2.93477 11.3333,3.78261 11.3333,4.66667V6.66667M8,9.33333V11.3333M3.33333,6.66667H12.6667V14H3.33333V6.66667Z" />
+</vector>

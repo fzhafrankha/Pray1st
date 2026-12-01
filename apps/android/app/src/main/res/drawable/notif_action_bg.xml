@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma 6:79: tonal action, radius 16. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/notif_track">
+    <item>
+        <shape>
+            <corners android:radius="16dp" />
+            <solid android:color="@color/notif_action_bg" />
+        </shape>
+    </item>
+</ripple>

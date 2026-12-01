@@ -1,0 +1,196 @@
+import { Tr } from "tr.slint";
+import { Theme, Space, Size, Type } from "theme.slint";
+import { AppHeader, Button, ButtonKind, Card, LinkButton, Page, Para } from "components.slint";
+import { StepCard, StepUi } from "onboarding.slint";
+
+// onboarding::Page.
+export enum SetupPage { welcome, disclosure, main, extra }
+
+// One point of the welcome screen ("01  /  Ikuti jadwal di tempatmu").
+component Point inherits VerticalLayout {
+    in property <string> title;
+    in property <string> body;
+    spacing: Space.s1;
+    Text {
+        text: root.title;
+        font-size: Type.body-lg * 1rem;
+        font-weight: Type.semibold;
+        color: Theme.foreground;
+        wrap: word-wrap;
+    }
+    Text {
+        text: root.body;
+        font-size: Type.small * 1rem;
+        color: Theme.muted-foreground;
+        wrap: word-wrap;
+    }
+}
+
+// First-run setup (Figma 01–04): welcome, the accessibility disclosure, the main and the extra
+// permissions, one screen each, the page's action pinned at the bottom. Replaces the pop-ups.
+export component SetupScreen inherits Rectangle {
+    in property <SetupPage> page;
+    // "MULAI · 2 DARI 3".
+    in property <string> step-overline;
+    // The cards of the main / extra page (onboarding::page_rows).
+    in property <[StepUi]> steps;
+    callback request(string);
+    // The page's own button: next page (or Home after the last one).
+    callback next();
+    property <length> side: max(Space.s5, (root.width - Size.content-max-width) / 2);
+    background: Theme.background;
+    VerticalLayout {
+        if root.page == SetupPage.welcome: Page {
+            vertical-stretch: 1;
+            AppHeader {
+                overline: Tr.welcome-overline;
+                title: Tr.app-name;
+            }
+            Card {
+                fill: Theme.tonal;
+                pad: 28px;
+                spacing: Space.s4;
+                HorizontalLayout {
+                    alignment: start;
+                    Image {
+                        source: @image-url("icons/clock-xl.svg");
+                        width: Size.icon-welcome;
+                        height: Size.icon-welcome;
+                        colorize: Theme.on-tonal;
+                        accessible-role: AccessibleRole.none;
+                    }
+                }
+                Text {
+                    text: Tr.welcome-hero;
+                    font-family: Type.serif-family;
+                    font-size: Type.serif-xl * 1rem;
+                    line-height-factor: Type.lh-serif;
+                    color: Theme.foreground;
+                    wrap: word-wrap;
+                }
+                Para {
+                    text: Tr.welcome-body;
+                    font-size: Type.body-lg * 1rem;
+                }
+            }
+            Point { title: Tr.welcome-point1; body: Tr.welcome-point1-body; }
+            Point { title: Tr.welcome-point2; body: Tr.welcome-point2-body; }
+            Point { title: Tr.welcome-point3; body: Tr.welcome-point3-body; }
+        }
+        if root.page == SetupPage.disclosure: Page {
+            vertical-stretch: 1;
+            AppHeader {
+                overline: root.step-overline;
+                title: Tr.a11y-title;
+            }
+            // The prominent disclosure: all of it stays before the button that opens the
+            // system settings.
+            Card {
+                pad: Space.card-lg;
+                spacing: Space.s3 + 2px;
+                HorizontalLayout {
+                    alignment: start;
+                    Image {
+                        source: @image-url("icons/shield-lg.svg");
+                        width: Size.icon-shield-lg;
+                        height: Size.icon-shield-lg;
+                        colorize: Theme.primary;
+                        accessible-role: AccessibleRole.none;
+                    }
+                }
+                Text {
+                    text: Tr.disclosure-headline;
+                    font-size: Type.title-lg * 1rem;
+                    font-weight: Type.semibold;
+                    color: Theme.foreground;
+                    wrap: word-wrap;
+                }
+                Para {
+                    text: Tr.disclosure-use;
+                    color: Theme.foreground;
+                }
+                Para {
+                    text: Tr.disclosure-no-read;
+                    font-weight: Type.semibold;
+                    color: Theme.foreground;
+                }
+                Para {
+                    text: Tr.disclosure-restricted;
+                    font-size: Type.small * 1rem;
+                }
+                Button {
+                    text: Tr.open-app-info;
+                    clicked => { root.request("app_info"); }
+                }
+            }
+            Card {
+                fill: Theme.tonal;
+                pad: Space.s4;
+                spacing: Space.s2 - 2px;
+                Text {
+                    text: Tr.disclosure-scope-title;
+                    font-size: Type.caption * 1rem;
+                    font-weight: Type.semibold;
+                    color: Theme.on-tonal;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: Tr.disclosure-scope-body;
+                    font-size: Type.small * 1rem;
+                    color: Theme.foreground;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if root.page == SetupPage.main || root.page == SetupPage.extra: Page {
+            vertical-stretch: 1;
+            AppHeader {
+                overline: root.step-overline;
+                title: root.page == SetupPage.main ? Tr.perms-title : Tr.extra-title;
+            }
+            if root.page == SetupPage.main: Para {
+                text: Tr.perms-intro;
+                font-size: Type.body-lg * 1rem;
+            }
+            for step in root.steps: StepCard {
+                step: step;
+                request(key) => { root.request(key); }
+            }
+        }
+        // The page's action, pinned (Figma "Bottom").
+        VerticalLayout {
+            padding-left: root.side;
+            padding-right: root.side;
+            padding-top: Space.s3;
+            padding-bottom: Space.s2;
+            spacing: Space.s2;
+            Button {
+                kind: ButtonKind.primary;
+                text: root.page == SetupPage.welcome ? Tr.welcome-start
+                    : root.page == SetupPage.disclosure ? Tr.a11y-button
+                    : root.page == SetupPage.main ? Tr.next-step : Tr.extra-done;
+                clicked => {
+                    if (root.page == SetupPage.disclosure) {
+                        root.request("accessibility");
+                    } else {
+                        root.next();
+                    }
+                }
+            }
+            if root.page == SetupPage.disclosure: LinkButton {
+                text: Tr.skip-for-now;
+                ink: Theme.muted-foreground;
+                clicked => { root.next(); }
+            }
+            if root.page == SetupPage.welcome || root.page == SetupPage.extra: Text {
+                text: root.page == SetupPage.welcome ? Tr.welcome-footnote : Tr.extra-footnote;
+                // Outside the ScrollView a wrapped Text is sized as one line (Slint 1.19.1).
+                min-height: (1rem > Size.stack-rem ? 2 : 1) * Type.line-em * Type.tiny * 1rem;
+                font-size: Type.tiny * 1rem;
+                color: Theme.muted-foreground;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

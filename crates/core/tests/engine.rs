@@ -1,8 +1,8 @@
 mod common;
 
 use common::*;
-use prayer_core::testutil::{FakeHttp, black_jpeg, textured_jpeg, wib};
-use prayer_core::{
+use pray1st_core::testutil::{FakeHttp, black_jpeg, textured_jpeg, wib};
+use pray1st_core::{
     AppRule, Config, DeviceIdentity, DeviceKind, Engine, LocationError, LockPhase, Prayer,
     RegionChange, SettingsError, Status, Store, UnlockError,
 };
@@ -91,6 +91,16 @@ fn jamak_skips_ashar() {
     e.snapshot(wib(1, 18, 0)).unwrap();
     let recs = e.store().records_between(d(1), d(1)).unwrap();
     assert!(recs.contains(&(key(1, Prayer::Ashar), Status::Jamak)));
+    // Both records carry the proof time; a missed prayer has none.
+    let t = wib(1, 11, 50);
+    let recs = e.store().records_with_time_between(d(1), d(1)).unwrap();
+    assert!(recs.contains(&(key(1, Prayer::Dzuhur), Status::TepatWaktu, Some(t))));
+    assert!(recs.contains(&(key(1, Prayer::Ashar), Status::Jamak, Some(t))));
+    assert!(
+        recs.iter()
+            .filter(|r| r.1 == Status::Terlewat)
+            .all(|r| r.2.is_none())
+    );
 }
 
 #[test]
@@ -470,13 +480,13 @@ fn language_setting_defaults_to_system_and_persists() {
     let mut e = phone_engine_jakarta();
     assert_eq!(
         e.settings().unwrap().language,
-        prayer_core::Language::System
+        pray1st_core::Language::System
     );
-    e.set_language(prayer_core::Language::English, wib(1, 11, 40))
+    e.set_language(pray1st_core::Language::English, wib(1, 11, 40))
         .unwrap();
     assert_eq!(
         e.settings().unwrap().language,
-        prayer_core::Language::English
+        pray1st_core::Language::English
     );
     assert_eq!(e.settings().unwrap().lead_minutes, [10; 5]);
 }

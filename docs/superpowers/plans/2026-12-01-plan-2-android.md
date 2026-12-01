@@ -2,19 +2,19 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** APK Android (sideload) yang menampilkan jadwal + countdown, mengunci aplikasi pilihan pengguna saat jendela kunci lewat AccessibilityService, dan membuka kunci dengan foto langsung dari kamera — semua logika lewat `prayer-core`.
+**Goal:** APK Android (sideload) yang menampilkan jadwal + countdown, mengunci aplikasi pilihan pengguna saat jendela kunci lewat AccessibilityService, dan membuka kunci dengan foto langsung dari kamera — semua logika lewat `pray1st-core`.
 
-**Architecture:** Satu proses Android. `crates/android-bridge` (cdylib `prayer_android`) memegang satu `App` (berisi satu `Engine` di `Mutex`) di `static OnceLock`; UI Slint berjalan di `android.app.NativeActivity` lewat `android_main`; shim Kotlin tipis (Application, AccessibilityService, CaptureActivity, Foreground Service + alarm, receiver boot/waktu, lokasi, jaringan, Device Admin) hanya meneruskan kejadian ke JNI `Native.*` dan menjalankan aksi OS lewat `Shell.*`. Semua keputusan (kunci, teks UI, jadwal bangun, pesan galat) ada di modul Rust murni yang diuji di host; lem JNI/Slint dibuat setipis mungkin.
+**Architecture:** Satu proses Android. `crates/android-bridge` (cdylib `pray1st_android`) memegang satu `App` (berisi satu `Engine` di `Mutex`) di `static OnceLock`; UI Slint berjalan di `android.app.NativeActivity` lewat `android_main`; shim Kotlin tipis (Application, AccessibilityService, CaptureActivity, Foreground Service + alarm, receiver boot/waktu, lokasi, jaringan, Device Admin) hanya meneruskan kejadian ke JNI `Native.*` dan menjalankan aksi OS lewat `Shell.*`. Semua keputusan (kunci, teks UI, jadwal bangun, pesan galat) ada di modul Rust murni yang diuji di host; lem JNI/Slint dibuat setipis mungkin.
 
-**Tech Stack:** Rust 1.100 (edition 2024), `prayer-core` (Rencana 1), `slint =1.19.1` (feature `backend-android-activity-06`) + `slint-build =1.19.1`, `jni 0.21`, `android_logger 0.15`, `log 0.4`, `image 0.25` (jpeg), `toml 1`, `serde`, `chrono`/`chrono-tz`; Gradle 8.9 wrapper, AGP 8.5.2, Kotlin 2.0.21, JDK 17, `androidx.core:core:1.13.1` (hanya `FileProvider` + `ServiceCompat`), JUnit 4.13.2; cargo-ndk 4.1.2, NDK 30.0.16248370.
+**Tech Stack:** Rust 1.100 (edition 2024), `pray1st-core` (Rencana 1), `slint =1.19.1` (feature `backend-android-activity-06`) + `slint-build =1.19.1`, `jni 0.21`, `android_logger 0.15`, `log 0.4`, `image 0.25` (jpeg), `toml 1`, `serde`, `chrono`/`chrono-tz`; Gradle 8.9 wrapper, AGP 8.5.2, Kotlin 2.0.21, JDK 17, `androidx.core:core:1.13.1` (hanya `FileProvider` + `ServiceCompat`), JUnit 4.13.2; cargo-ndk 4.1.2, NDK 30.0.16248370.
 
-**Spec:** `docs/superpowers/specs/2026-12-01-prayer-reminder-app-lock-design.md` (bagian Android: §2, §4, §5, §6.3–6.8, §8). Riwayat inti: `docs/superpowers/plans/2026-12-01-plan-1-core.md`. Hasil spike: `git show spike/android:spikes/android/REPORT.md` (kode spike: `git ls-tree -r --name-only spike/android spikes/android`).
+**Spec:** `docs/superpowers/specs/2026-12-01-pray1st-app-lock-design.md` (bagian Android: §2, §4, §5, §6.3–6.8, §8). Riwayat inti: `docs/superpowers/plans/2026-12-01-plan-1-core.md`. Hasil spike: `git show spike/android:spikes/android/REPORT.md` (kode spike: `git ls-tree -r --name-only spike/android spikes/android`).
 
 ## Global Constraints
 
 - Platform: hanya Android di rencana ini. `minSdk 26`, `compileSdk 35`, `targetSdk 35`, `buildToolsVersion "35.0.0"`, `ndkVersion "30.0.16248370"`. Rilis 1 = APK sideload, bukan Play Store.
-- `applicationId` / `namespace` = `id.prayerreminder.app` (sudah ada di `apps.always_allowed` core). Paket Kotlin sama. Label aplikasi: "Pengingat Sholat".
-- Tata letak: `crates/core` (Rust murni; hanya perubahan aditif + test), `crates/android-bridge` (package `prayer-android`, `[lib] name = "prayer_android"`, `crate-type = ["cdylib"]`), `apps/android/` (proyek Gradle). Bridge masuk anggota workspace root.
+- `applicationId` / `namespace` = `id.pray1st.app` (sudah ada di `apps.always_allowed` core). Paket Kotlin sama. Label aplikasi: "Pray1st".
+- Tata letak: `crates/core` (Rust murni; hanya perubahan aditif + test), `crates/android-bridge` (package `pray1st-android`, `[lib] name = "pray1st_android"`, `crate-type = ["cdylib"]`), `apps/android/` (proyek Gradle). Bridge masuk anggota workspace root.
 - Satu proses (tanpa `android:process`), satu `App`/`Engine` per proses di `static APP: OnceLock<App>`, DB di `<filesDir>/prayer.db`. `PrayerApp.onCreate` (Kotlin `Application`) adalah satu-satunya pemanggil `Native.init`, jadi Engine ada sebelum Activity/Service/Receiver mana pun (termasuk setelah proses dibunuh dan dihidupkan ulang).
 - Satu pintu build: `./gradlew assembleDebug|assembleRelease` di `apps/android`. Task Gradle `Exec` `cargoNdk` (dependsOn sebelum `preBuild`) menjalankan dari `crates/android-bridge`: `cargo ndk -t arm64-v8a -t x86_64 -P 26 -o <abs>/apps/android/app/src/main/jniLibs build --release`, dengan env `ANDROID_JAR=<sdk>/platforms/android-35/android.jar` (gotcha spike 1/2) dan `ANDROID_NDK_HOME` dari `android.ndkDirectory`. Daftar ABI dari properti Gradle `-Pabis=` (default `arm64-v8a,x86_64`); filter `ndk.abiFilters` mengikuti daftar yang sama.
 - Pin `slint = "=1.19.1"` (feature `backend-android-activity-06`), `slint-build = "=1.19.1"`. `slint`, `jni`, `android_logger` hanya di `[target.'cfg(target_os = "android")'.dependencies]`; `build.rs` memanggil `slint_build::compile("ui/app.slint")` hanya bila `CARGO_CFG_TARGET_OS == "android"`. Kode Android ada di `src/android/` (`#[cfg(target_os = "android")]`), sisanya harus bisa `cargo test` di host.
@@ -23,10 +23,10 @@
 - Penegakan: `isAppLocked` = `lock_decision(...)`: App belum ada → `false` (fail-open, karena tanpa Engine kita tidak bisa membedakan WA/launcher); `Err` dari Engine atau panic → `true` (fail-closed). Aplikasi `always_allowed` dan runtime-allowed sudah fail-open di core.
 - Engine yang dipakai UI/penegak **tidak pernah** menunggu jaringan: HTTP ke Engine adalah `DeferredHttp` (Task 6) yang hanya menyajikan body yang sudah diambil thread latar; yang belum ada → `Err` seketika (Engine jatuh ke hitungan offline), lalu thread latar mengambil dan memanggil `refresh_schedules` lagi.
 - Waktu "sekarang" di bridge selalu `app.now()` (`Clock`: `Utc::now()` + offset debug). Waktu ke Android (alarm, chronometer) dikonversi dengan `Clock::to_real`. Semua jam yang ditampilkan memakai `DaySchedule.tz` (zona wilayah), bukan zona perangkat.
-- Foto: hanya `MediaStore.ACTION_IMAGE_CAPTURE` ke `<filesDir>/capture/pending.jpg` lewat `FileProvider` (authority `id.prayerreminder.app.files`); tidak pernah galeri; manifest **tidak** mendeklarasikan izin `CAMERA` (bila dideklarasikan dan belum diberi, intent kamera melempar `SecurityException`). Jurnal di `<filesDir>/journal/`; `android:allowBackup="false"`; foto tidak pernah dikirim ke mana pun.
+- Foto: hanya `MediaStore.ACTION_IMAGE_CAPTURE` ke `<filesDir>/capture/pending.jpg` lewat `FileProvider` (authority `id.pray1st.app.files`); tidak pernah galeri; manifest **tidak** mendeklarasikan izin `CAMERA` (bila dideklarasikan dan belum diberi, intent kamera melempar `SecurityException`). Jurnal di `<filesDir>/journal/`; `android:allowBackup="false"`; foto tidak pernah dikirim ke mana pun.
 - Tunable baru ada di `crates/android-bridge/config/android.toml` (di-embed `include_str!`, divalidasi semua angka > 0 saat load) — bukan literal di logika. Kotlin mendapat nilai yang ia perlukan lewat JNI (`Native.locationRequest()`), tidak menyalin angka.
 - Teks UI dalam bahasa Indonesia yang polos dan mudah dibaca; string persis yang ditetapkan rencana ini ditulis dalam test.
-- Log: Rust pakai tag `Prayer` (android_logger, level Info), Kotlin pakai tag `PrayerKt`. Baris log yang disebut di langkah verifikasi wajib persis.
+- Log: Rust pakai tag `Pray1st` (android_logger, level Info), Kotlin pakai tag `Pray1stKt`. Baris log yang disebut di langkah verifikasi wajib persis.
 - Di luar cakupan: akun, OTP email, QR, sinkron, backend (Rencana 4); desktop (Rencana 3); iOS. Tidak ada R8/minify (nama kelas JNI harus utuh).
 
 ### Lingkungan dan perintah perangkat (dipakai semua task)
@@ -39,7 +39,7 @@ export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370
 export ANDROID_JAR=$ANDROID_HOME/platforms/android-35/android.jar
 export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/build-tools/35.0.0:$PATH
 rustup target add aarch64-linux-android x86_64-linux-android   # sekali
-PKG=id.prayerreminder.app
+PKG=id.pray1st.app
 APK=apps/android/app/build/outputs/apk/debug/app-debug.apk
 SHOTS=apps/android/build/shots && mkdir -p $SHOTS
 ```
@@ -48,7 +48,7 @@ SHOTS=apps/android/build/shots && mkdir -p $SHOTS
 - Pasang + jalankan: `(cd apps/android && ./gradlew assembleDebug) && adb install -r $APK && adb shell am start -n $PKG/android.app.NativeActivity`
 - Aksesibilitas: `adb shell settings put secure enabled_accessibility_services $PKG/$PKG.LockService && adb shell settings put secure accessibility_enabled 1`
 - Hook debug (hanya build debug, Task 2): `adb shell am broadcast -n $PKG/.DebugReceiver --es loc -6.2088,106.8456` (set lokasi Jakarta) dan `--es jump <lock|prelock|proof|end|reset|+N|-N>` (geser jam bridge).
-- Log: `adb logcat -c` sebelum langkah, `adb logcat -d -s Prayer:V PrayerKt:V` sesudahnya. Layar: `adb exec-out screencap -p > $SHOTS/<nama>.png`. Aktivitas depan: `adb shell dumpsys activity activities | grep -E "mResumedActivity|ResumedActivity" | head -1`.
+- Log: `adb logcat -c` sebelum langkah, `adb logcat -d -s Pray1st:V Pray1stKt:V` sesudahnya. Layar: `adb exec-out screencap -p > $SHOTS/<nama>.png`. Aktivitas depan: `adb shell dumpsys activity activities | grep -E "mResumedActivity|ResumedActivity" | head -1`.
 
 ## Review Focus
 
@@ -79,16 +79,16 @@ crates/android-bridge/
   src/history.rs        baris riwayat                                    (Task 10)
   src/onboarding.rs     baris izin                                       (Task 11)
   src/android/mod.rs    logger, glue                                     (Task 2)
-  src/android/exports.rs  semua fungsi JNI Java_id_prayerreminder_app_Native_*
+  src/android/exports.rs  semua fungsi JNI Java_id_pray1st_app_Native_*
   src/android/ui.rs     android_main, Timer, sambungan Slint
   src/android/shell.rs  panggilan Rust→Kotlin Shell.* via class loader Activity
 apps/android/  (gradlew + wrapper disalin dari spike; settings/build.gradle.kts; gradle.properties; .gitignore)
   app/build.gradle.kts, app/src/main/AndroidManifest.xml, res/{values/strings.xml, xml/*, drawable/*}
-  app/src/main/java/id/prayerreminder/app/
+  app/src/main/java/id/pray1st/app/
     PrayerApp.kt Native.kt Shell.kt LockService.kt RuntimeAllow.kt CaptureActivity.kt
     Net.kt Locator.kt PrayerService.kt Alarms.kt BootReceiver.kt AdminReceiver.kt
   app/src/debug/{AndroidManifest.xml, java/.../DebugReceiver.kt}
-  app/src/test/java/id/prayerreminder/app/RuntimeAllowTest.kt
+  app/src/test/java/id/pray1st/app/RuntimeAllowTest.kt
 ```
 
 ---
@@ -183,9 +183,9 @@ fn runtime_allowed_fail_open_on_store_error() {
 }
 ```
 
-- [ ] **Step 2: Jalankan** `cargo test -p prayer-core` → FAIL (method/tipe belum ada).
+- [ ] **Step 2: Jalankan** `cargo test -p pray1st-core` → FAIL (method/tipe belum ada).
 - [ ] **Step 3: Implementasi** sesuai Interfaces. `is_app_locked` memakai `app_rule` lebih dulu; sisanya (fase, grace, daftar izin) tidak berubah.
-- [ ] **Step 4: Jalankan** `cargo test -p prayer-core && cargo clippy -p prayer-core --all-targets -- -D warnings` → PASS, bersih (semua test lama tetap lulus).
+- [ ] **Step 4: Jalankan** `cargo test -p pray1st-core && cargo clippy -p pray1st-core --all-targets -- -D warnings` → PASS, bersih (semua test lama tetap lulus).
 - [ ] **Step 5: Commit** `git add crates/core && git commit -m "feat(core): runtime allow-list, AppRule, settings publik untuk shell Android"`
 
 ---
@@ -195,23 +195,23 @@ fn runtime_allowed_fail_open_on_store_error() {
 **Files:**
 - Modify: `Cargo.toml` root (member `crates/android-bridge`; `[profile.release]` sesuai Global Constraints)
 - Create: `crates/android-bridge/{Cargo.toml, build.rs, config/android.toml}`, `src/{lib.rs, config.rs, clock.rs, app.rs, testsupport.rs}`, `src/android/{mod.rs, exports.rs, ui.rs}`, `ui/app.slint`
-- Create: `apps/android/{settings.gradle.kts, build.gradle.kts, gradle.properties, .gitignore}`, wrapper (`git show spike/android:spikes/android/gradlew > apps/android/gradlew` + `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`, `gradle-wrapper.properties`; `chmod +x gradlew`), `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `res/values/strings.xml`, `res/drawable/ic_launcher.xml` (vector sederhana), `java/id/prayerreminder/app/{PrayerApp.kt, Native.kt}`, `app/src/debug/AndroidManifest.xml`, `app/src/debug/java/id/prayerreminder/app/DebugReceiver.kt`
+- Create: `apps/android/{settings.gradle.kts, build.gradle.kts, gradle.properties, .gitignore}`, wrapper (`git show spike/android:spikes/android/gradlew > apps/android/gradlew` + `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`, `gradle-wrapper.properties`; `chmod +x gradlew`), `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `res/values/strings.xml`, `res/drawable/ic_launcher.xml` (vector sederhana), `java/id/pray1st/app/{PrayerApp.kt, Native.kt}`, `app/src/debug/AndroidManifest.xml`, `app/src/debug/java/id/pray1st/app/DebugReceiver.kt`
 
 **Interfaces:**
 - Consumes: `Engine`, `Config`, `Store`, `DeviceIdentity { kind: Primary }`, `LockPhase`, `Snapshot`, `HttpGet` (core)
 - Produces (Rust):
-  - `config.rs`: `pub struct AndroidConfig { pub ui: UiConfig, pub debug: DebugConfig }`, `pub struct UiConfig { pub tick_ms: u64 }`, `pub struct DebugConfig { pub jump_margin_secs: i64 }`; `AndroidConfig::embedded() -> AndroidConfig`; `AndroidConfig::from_toml_str(s: &str) -> Result<AndroidConfig, prayer_core::config::ConfigError>` (semua angka > 0). Isi awal `android.toml`: `[ui] tick_ms = 1000`, `[debug] jump_margin_secs = 30`.
+  - `config.rs`: `pub struct AndroidConfig { pub ui: UiConfig, pub debug: DebugConfig }`, `pub struct UiConfig { pub tick_ms: u64 }`, `pub struct DebugConfig { pub jump_margin_secs: i64 }`; `AndroidConfig::embedded() -> AndroidConfig`; `AndroidConfig::from_toml_str(s: &str) -> Result<AndroidConfig, pray1st_core::config::ConfigError>` (semua angka > 0). Isi awal `android.toml`: `[ui] tick_ms = 1000`, `[debug] jump_margin_secs = 30`.
   - `clock.rs`: `pub struct Clock` (offset ms di `AtomicI64`) dengan `new() -> Clock`, `now(&self) -> DateTime<Utc>`, `shift(&self, by: chrono::Duration)`, `reset(&self)`, `to_real(&self, t: DateTime<Utc>) -> DateTime<Utc>` (= `t − offset`); `pub enum DebugJump { By(chrono::Duration), Reset }`; `pub fn debug_target(snap: &Snapshot, now: DateTime<Utc>, cmd: &str, margin: chrono::Duration) -> Option<DebugJump>` — `lock` → `countdown.until_lock + margin`; `prelock` → `until_lock − margin`; `proof` → ke `prayer_start + margin` (fase `Locked`) atau `countdown.prayer_at + margin` (fase `Free`); `end` → `Locked.end + margin`; `reset` → `Reset`; `+N`/`-N` → N detik; selain itu/target tidak ada → `None`.
   - `app.rs`: `pub struct App { pub cfg: AndroidConfig, pub core_cfg: Config, pub files: PathBuf, pub clock: Clock, engine: Mutex<Engine> }`; `App::new(files: &Path, device_id: &str, http: Box<dyn HttpGet>, now: DateTime<Utc>) -> Result<App, StoreError>` (DB `files/prayer.db`, `Config::embedded()`); `App::engine(&self) -> MutexGuard<'_, Engine>` (tahan racun); `App::now(&self) -> DateTime<Utc>`; `pub static APP: OnceLock<App>`; `pub fn app() -> Option<&'static App>`; `pub fn lock_decision(r: Option<Result<bool, StoreError>>) -> bool` (`None`→false, `Some(Err)`→true, `Some(Ok(b))`→b).
   - `view.rs` belum ada; `Screen` didefinisikan di Task 3.
-- Produces (JNI, `object Native` di `Native.kt`, `init { System.loadLibrary("prayer_android") }`; simbol Rust `Java_id_prayerreminder_app_Native_<nama>`):
+- Produces (JNI, `object Native` di `Native.kt`, `init { System.loadLibrary("pray1st_android") }`; simbol Rust `Java_id_pray1st_app_Native_<nama>`):
   - `external fun init(filesDir: String, deviceId: String)` — `android_logger` init, `APP.set(App::new(..., Box::new(OfflineHttp), clock now))` sekali; log `engine ready device=<id> region=<key|none>` atau `engine init failed: <err>`. Panic → log saja.
   - `external fun isAppLocked(pkg: String): Boolean` — `lock_decision(app().map(|a| a.engine().is_app_locked(&pkg, a.now())))`; log `isAppLocked(<pkg>) -> <bool>`; panic → `true`.
   - `external fun setLocation(lat: Double, lon: Double)` — log `location <lat>,<lon> -> changed <Region::key>` / `location <lat>,<lon> -> unchanged` / `location rejected: <err>`.
   - `external fun debugJump(cmd: String): String` — terapkan `debug_target` ke `app.clock`; log & kembalikan `debug jump=<cmd> offset=<detik>s now=<rfc3339>` (atau `debug jump=<cmd> ignored`).
   - Sementara (diganti Task 6): `struct OfflineHttp` di `android/mod.rs` yang selalu `Err` — sama seperti `NoHttp` spike.
-- Produces (Kotlin): `PrayerApp : Application` (`onCreate`: `Native.init(filesDir.absolutePath, Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID))`); `DebugReceiver` (extra `loc` → `Native.setLocation`, extra `jump` → `Native.debugJump`; log hasilnya `PrayerKt`).
-- Produces (Slint `ui/app.slint`): `export enum Screen { home, lock, settings, history, onboarding }`; `export component AppWindow inherits Window { in property <Screen> screen; in property <string> status; }` — sementara hanya teks judul "Pengingat Sholat" + `status`.
+- Produces (Kotlin): `PrayerApp : Application` (`onCreate`: `Native.init(filesDir.absolutePath, Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID))`); `DebugReceiver` (extra `loc` → `Native.setLocation`, extra `jump` → `Native.debugJump`; log hasilnya `Pray1stKt`).
+- Produces (Slint `ui/app.slint`): `export enum Screen { home, lock, settings, history, onboarding }`; `export component AppWindow inherits Window { in property <Screen> screen; in property <string> status; }` — sementara hanya teks judul "Pray1st" + `status`.
 
 - [ ] **Step 1: Test gagal (host)**
 
@@ -258,10 +258,10 @@ fn runtime_allowed_fail_open_on_store_error() {
 }
 ```
 
-`testsupport.rs`: `phone_engine() -> Engine` (Store in-memory, `FakeHttp::with(MQ_URL, include_str!("../../core/tests/fixtures/myquran_1301_2026_12.json"))`, Primary `"phone"`, `set_location(-6.2088, 106.8456, wib(1,0,0))`), `jakarta_app(dir: &Path) -> App` (sama, lewat `App::new` + `engine().set_location`), `temp_dir(name: &str) -> PathBuf` (`std::env::temp_dir()/prayer-android-<name>`, dihapus lalu dibuat ulang). Dev-dependency: `prayer-core = { path = "../core", features = ["testutil"] }` (`wib`, `FakeHttp`, `textured_jpeg`, `black_jpeg`).
+`testsupport.rs`: `phone_engine() -> Engine` (Store in-memory, `FakeHttp::with(MQ_URL, include_str!("../../core/tests/fixtures/myquran_1301_2026_12.json"))`, Primary `"phone"`, `set_location(-6.2088, 106.8456, wib(1,0,0))`), `jakarta_app(dir: &Path) -> App` (sama, lewat `App::new` + `engine().set_location`), `temp_dir(name: &str) -> PathBuf` (`std::env::temp_dir()/pray1st-android-<name>`, dihapus lalu dibuat ulang). Dev-dependency: `pray1st-core = { path = "../core", features = ["testutil"] }` (`wib`, `FakeHttp`, `textured_jpeg`, `black_jpeg`).
 
-- [ ] **Step 2: Jalankan** `cargo test -p prayer-android` → FAIL (modul belum ada).
-- [ ] **Step 3: Implementasi modul host** (`config`, `clock`, `app`, `testsupport`) sesuai Interfaces → `cargo test -p prayer-android` PASS; `cargo test --workspace` tetap PASS.
+- [ ] **Step 2: Jalankan** `cargo test -p pray1st-android` → FAIL (modul belum ada).
+- [ ] **Step 3: Implementasi modul host** (`config`, `clock`, `app`, `testsupport`) sesuai Interfaces → `cargo test -p pray1st-android` PASS; `cargo test --workspace` tetap PASS.
 - [ ] **Step 4: Implementasi glue Android** — `android/exports.rs` (4 fungsi JNI di atas, tiap badan dalam `catch_unwind`), `android/ui.rs` (`#[unsafe(no_mangle)] fn android_main(app: slint::android::AndroidApp)`: `slint::android::init(app)`, `AppWindow::new()`, `slint::Timer` berulang tiap `cfg.ui.tick_ms` yang memasang `status = "<Free|Locked <Sholat>> | <Region::key|none>"` dari `snapshot`; App tidak ada → `status = "Gagal membuka data aplikasi"`). `snapshot` `Err` → log `snapshot failed: <err>`, tampilan lama dipertahankan.
 - [ ] **Step 5: Proyek Gradle** — salin pola spike (AGP 8.5.2, Kotlin 2.0.21, JDK 17) dengan nilai Global Constraints; `gradle.properties` + `android.suppressUnsupportedCompileSdk=35`; task `cargoNdk` (Exec) seperti Global Constraints, `tasks.named("preBuild") { dependsOn(cargoNdk) }`. Manifest:
 
@@ -271,7 +271,7 @@ fn runtime_allowed_fail_open_on_store_error() {
   <activity android:name="android.app.NativeActivity" android:exported="true"
       android:launchMode="singleTask"
       android:configChanges="orientation|screenSize|keyboardHidden">
-    <meta-data android:name="android.app.lib_name" android:value="prayer_android" />
+    <meta-data android:name="android.app.lib_name" android:value="pray1st_android" />
     <intent-filter><action android:name="android.intent.action.MAIN" />
       <category android:name="android.intent.category.LAUNCHER" /></intent-filter>
   </activity>
@@ -284,15 +284,15 @@ Manifest debug menambah `<receiver android:name=".DebugReceiver" android:exporte
 
 ```sh
 (cd apps/android && ./gradlew assembleDebug) && adb install -r $APK
-ls apps/android/app/src/main/jniLibs/{arm64-v8a,x86_64}/libprayer_android.so   # dua-duanya ada
+ls apps/android/app/src/main/jniLibs/{arm64-v8a,x86_64}/libpray1st_android.so   # dua-duanya ada
 adb logcat -c && adb shell am start -n $PKG/android.app.NativeActivity
 adb shell am broadcast -n $PKG/.DebugReceiver --es loc -6.2088,106.8456
 adb shell am broadcast -n $PKG/.DebugReceiver --es jump lock
-adb logcat -d -s Prayer:V PrayerKt:V
+adb logcat -d -s Pray1st:V Pray1stKt:V
 adb exec-out screencap -p > $SHOTS/t2.png
 ```
 
-Expected log berisi `engine ready device=` , `location -6.2088,106.8456 -> changed ID:1301` (atau `-> unchanged` bila sudah pernah), `debug jump=lock offset=`; `t2.png` menampilkan "Pengingat Sholat" dan status `Locked … | ID:1301` (dalam ≤1 detik setelah jump). Bila jendela berikutnya tidak punya `until_lock` (mis. sedang terkunci), log berisi `debug jump=lock ignored` — pakai `--es jump end` dulu.
+Expected log berisi `engine ready device=` , `location -6.2088,106.8456 -> changed ID:1301` (atau `-> unchanged` bila sudah pernah), `debug jump=lock offset=`; `t2.png` menampilkan "Pray1st" dan status `Locked … | ID:1301` (dalam ≤1 detik setelah jump). Bila jendela berikutnya tidak punya `until_lock` (mis. sedang terkunci), log berisi `debug jump=lock ignored` — pakai `--es jump end` dulu.
 
 - [ ] **Step 7: Commit** `git add Cargo.toml Cargo.lock crates/android-bridge apps/android && git commit -m "feat(android): kerangka bridge, proyek Gradle satu pintu build, hook debug"`
 
@@ -301,7 +301,7 @@ Expected log berisi `engine ready device=` , `location -6.2088,106.8456 -> chang
 ### Task 3: Layar kunci + bukti foto dari NativeActivity
 
 **Files:**
-- Create: `crates/android-bridge/src/{view.rs, proof.rs}`, `src/android/shell.rs`, `ui/lock.slint`, `apps/android/app/src/main/java/id/prayerreminder/app/{Shell.kt, CaptureActivity.kt}`, `res/xml/file_paths.xml`
+- Create: `crates/android-bridge/src/{view.rs, proof.rs}`, `src/android/shell.rs`, `ui/lock.slint`, `apps/android/app/src/main/java/id/pray1st/app/{Shell.kt, CaptureActivity.kt}`, `res/xml/file_paths.xml`
 - Modify: `app.rs`, `android/exports.rs`, `android/ui.rs`, `ui/app.slint`, `AndroidManifest.xml`, `app/build.gradle.kts` (`implementation("androidx.core:core:1.13.1")`)
 
 **Interfaces:**
@@ -326,7 +326,7 @@ Expected log berisi `engine ready device=` , `location -6.2088,106.8456 -> chang
   - `App::proof_message(&self, now) -> String` — `Accepted` → `"Alhamdulillah, tercatat tepat waktu."`, `Rejected(m)` → `m`, `Cancelled` → `"Foto dibatalkan. Ketuk “Foto bukti sholat” bila sudah siap."`, tidak ada outcome tetapi `capture_timed_out` → `"Kamera belum kembali. Ketuk “Foto bukti sholat” untuk mencoba lagi."`, selain itu `""`
   - `android.toml` + `[ui] thumb_px = 160` (field `UiConfig::thumb_px: u32`); grace = `core_cfg.apps.photo_capture_grace_secs`
 - Produces (JNI): `external fun submitPhoto(path: String, jamak: Boolean): String` (`""` bila diterima, selain itu pesan; panic → `"Gagal menyimpan bukti. Coba lagi."`), `external fun captureCancelled()`
-- Produces (Rust→Kotlin, `shell.rs`): `pub fn call_shell(app: &AndroidApp, method: &str, sig: &str, args: &[JValue]) -> jni::errors::Result<JValueOwned>` — `JavaVM::from_raw(app.vm_as_ptr())`, attach, activity = `JObject::from_raw(app.activity_as_ptr())`, kelas dimuat lewat `activity.getClassLoader().loadClass("id.prayerreminder.app.Shell")` (**bukan** `FindClass`: di thread `android_main` FindClass memakai class loader sistem dan tidak menemukan kelas aplikasi), lalu `call_static_method` dengan activity sebagai argumen pertama. `pub fn start_capture(app: &AndroidApp, jamak: bool)` → `Shell.startCapture(Landroid/app/Activity;Z)V`.
+- Produces (Rust→Kotlin, `shell.rs`): `pub fn call_shell(app: &AndroidApp, method: &str, sig: &str, args: &[JValue]) -> jni::errors::Result<JValueOwned>` — `JavaVM::from_raw(app.vm_as_ptr())`, attach, activity = `JObject::from_raw(app.activity_as_ptr())`, kelas dimuat lewat `activity.getClassLoader().loadClass("id.pray1st.app.Shell")` (**bukan** `FindClass`: di thread `android_main` FindClass memakai class loader sistem dan tidak menemukan kelas aplikasi), lalu `call_static_method` dengan activity sebagai argumen pertama. `pub fn start_capture(app: &AndroidApp, jamak: bool)` → `Shell.startCapture(Landroid/app/Activity;Z)V`.
 - Produces (Kotlin): `object Shell { @JvmStatic fun startCapture(activity: Activity, jamak: Boolean) }` — `Intent(activity, CaptureActivity::class.java).putExtra("jamak", jamak).addFlags(FLAG_ACTIVITY_NEW_TASK or FLAG_ACTIVITY_CLEAR_TASK)`.
   `CaptureActivity : Activity` (manifest: `android:theme="@android:style/Theme.Translucent.NoTitleBar"`, `android:taskAffinity=""`, `android:excludeFromRecents="true"`, `exported="false"`): `onCreate` hanya bila `savedInstanceState == null` → hapus `capture/pending.jpg` lama, `FileProvider.getUriForFile(this, "$packageName.files", file)`, `ACTION_IMAGE_CAPTURE` + `EXTRA_OUTPUT` + flag grant read/write, `startActivityForResult`; tidak ada kamera → `Native.captureCancelled()`, `finish()`. `onActivityResult`: `RESULT_OK` dan file > 0 byte → di thread latar `Native.submitPhoto(path, intent.getBooleanExtra("jamak", false))`; selain itu `Native.captureCancelled()`; lalu `startActivity` NativeActivity (`setClassName(packageName, "android.app.NativeActivity")`, `FLAG_ACTIVITY_NEW_TASK`) dan `finish()`.
   Manifest: `<provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">` + meta `@xml/file_paths` (`<files-path name="capture" path="capture/" />` saja); `<queries><intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent></queries>`.
@@ -417,8 +417,8 @@ Expected log berisi `engine ready device=` , `location -6.2088,106.8456 -> chang
 }
 ```
 
-- [ ] **Step 2: Jalankan** `cargo test -p prayer-android` → FAIL.
-- [ ] **Step 3: Implementasi** `view.rs`, `proof.rs`, tambahan `App` → `cargo test -p prayer-android` PASS.
+- [ ] **Step 2: Jalankan** `cargo test -p pray1st-android` → FAIL.
+- [ ] **Step 3: Implementasi** `view.rs`, `proof.rs`, tambahan `App` → `cargo test -p pray1st-android` PASS.
 - [ ] **Step 4: Implementasi glue** — `shell.rs`, JNI `submitPhoto`/`captureCancelled`, `ui.rs`: `Cell<Screen>` "diminta" (awal `Home`), tiap tick `screen_for` + `lock_view` + `proof_message` → properti; `take-photo(jamak)` → `app.begin_capture(now)` lalu `shell::start_capture`; `back-pressed` → `back_action` (`GoHome` mengubah layar diminta). Kotlin `Shell`, `CaptureActivity`, manifest, `file_paths.xml`.
 - [ ] **Step 5: Verifikasi perangkat** (AVD punya `com.android.camera2` dengan kamera emulasi bertekstur)
 
@@ -430,7 +430,7 @@ adb shell am broadcast -n $PKG/.DebugReceiver --es jump proof; adb exec-out scre
 # ketuk "Foto bukti sholat" (koordinat dari screencap), lalu di kamera:
 adb shell input keyevent KEYCODE_CAMERA
 adb shell uiautomator dump /sdcard/ui.xml && adb shell cat /sdcard/ui.xml | grep -o 'done_button[^>]*bounds="[^"]*"'   # ketuk tengah bounds
-adb logcat -d -s Prayer:V PrayerKt:V | grep -E "capture start|proof ok|proof rejected"
+adb logcat -d -s Pray1st:V Pray1stKt:V | grep -E "capture start|proof ok|proof rejected"
 adb shell run-as $PKG ls files/journal
 ```
 
@@ -447,7 +447,7 @@ Proses mati saat kamera (Review Focus 5): ulangi sampai kamera terbuka, lalu `ad
 ### Task 4: Penegakan — AccessibilityService + runtime allow-list
 
 **Files:**
-- Create: `apps/android/app/src/main/java/id/prayerreminder/app/{LockService.kt, RuntimeAllow.kt}`, `res/xml/accessibility_config.xml`, `app/src/test/java/id/prayerreminder/app/RuntimeAllowTest.kt`
+- Create: `apps/android/app/src/main/java/id/pray1st/app/{LockService.kt, RuntimeAllow.kt}`, `res/xml/accessibility_config.xml`, `app/src/test/java/id/pray1st/app/RuntimeAllowTest.kt`
 - Modify: `android/exports.rs`, `AndroidManifest.xml`, `res/values/strings.xml`, `app/build.gradle.kts` (`testImplementation("junit:junit:4.13.2")`), `DebugReceiver.kt` (setelah jump/loc panggil `LockService.instance?.recheck()`)
 
 **Interfaces:**
@@ -455,7 +455,7 @@ Proses mati saat kamera (Review Focus 5): ulangi sampai kamera terbuka, lalu `ad
 - Produces (JNI): `external fun setRuntimeAllowed(pkgs: Array<String>)` (log `runtime allowed: <n> pkgs [<daftar>]`), `external fun setRuntimeCameraApps(pkgs: Array<String>)` (log `runtime camera: [<daftar>]`)
 - Produces (Kotlin):
   - `object RuntimeAllow` — fungsi murni `fun allowList(ownPkg: String, homePkgs: List<String>, imePkgs: List<String>): Array<String>` (gabungan tanpa duplikat: `ownPkg`, `"com.android.systemui"`, `"android"` (menu daya/dialog sistem), semua launcher, semua IME) dan `fun overlays(imePkgs: List<String>): Set<String>` (IME + `"com.android.systemui"`); pembungkus Android `fun collect(ctx: Context): Array<String>` (`queryIntentActivities(Intent(ACTION_MAIN).addCategory(CATEGORY_HOME), 0)` — semua launcher, termasuk FallbackHome Settings yang tetap terkunci karena `never_allowed`; IME dari `InputMethodManager.enabledInputMethodList`), `fun cameras(ctx: Context): Array<String>` (`queryIntentActivities(Intent(MediaStore.ACTION_IMAGE_CAPTURE), 0)`), `fun push(ctx: Context)` (memanggil dua JNI di atas).
-  - `class LockService : AccessibilityService` — `companion object { @Volatile var instance: LockService? }`; `onServiceConnected`: `instance = this`, `RuntimeAllow.push(this)`, log `PrayerKt: guard connected`; `onAccessibilityEvent`: hanya `TYPE_WINDOW_STATE_CHANGED`, abaikan paket sendiri, `lastPkg = pkg` kecuali `pkg in overlays` (agar pemeriksaan ulang saat kunci mulai menilai aplikasi di bawah shade/keyboard), lalu `if (Native.isAppLocked(pkg)) showLockScreen(pkg)`; `fun recheck()` = `lastPkg?.let { if (Native.isAppLocked(it)) showLockScreen(it) }`; `showLockScreen(pkg)`: `startActivity(Intent().setClassName(packageName, "android.app.NativeActivity").addFlags(FLAG_ACTIVITY_NEW_TASK or FLAG_ACTIVITY_REORDER_TO_FRONT))` + log `lock: <pkg> -> lock screen`; exception → `performGlobalAction(GLOBAL_ACTION_HOME)` + log `lock: <pkg> -> HOME`; `onDestroy`/`onUnbind` → `instance = null`.
+  - `class LockService : AccessibilityService` — `companion object { @Volatile var instance: LockService? }`; `onServiceConnected`: `instance = this`, `RuntimeAllow.push(this)`, log `Pray1stKt: guard connected`; `onAccessibilityEvent`: hanya `TYPE_WINDOW_STATE_CHANGED`, abaikan paket sendiri, `lastPkg = pkg` kecuali `pkg in overlays` (agar pemeriksaan ulang saat kunci mulai menilai aplikasi di bawah shade/keyboard), lalu `if (Native.isAppLocked(pkg)) showLockScreen(pkg)`; `fun recheck()` = `lastPkg?.let { if (Native.isAppLocked(it)) showLockScreen(it) }`; `showLockScreen(pkg)`: `startActivity(Intent().setClassName(packageName, "android.app.NativeActivity").addFlags(FLAG_ACTIVITY_NEW_TASK or FLAG_ACTIVITY_REORDER_TO_FRONT))` + log `lock: <pkg> -> lock screen`; exception → `performGlobalAction(GLOBAL_ACTION_HOME)` + log `lock: <pkg> -> HOME`; `onDestroy`/`onUnbind` → `instance = null`.
   - Manifest: service seperti spike (`BIND_ACCESSIBILITY_SERVICE`, meta `@xml/accessibility_config`: `typeWindowStateChanged`, `feedbackGeneric`, `notificationTimeout=100`, `canRetrieveWindowContent=false`, `description=@string/a11y_desc`); `<queries>` + `<intent><action MAIN/><category HOME/></intent>` + `<intent><action android:name="android.view.InputMethod" /></intent>`.
   - `strings.xml`: `a11y_desc` = "Mengunci aplikasi yang kamu pilih saat waktu sholat. Tidak membaca isi layar, ketikan, atau pesan."
 
@@ -463,10 +463,10 @@ Proses mati saat kamera (Review Focus 5): ulangi sampai kamera terbuka, lalu `ad
 
 ```kotlin
 @Test fun allowListHasSelfSystemUiPowerMenuLaunchersAndImes() {
-    val l = RuntimeAllow.allowList("id.prayerreminder.app",
+    val l = RuntimeAllow.allowList("id.pray1st.app",
         listOf("com.google.android.apps.nexuslauncher", "com.android.settings"),
         listOf("com.google.android.inputmethod.latin"))
-    assertTrue(l.containsAll(listOf("id.prayerreminder.app", "com.android.systemui", "android",
+    assertTrue(l.containsAll(listOf("id.pray1st.app", "com.android.systemui", "android",
         "com.google.android.apps.nexuslauncher", "com.google.android.inputmethod.latin")))
 }
 @Test fun allowListHasNoDuplicates() {
@@ -495,10 +495,10 @@ adb shell am start -a android.settings.SETTINGS                                 
 adb shell input keyevent KEYCODE_HOME                                           # launcher
 adb shell am start -a android.intent.action.DIAL                                # Telepon (selalu boleh)
 adb shell input keyevent --longpress KEYCODE_POWER; adb shell input keyevent KEYCODE_BACK   # menu daya
-adb logcat -d -s Prayer:V PrayerKt:V
+adb logcat -d -s Pray1st:V Pray1stKt:V
 ```
 
-Expected: log `runtime allowed: <n> pkgs [` memuat `com.google.android.apps.nexuslauncher`, `com.android.systemui`, `android`, dan IME dari `adb shell ime list -s`; `runtime camera: [` memuat `com.android.camera2`; `lock: com.android.chrome -> lock screen` dan `lock: com.android.settings -> lock screen`; aktivitas depan setelah Chrome = `id.prayerreminder.app/android.app.NativeActivity`; setelah HOME aktivitas depan = launcher dan **tidak ada** baris `lock: com.google.android.apps.nexuslauncher`; tidak ada `lock:` untuk dialer, `com.android.systemui`, `android`. Manual: di Telepon ketuk kolom cari → keyboard muncul, tidak ada layar kunci (screencap `$SHOTS/t4-ime.png`). Lalu `--es jump end` → buka Chrome lagi → tidak ada `lock:` baru. Grace kamera: jump `lock`+`proof`, ketuk foto → kamera tetap terbuka (tidak ada `lock: com.android.camera2`).
+Expected: log `runtime allowed: <n> pkgs [` memuat `com.google.android.apps.nexuslauncher`, `com.android.systemui`, `android`, dan IME dari `adb shell ime list -s`; `runtime camera: [` memuat `com.android.camera2`; `lock: com.android.chrome -> lock screen` dan `lock: com.android.settings -> lock screen`; aktivitas depan setelah Chrome = `id.pray1st.app/android.app.NativeActivity`; setelah HOME aktivitas depan = launcher dan **tidak ada** baris `lock: com.google.android.apps.nexuslauncher`; tidak ada `lock:` untuk dialer, `com.android.systemui`, `android`. Manual: di Telepon ketuk kolom cari → keyboard muncul, tidak ada layar kunci (screencap `$SHOTS/t4-ime.png`). Lalu `--es jump end` → buka Chrome lagi → tidak ada `lock:` baru. Grace kamera: jump `lock`+`proof`, ketuk foto → kamera tetap terbuka (tidak ada `lock: com.android.camera2`).
 
 - [ ] **Step 5: Commit** `git add apps/android crates/android-bridge && git commit -m "feat(android): penegak AccessibilityService dengan runtime allow-list launcher/IME/SystemUI"`
 
@@ -569,7 +569,7 @@ Expected: log `runtime allowed: <n> pkgs [` memuat `com.google.android.apps.nexu
 ### Task 6: Jaringan tanpa memblokir — `DeferredHttp`
 
 **Files:**
-- Create: `crates/android-bridge/src/net.rs`, `apps/android/app/src/main/java/id/prayerreminder/app/Net.kt`
+- Create: `crates/android-bridge/src/net.rs`, `apps/android/app/src/main/java/id/pray1st/app/Net.kt`
 - Modify: `config.rs` + `android.toml` (`[schedule] retry_failed_after_mins = 15` → `RefreshConfig { retry_failed_after_mins: i64 }` di field `AndroidConfig::schedule`), `app.rs`, `android/exports.rs` (ganti `OfflineHttp` dengan `DeferredHttp::spawn(Box::new(UreqHttp::new(core_cfg.schedule.http_timeout_secs)), ...)` dan simpan klon di `static NET: OnceLock<DeferredHttp>`), `PrayerApp.kt`, `AndroidManifest.xml` (`INTERNET`, `ACCESS_NETWORK_STATE`)
 
 **Interfaces:**
@@ -644,7 +644,7 @@ Expected: `fetch ok https://api.myquran.com/v2/sholat/jadwal/1301/<yyyy>/<mm>` l
 ### Task 7: Lokasi lewat `LocationManager`
 
 **Files:**
-- Create: `apps/android/app/src/main/java/id/prayerreminder/app/Locator.kt`
+- Create: `apps/android/app/src/main/java/id/pray1st/app/Locator.kt`
 - Modify: `config.rs` + `android.toml` (`[location] min_interval_mins = 15` → `LocationTuning { min_interval_mins: i64 }`), `android/exports.rs`, `PrayerApp.kt`, `AndroidManifest.xml` (`ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`)
 
 **Interfaces:**
@@ -680,7 +680,7 @@ Expected: `location -6.2088,106.8456 -> changed ID:1301` (atau `unchanged` bila 
 **Keputusan:** Foreground service tipe `specialUse` hanya memegang notifikasi berjalan (dan menjaga proses hidup); countdown di notifikasi memakai chronometer bawaan (`setUsesChronometer(true)` + `setChronometerCountDown(true)` + `setWhen(target)`, API 24+) sehingga SystemUI yang berdetak — kita tidak memperbarui notifikasi tiap detik (boros baterai dan dibatasi sistem). Transisi (kunci mulai, waktu masuk, jendela habis, refresh jadwal per jam) dibangunkan oleh `AlarmManager.setExactAndAllowWhileIdle(RTC_WAKEUP)`: menembus Doze dan alarm tepat termasuk pengecualian start-FGS-dari-latar (API 31+). Izin: `SCHEDULE_EXACT_ALARM` (`maxSdkVersion="32"`, diberikan default di 31–32) + `USE_EXACT_ALARM` (33+, tidak bisa dicabut; boleh untuk APK sideload); bila `canScheduleExactAlarms()` false → `setAndAllowWhileIdle` + log. Tipe `specialUse` (bukan `dataSync` yang dibatasi 6 jam di API 35; `specialUse` tidak termasuk tipe yang dilarang start dari `BOOT_COMPLETED` di API 35). Membawa lock screen ke depan saat kunci mulai dilakukan oleh `LockService.recheck()` (layanan aksesibilitas yang terikat sistem boleh memulai Activity dari latar; receiver alarm tidak).
 
 **Files:**
-- Create: `apps/android/app/src/main/java/id/prayerreminder/app/{PrayerService.kt, Alarms.kt, BootReceiver.kt}`, `res/drawable/ic_stat.xml`
+- Create: `apps/android/app/src/main/java/id/pray1st/app/{PrayerService.kt, Alarms.kt, BootReceiver.kt}`, `res/drawable/ic_stat.xml`
 - Modify: `view.rs`, `app.rs`, `config.rs` + `android.toml` (`[schedule] refresh_interval_mins = 60` → `RefreshConfig::refresh_interval_mins: i64`), `android/exports.rs`, `PrayerApp.kt` (channel notifikasi `prayer` importance LOW "Pengingat sholat"; `ActivityLifecycleCallbacks.onActivityStarted` → `PrayerService.start`), `DebugReceiver.kt` (setelah jump → `PrayerService.start`), `AndroidManifest.xml`
 
 **Interfaces:**
@@ -689,7 +689,7 @@ Expected: `location -6.2088,106.8456 -> changed ID:1301` (atau `unchanged` bila 
   - `pub struct NotificationView { pub title: String, pub text: String, pub countdown_to: Option<DateTime<Utc>> }`; `pub fn notification_view(snap: &Snapshot, now: DateTime<Utc>, guard_active: bool) -> NotificationView` — `Free`+`until_lock`: title `"Dzuhur 11:45"`, text `"Kunci mulai 11:35 (10 mnt sebelum)"`, countdown ke `lock_start`; `Free` tanpa `until_lock`: title `"Dzuhur 11:45"`, text `"Tidak dikunci (uzur, jamak, atau sudah dibuktikan)"`, countdown ke `prayer_at`; `Locked` belum masuk: `"Kunci aktif — Dzuhur 11:45"`, `"Foto bukti bisa diambil saat waktu masuk"`, countdown ke `prayer_start`; `Locked` sudah masuk: `"Waktunya Dzuhur"`, `"Ketuk untuk foto bukti sholat"`, `None`; tanpa wilayah: `"Menunggu lokasi"`, `"Izinkan lokasi agar jadwal muncul"`, `None`. `guard_active == false` → text diganti `"Penjaga kunci mati — buka aplikasi untuk mengaktifkan"`.
   - `pub fn next_wake(snap: &Snapshot, now: DateTime<Utc>, refresh_every: chrono::Duration) -> DateTime<Utc>` — minimum dari `lock_start` mendatang, `prayer_at`, `Locked.end`, `now + refresh_every`; selalu `> now`.
   - `App::refresh_if_due(&self, now) -> bool` (field `last_refresh: Mutex<Option<DateTime<Utc>>>`) → `refresh_schedules` dan `true` bila belum pernah / sudah ≥ `refresh_interval_mins`, selain itu `false`.
-  - JNI: `external fun onAlarm()` (`refresh_if_due` + `snapshot` yang juga memfinalisasi riwayat), `external fun notificationLines(guardActive: Boolean): Array<String>` (`[title, text]`), `external fun countdownTargetMillis(): Long` (`to_real(countdown_to)` ms, −1 bila `None`), `external fun nextWakeMillis(): Long` (`to_real(next_wake)` ms). Panic → nilai aman (`["Pengingat Sholat",""]`, −1, sekarang+refresh).
+  - JNI: `external fun onAlarm()` (`refresh_if_due` + `snapshot` yang juga memfinalisasi riwayat), `external fun notificationLines(guardActive: Boolean): Array<String>` (`[title, text]`), `external fun countdownTargetMillis(): Long` (`to_real(countdown_to)` ms, −1 bila `None`), `external fun nextWakeMillis(): Long` (`to_real(next_wake)` ms). Panic → nilai aman (`["Pray1st",""]`, −1, sekarang+refresh).
 - Produces (Kotlin):
   - `PrayerService : Service` — `companion fun start(ctx)` (`startForegroundService`, `try/catch` → log `fgs start blocked: <e>` + `Alarms.schedule(ctx, now+1000)`); `onStartCommand`: `ServiceCompat.startForeground(this, 1, notif, FOREGROUND_SERVICE_TYPE_SPECIAL_USE)` (tipe hanya diteruskan di API 34+ oleh ServiceCompat), `Native.onAlarm()`, `RuntimeAllow.push(this)`, bangun notifikasi dari `notificationLines(LockService.instance != null)` + `countdownTargetMillis()` (chronometer hanya bila ≥ 0; tap → PendingIntent `FLAG_IMMUTABLE` ke NativeActivity; `setOngoing(true)`, `setOnlyAlertOnce(true)`), `Alarms.schedule(this, Native.nextWakeMillis())`, `LockService.instance?.recheck()`; `START_STICKY`. Log `fgs started`.
   - `object Alarms { fun schedule(ctx: Context, atMillis: Long) }` — satu `PendingIntent` ke `AlarmReceiver` (diganti tiap jadwal ulang); log `alarm at <ISO-8601>`. `class AlarmReceiver : BroadcastReceiver` → `PrayerService.start`.
@@ -747,7 +747,7 @@ adb shell dumpsys notification --noredact | grep -A2 "android.title" | grep -B1 
 adb shell dumpsys alarm | grep -A3 $PKG
 adb shell am start -a android.intent.action.VIEW -d https://example.com   # Chrome di depan
 # tunggu ±40 dtk (margin 30 dtk) tanpa input
-adb logcat -d -s Prayer:V PrayerKt:V | grep -E "alarm at|fgs started|lock: com.android.chrome"
+adb logcat -d -s Pray1st:V Pray1stKt:V | grep -E "alarm at|fgs started|lock: com.android.chrome"
 ```
 
 Expected: `isForeground=true`; notifikasi berjudul `<Sholat> HH:MM` dengan teks `Kunci mulai HH:MM (10 mnt sebelum)`; `dumpsys alarm` memuat alarm `RTC_WAKEUP` milik `$PKG`; setelah ±30 dtk log `fgs started` (dari alarm) lalu `lock: com.android.chrome -> lock screen` dan judul notifikasi menjadi `Kunci aktif — …`.
@@ -784,9 +784,9 @@ Tidak terverifikasi di AVD ini (catat di commit): izin `POST_NOTIFICATIONS` (33+
     e.set_app_allowed("com.google.android.apps.maps", true, wib(1, 9, 0)).unwrap();
     let installed = [("com.instagram.android", "Instagram"), ("com.whatsapp", "WhatsApp"),
         ("com.android.settings", "Setelan"), ("com.google.android.apps.maps", "maps"),
-        ("com.google.android.apps.nexuslauncher", "Pixel Launcher"), ("id.prayerreminder.app", "Pengingat Sholat")]
+        ("com.google.android.apps.nexuslauncher", "Pixel Launcher"), ("id.pray1st.app", "Pray1st")]
         .map(|(p, l)| (p.to_string(), l.to_string()));
-    let rows = app_rows(&e, &installed, "id.prayerreminder.app").unwrap();
+    let rows = app_rows(&e, &installed, "id.pray1st.app").unwrap();
     let labels: Vec<_> = rows.iter().map(|r| r.label.as_str()).collect();
     assert_eq!(labels, ["Instagram", "maps", "Pixel Launcher", "Setelan", "WhatsApp"]);
     assert_eq!(rows[0].state, AppState::Locked);       assert_eq!(rows[0].note, "Dikunci saat waktu sholat");
@@ -850,14 +850,14 @@ Tidak terverifikasi di AVD ini (catat di commit): izin `POST_NOTIFICATIONS` (33+
 ### Task 11: Onboarding izin, pengungkapan Aksesibilitas, Device Admin
 
 **Files:**
-- Create: `crates/android-bridge/src/onboarding.rs`, `ui/onboarding.slint`, `apps/android/app/src/main/java/id/prayerreminder/app/AdminReceiver.kt`, `res/xml/device_admin.xml` (`<device-admin><uses-policies /></device-admin>` — tanpa kebijakan; aktif saja sudah mencegah uninstall)
+- Create: `crates/android-bridge/src/onboarding.rs`, `ui/onboarding.slint`, `apps/android/app/src/main/java/id/pray1st/app/AdminReceiver.kt`, `res/xml/device_admin.xml` (`<device-admin><uses-policies /></device-admin>` — tanpa kebijakan; aktif saja sudah mencegah uninstall)
 - Modify: `android/ui.rs`, `android/shell.rs`, `Shell.kt`, `ui/home.slint` (banner "Izin belum lengkap — Atur" bila `needs_attention`), `AndroidManifest.xml` (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`; receiver `AdminReceiver` `android:permission="android.permission.BIND_DEVICE_ADMIN"` dengan meta `android.app.device_admin` dan intent-filter `DEVICE_ADMIN_ENABLED`)
 
 **Interfaces:**
 - Produces:
   - `pub const STEPS: [&str; 7] = ["accessibility", "notifications", "location", "background_location", "battery", "device_admin", "app_info"]` (kunci yang juga dipakai `Shell.request`); `pub struct StepRow { pub key: &'static str, pub title: &'static str, pub body: &'static str, pub done: bool, pub button: &'static str }`; `pub fn onboarding_rows(state: &[bool; 6]) -> Vec<StepRow>` (urut 6 izin pertama; `app_info` bukan baris sendiri, melainkan tombol kedua pada baris aksesibilitas); `pub fn needs_attention(state: &[bool; 6]) -> bool` (aksesibilitas atau lokasi belum).
   - Copy persis (baris aksesibilitas = pengungkapan menonjol, tampil **sebelum** pengguna dikirim ke Pengaturan):
-    - title `"Izin Aksesibilitas"`, body: `"Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi mana yang sedang dibuka, supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan tidak mengirim apa pun ke internet. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu ⋮ › Izinkan setelan terbatas, lalu kembali ke sini."`, button `"Saya mengerti, buka Pengaturan Aksesibilitas"`
+    - title `"Izin Aksesibilitas"`, body: `"Pray1st memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi mana yang sedang dibuka, supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan tidak mengirim apa pun ke internet. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu ⋮ › Izinkan setelan terbatas, lalu kembali ke sini."`, button `"Saya mengerti, buka Pengaturan Aksesibilitas"`
     - notifikasi: `"Notifikasi"` / `"Untuk hitung mundur ke sholat dan ke mulai kunci."` / `"Izinkan notifikasi"`
     - lokasi: `"Lokasi"` / `"Untuk memilih jadwal kota/kabupaten yang tepat. Lokasi tidak dikirim ke mana pun kecuali koordinat kasar ke layanan jadwal sholat."` / `"Izinkan lokasi"`
     - lokasi latar: `"Lokasi sepanjang waktu"` / `"Agar jadwal ikut berganti saat kamu bepergian walau aplikasi tidak dibuka. Pilih “Izinkan sepanjang waktu”."` / `"Buka pengaturan lokasi"`
@@ -898,6 +898,7 @@ Tidak terverifikasi di AVD ini (catat di commit): izin `POST_NOTIFICATIONS` (33+
 - Modify: `apps/android/app/build.gradle.kts` (`signingConfigs`, `buildTypes.release`, `splits`, `packaging`, `versionCode = 1`, `versionName = "0.1.0"`)
 
 - [ ] **Step 1: Siapkan keystore (sekali, oleh pengguna)** — `keytool -genkeypair -v -keystore ~/.prayerreminder/release.jks -alias prayer -keyalg RSA -keysize 4096 -validity 10000` dan isi empat properti di `~/.gradle/gradle.properties`.
+  - *Catatan setelah ganti nama ke Pray1st:* keystore rilis yang sudah dibuat tidak diganti. Sertifikatnya tetap ber-CN "Pengingat Sholat" (CN tidak bisa diubah tanpa kunci baru, dan kunci baru memutus pembaruan APK yang sudah terpasang). Path `~/.prayerreminder/release.jks` dan kunci properti `prayer.keystore`, `prayer.keystorePassword`, `prayer.keyAlias`, `prayer.keyPassword` juga sengaja tetap berawalan lama karena tinggal di luar repo.
 - [ ] **Step 2: Bangun** `(cd apps/android && ./gradlew assembleRelease)` → `app/build/outputs/apk/release/app-arm64-v8a-release.apk` dan `app-x86_64-release.apk`.
 - [ ] **Step 3: Periksa**
 
@@ -909,7 +910,7 @@ cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings
 (cd apps/android && ./gradlew :app:testDebugUnitTest)
 ```
 
-Expected: tanda tangan terverifikasi (bukan sertifikat debug); APK arm64 hanya berisi `lib/arm64-v8a/libprayer_android.so`; catat ukuran di pesan commit (spike: 23,8 MB debug tanpa LTO) — bila APK arm64 > 20 MB, jalankan `cargo bloat` dan catat temuan, jangan ubah `panic`.
+Expected: tanda tangan terverifikasi (bukan sertifikat debug); APK arm64 hanya berisi `lib/arm64-v8a/libpray1st_android.so`; catat ukuran di pesan commit (spike: 23,8 MB debug tanpa LTO) — bila APK arm64 > 20 MB, jalankan `cargo bloat` dan catat temuan, jangan ubah `panic`.
 - [ ] **Step 4: Uji asap menyeluruh di emulator** (`adb uninstall $PKG` dulu — tanda tangan debug ≠ rilis; tanpa `DebugReceiver` di rilis, uji dilakukan pada waktu nyata): pasang APK rilis, onboarding semua izin (`pm grant` boleh untuk lokasi), `adb emu geo fix 106.8456 -6.2088`; pastikan: beranda + sumber "Kemenag (myquran)"; notifikasi FGS ada; `dumpsys alarm` punya alarm; bila sedang di dalam jendela kunci nyata: Chrome → layar kunci, Home/keyboard/Telepon bebas, foto bukti → "Alhamdulillah, tercatat tepat waktu.", riwayat menampilkan thumbnail. Bila di luar jendela: atur menit kunci sholat berikutnya agar kunci mulai ≤ 5 menit lagi lewat Pengaturan, lalu tunggu.
 - [ ] **Step 5: Verifikasi API 34–35 (wajib sebelum distribusi, di luar AVD 31)** — di perangkat/emulator API 34+ (`sdkmanager "system-images;android-35;google_apis;arm64-v8a"` bila disetujui pengguna): FGS mulai tanpa `MissingForegroundServiceTypeException`, dialog `POST_NOTIFICATIONS` muncul dari onboarding, alarm tepat terjadwal (`USE_EXACT_ALARM`), toggle Aksesibilitas pada APK yang dipasang dari file manager memerlukan "Izinkan setelan terbatas" sesuai teks pengungkapan. Catat hasilnya di pesan commit.
 - [ ] **Step 6: Commit** `git add apps/android && git commit -m "build(android): APK rilis per-ABI bertanda tangan, uji asap menyeluruh"`

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma node 12:20 "Mihrab, crescent and prayer clock" (docs/design/icon/figma-app-logo-glyph.svg), #F8F7F2, scaled 0.19 and centred so the whole mark sits inside the 66 dp safe circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.19" android:scaleY="0.19" android:translateX="23.6" android:translateY="24.36">
+        <path android:strokeColor="#F8F7F2" android:strokeWidth="22"
+            android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M68,276V199C68,164 89,148 116,135C139,124 154,113 160,98C166,113 181,124 204,135C231,148 252,164 252,199V276H68Z" />
+        <path android:strokeColor="#F8F7F2" android:strokeWidth="22"
+            android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M160,177V215L192,234" />
+        <path android:fillColor="#F8F7F2" android:pathData="M172,31C156,25 140,37 140,51C140,66 156,76 170,69C176,66 180,61 181,56C172,62 160,58 156,49C153,42 159,33 172,31Z" />
+    </group>
+</vector>

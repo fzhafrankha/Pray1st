@@ -1,13 +1,13 @@
-//! Rust -> Kotlin: static calls into `id.prayerreminder.app.Shell` from the `android_main` thread.
+//! Rust -> Kotlin: static calls into `id.pray1st.app.Shell` from the `android_main` thread.
 use std::sync::OnceLock;
 
 use jni::objects::{JBooleanArray, JClass, JObject, JObjectArray, JString, JValue, JValueOwned};
 use jni::{JNIEnv, JavaVM};
 use slint::android::AndroidApp;
 
-use crate::onboarding::{Popup, Prompt};
+use crate::onboarding::Popup;
 
-const SHELL_CLASS: &str = "id.prayerreminder.app.Shell";
+const SHELL_CLASS: &str = "id.pray1st.app.Shell";
 
 /// `'static` so the permanently attached env (and its results) outlive one call.
 static VM: OnceLock<JavaVM> = OnceLock::new();
@@ -173,21 +173,12 @@ fn call_with_strings(
     call_shell(app, method, sig, &args).map(drop)
 }
 
-/// Shows the first-run pop-up of step `key` (`Shell.prompt`); the answer comes back through
-/// `Native.promptAnswer`, and "continue" opens the step's page from Kotlin.
-pub fn prompt(app: &AndroidApp, key: &str, p: &Prompt) {
-    let sig = "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V";
-    let strs = [key, p.title, p.body, p.ok, p.later, p.extra];
-    if let Err(e) = call_with_strings(app, "prompt", sig, &strs) {
-        log::error!("prompt {key} failed: {e}");
-    }
-}
-
-/// Closes the first-run pop-up without an answer (a lock started).
-pub fn dismiss_prompt(app: &AndroidApp) {
-    if let Err(e) = call_shell(app, "dismissPrompt", "(Landroid/app/Activity;)V", &[]) {
-        log::error!("dismissPrompt failed: {e}");
-    }
+/// Whether the lock guard (`LockService`) is bound and running right now.
+pub fn guard_running(app: &AndroidApp) -> Option<bool> {
+    call_shell(app, "guardRunning", "(Landroid/app/Activity;)Z", &[])
+        .and_then(|v| v.z())
+        .inspect_err(|e| log::error!("guardRunning failed: {e}"))
+        .ok()
 }
 
 /// Kotlin pushes the system language and 12/24-hour setting (`Native.setDevice`).

@@ -3798,7 +3798,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2145d14f09d5fc7fe7134b556146599c2929af5b1f1e3a0ecc9d582a9b85e4d"
 
 [[package]]
-name = "prayer-android"
+name = "pray1st-android"
 version = "0.1.0"
 dependencies = [
  "android_logger",
@@ -3807,7 +3807,7 @@ dependencies = [
  "image",
  "jni 0.21.1",
  "log",
- "prayer-core",
+ "pray1st-core",
  "serde",
  "slint",
  "slint-build",
@@ -3815,14 +3815,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "prayer-core"
+name = "pray1st-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
  "chrono-tz",
  "country-boundaries",
  "image",
- "prayer-core",
+ "pray1st-core",
  "rusqlite",
  "salah",
  "serde",

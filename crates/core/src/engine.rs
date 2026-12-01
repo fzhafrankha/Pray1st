@@ -13,7 +13,7 @@ use crate::model::{DaySchedule, Prayer};
 use crate::photo::{PhotoError, photo_is_usable};
 use crate::records::{
     DeviceIdentity, DeviceKind, Language, PrayerKey, ProofKind, Settings, Status, UnlockEvent,
-    final_status, is_unlocked,
+    final_status, is_unlocked, proof_time,
 };
 use crate::region::{Region, RegionResolver, distance_km};
 use crate::schedule::ScheduleService;
@@ -31,6 +31,7 @@ pub enum LockPhase {
     Free,
     Locked {
         key: PrayerKey,
+        lock_start: DateTime<Utc>,
         prayer_start: DateTime<Utc>,
         end: DateTime<Utc>,
         proof_open: bool,
@@ -225,12 +226,17 @@ impl Engine {
             {
                 if !recorded.contains(&w.key) {
                     let status = final_status(w.key, &st.events, st.settings.uzur);
-                    self.store.put_record(w.key, status)?;
+                    let at = match status {
+                        Status::TepatWaktu | Status::Jamak => proof_time(w.key, &st.events),
+                        Status::Uzur | Status::Terlewat => None,
+                    };
+                    self.store.put_record_at(w.key, status, at)?;
                 }
             }
         }
         let phase = st.active.map_or(LockPhase::Free, |w| LockPhase::Locked {
             key: w.key,
+            lock_start: w.lock_start,
             prayer_start: w.prayer_start,
             end: w.end,
             proof_open: now >= w.prayer_start,
@@ -503,7 +509,8 @@ impl Engine {
             jamak,
             at: now,
         })?;
-        self.store.put_record(key, Status::TepatWaktu)?;
+        self.store
+            .put_record_at(key, Status::TepatWaktu, Some(now))?;
         if jamak {
             let partner = match key.prayer {
                 Prayer::Dzuhur => Prayer::Ashar,
@@ -513,7 +520,7 @@ impl Engine {
                 date: key.date,
                 prayer: partner,
             };
-            self.store.put_record(pk, Status::Jamak)?;
+            self.store.put_record_at(pk, Status::Jamak, Some(now))?;
         }
         Ok(())
     }

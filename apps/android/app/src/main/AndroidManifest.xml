@@ -45,14 +45,14 @@
         </intent>
     </queries>
     <application android:name=".PrayerApp" android:label="@string/app_name"
-        android:icon="@drawable/ic_launcher" android:allowBackup="false" android:hasCode="true"
+        android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:hasCode="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules">
-        <!-- Slint UI via android-activity's NativeActivity glue (lib prayer_android). -->
+        <!-- Slint UI via android-activity's NativeActivity glue (lib pray1st_android). -->
         <activity android:name="android.app.NativeActivity" android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|keyboardHidden">
-            <meta-data android:name="android.app.lib_name" android:value="prayer_android" />
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+            <meta-data android:name="android.app.lib_name" android:value="pray1st_android" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

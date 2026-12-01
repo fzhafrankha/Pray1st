@@ -1,0 +1,51 @@
+{
+  "level": "AA",
+  "themes": {
+    "light": {
+      "colors": {
+        "background": "#F3EFE6", "surface": "#FBF8F2", "elevated-surface": "#FFFFFF",
+        "foreground": "#1A1E1B", "muted-foreground": "#575F59",
+        "primary": "#1D5A45", "on-primary": "#FFFFFF",
+        "accent": "#85570F", "on-accent": "#FFFFFF",
+        "outline": "#767D77", "divider": "#DDD6C8",
+        "success": "#22643E", "on-success": "#FFFFFF",
+        "warning": "#855600", "on-warning": "#FFFFFF",
+        "error": "#A3301D", "on-error": "#FFFFFF",
+        "info": "#2D5677", "on-info": "#FFFFFF",
+        "focus-ring": "#1D5A45",
+        "disabled-foreground": "#8E948F", "disabled-background": "#E6E1D6"
+      },
+      "pairs": [
+        {"fg": "accent", "bg": "background", "use": "text", "note": "next-prayer row text"},
+        {"fg": "accent", "bg": "surface", "use": "text", "note": "next-prayer on surface"},
+        {"fg": "muted-foreground", "bg": "surface", "use": "text", "note": "secondary lines on surface"},
+        {"fg": "error", "bg": "surface", "use": "text", "note": "missed label"},
+        {"fg": "success", "bg": "surface", "use": "text", "note": "on-time label"},
+        {"fg": "info", "bg": "surface", "use": "text", "note": "jamak label"}
+      ]
+    },
+    "dark": {
+      "colors": {
+        "background": "#0E1512", "surface": "#16201C", "elevated-surface": "#1E2A25",
+        "foreground": "#ECE7DC", "muted-foreground": "#A3ACA5",
+        "primary": "#86C9AE", "on-primary": "#0B1F17",
+        "accent": "#DDB46A", "on-accent": "#2A1C02",
+        "outline": "#7B857F", "divider": "#26322D",
+        "success": "#8AD3A2", "on-success": "#0B2114",
+        "warning": "#E9C46F", "on-warning": "#2A1D00",
+        "error": "#F0A493", "on-error": "#3A0E06",
+        "info": "#9CC3E6", "on-info": "#0A2136",
+        "focus-ring": "#86C9AE",
+        "disabled-foreground": "#5E6862", "disabled-background": "#1C2622"
+      },
+      "pairs": [
+        {"fg": "accent", "bg": "background", "use": "text", "note": "next-prayer row text"},
+        {"fg": "accent", "bg": "surface", "use": "text", "note": "next-prayer on surface"},
+        {"fg": "muted-foreground", "bg": "surface", "use": "text", "note": "secondary lines on surface"},
+        {"fg": "error", "bg": "surface", "use": "text", "note": "missed label"},
+        {"fg": "success", "bg": "surface", "use": "text", "note": "on-time label"},
+        {"fg": "info", "bg": "surface", "use": "text", "note": "jamak label"}
+      ]
+    }
+  }
+}

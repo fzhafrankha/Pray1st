@@ -1,45 +1,136 @@
 import { Tr } from "tr.slint";
-import { Button, ScrollView } from "std-widgets.slint";
+import { Theme, Space, Radius, Size, Type } from "theme.slint";
+import { AppHeader, Card, Notice, NoticeTone, Page, Para } from "components.slint";
 
-export struct HistoryCellUi { prayer: string, status: string, thumb: image, has-thumb: bool }
+export enum CellKind { on-time, jamak, uzur, missed, not-yet, before }
+// `status`: "Tepat waktu", "Belum", "—" ... `label`: the full screen-reader text
+// ("Dzuhur, Senin, 30 November 2026: Tepat waktu, ada foto").
+// `detail`: the second line ("04:10", "Dengan Dzuhur"), "" for none.
+export struct HistoryCellUi { prayer: string, detail: string, kind: CellKind, status: string, label: string, thumb: image, has-thumb: bool }
 export struct HistoryDayUi { date: string, cells: [HistoryCellUi] }
 
-// History: one block per day (newest first), one column per prayer with status and journal thumbnail.
+// One prayer of a day card (Figma 12). `rich`: today's card, with an icon where there is
+// no photo and bolder names.
+component RecordRow inherits HorizontalLayout {
+    in property <HistoryCellUi> cell;
+    in property <bool> rich;
+    property <bool> prayed: root.cell.kind == CellKind.on-time || root.cell.kind == CellKind.jamak;
+    spacing: Space.s3 - 2px;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.cell.label;
+    if root.cell.has-thumb: Rectangle {
+        width: Size.thumb;
+        height: Size.thumb;
+        border-radius: Radius.chip;
+        clip: true;
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.cell.thumb;
+            image-fit: cover;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    if root.rich && !root.cell.has-thumb: VerticalLayout {
+        alignment: center;
+        Image {
+            source: root.prayed ? @image-url("icons/check.svg") : @image-url("icons/clock.svg");
+            width: Size.icon-lg;
+            height: Size.icon-lg;
+            colorize: root.prayed ? Theme.primary : Theme.muted-foreground;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 1px;
+        horizontal-stretch: 1;
+        Text {
+            text: root.cell.prayer;
+            font-size: (root.rich ? Type.body : Type.small) * 1rem;
+            font-weight: root.rich ? Type.semibold : Type.regular;
+            color: Theme.foreground;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
+        }
+        if root.cell.detail != "": Text {
+            text: root.cell.detail;
+            font-size: Type.tiny * 1rem;
+            color: Theme.muted-foreground;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    Text {
+        text: root.cell.status;
+        font-size: Type.tiny * 1rem;
+        font-weight: Type.semibold;
+        color: root.prayed ? Theme.primary : root.cell.kind == CellKind.missed ? Theme.error : Theme.muted-foreground;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        accessible-role: AccessibleRole.none;
+    }
+}
+
+// History: a 30-day journal, newest first; one card per day.
 export component HistoryScreen inherits Rectangle {
     in property <[HistoryDayUi]> history;
+    // A load failure; an empty history is not an error.
     in property <string> history-message;
-    callback back();
-    background: #0f2a22;
-    ScrollView {
-        VerticalLayout {
-            padding: 24px;
-            spacing: 10px;
-            alignment: start;
-            HorizontalLayout {
-                spacing: 12px;
-                Button { text: Tr.back; clicked => { root.back(); } }
-                Text { text: Tr.history; font-size: 26px; color: #e8d9a8; vertical-alignment: center; }
+    Page {
+        AppHeader {
+            overline: Tr.history-overline;
+            title: Tr.history-title;
+        }
+        if root.history-message != "": Notice {
+            tone: NoticeTone.error;
+            text: root.history-message;
+        }
+        if root.history.length == 0 && root.history-message == "": Card {
+            pad: Space.card-lg;
+            Text {
+                text: Tr.no-history;
+                font-size: Type.title-sm * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.foreground;
+                wrap: word-wrap;
             }
-            // Slint 1.19.1 on Android measures wrapped text as one line (see lock.slint).
-            Text { text: root.history-message; font-size: 16px; color: #f2c48d; wrap: word-wrap; vertical-stretch: 0.3; }
-            for day in root.history: VerticalLayout {
-                spacing: 4px;
-                Text { text: day.date; font-size: 18px; color: #e8d9a8; }
-                HorizontalLayout {
-                    spacing: 4px;
-                    for cell in day.cells: VerticalLayout {
-                        width: (root.width - 2 * 24px - 4 * 4px) / 5;
-                        spacing: 2px;
-                        Text { text: cell.prayer; font-size: 13px; color: white; horizontal-alignment: center; }
-                        Rectangle {
-                            height: 56px;
-                            background: #17382d;
-                            if cell.has-thumb: Image { width: parent.width; height: parent.height; source: cell.thumb; image-fit: contain; }
-                        }
-                        Text { text: cell.status; font-size: 12px; color: #a8c4b8; horizontal-alignment: center; overflow: elide; }
-                    }
-                }
+            Para { text: Tr.history-empty-body; }
+        }
+        if root.history.length > 0: HorizontalLayout {
+            spacing: Space.s3 - 2px;
+            Text {
+                text: Tr.history-range;
+                font-size: Type.body * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.foreground;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
             }
+            Text {
+                text: Tr.history-local;
+                font-size: Type.tiny * 1rem;
+                color: Theme.muted-foreground;
+                vertical-alignment: center;
+            }
+        }
+        for day[i] in root.history: Card {
+            spacing: i == 0 ? Space.s3 + 2px : Space.s3;
+            Text {
+                text: day.date;
+                font-size: Type.title-sm * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.foreground;
+                wrap: word-wrap;
+            }
+            for cell in day.cells: RecordRow {
+                cell: cell;
+                rich: i == 0;
+            }
+        }
+        if root.history.length > 0: Para {
+            text: Tr.history-footnote;
+            font-size: Type.caption * 1rem;
         }
     }
 }
