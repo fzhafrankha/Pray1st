@@ -2,5 +2,5 @@
 <resources>
     <!-- Mirror of the Slint token `primary` (docs/design/tokens.json), light theme: the
          first-run AlertDialog button text (Shell.prompt) does not read Slint. -->
-    <color name="action">#1D5A45</color>
+    <color name="action">#135C4B</color>
 </resources>
