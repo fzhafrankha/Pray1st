@@ -1,4 +1,4 @@
-package id.prayerreminder.app
+package id.pray1st.app
 
 import android.content.BroadcastReceiver
 import android.content.Context

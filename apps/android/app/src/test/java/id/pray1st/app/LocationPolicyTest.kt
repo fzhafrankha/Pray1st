@@ -1,4 +1,4 @@
-package id.prayerreminder.app
+package id.pray1st.app
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

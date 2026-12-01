@@ -1,4 +1,4 @@
-package id.prayerreminder.app
+package id.pray1st.app
 
 import android.app.Notification
 import android.app.NotificationChannel

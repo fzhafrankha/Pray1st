@@ -12,15 +12,16 @@ val jniLibsDir = projectDir.resolve("src/main/jniLibs")
 // ndk.abiFilters together with ABI splits, so exactly one of the two is applied).
 val releaseSplits = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 // Release signing from the user's ~/.gradle/gradle.properties; the keystore never enters the repo.
+// The prayer.* property keys keep the pre-Pray1st prefix on purpose: they live outside the repo.
 val releaseKeystore = findProperty("prayer.keystore") as String?
 
 android {
-    namespace = "id.prayerreminder.app"
+    namespace = "id.pray1st.app"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
     ndkVersion = "30.0.16248370"
     defaultConfig {
-        applicationId = "id.prayerreminder.app"
+        applicationId = "id.pray1st.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

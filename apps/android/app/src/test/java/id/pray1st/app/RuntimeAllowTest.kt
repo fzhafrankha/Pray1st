@@ -1,4 +1,4 @@
-package id.prayerreminder.app
+package id.pray1st.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,10 +8,10 @@ import java.io.File
 
 class RuntimeAllowTest {
     @Test fun allowListHasSelfSystemUiPowerMenuLaunchersAndPhoneApps() {
-        val l = RuntimeAllow.allowList("id.prayerreminder.app",
+        val l = RuntimeAllow.allowList("id.pray1st.app",
             listOf("com.google.android.apps.nexuslauncher", "com.android.settings"),
             listOf("com.oem.dialer", "com.oem.contacts"))
-        assertTrue(l.toList().containsAll(listOf("id.prayerreminder.app", "com.android.systemui", "android",
+        assertTrue(l.toList().containsAll(listOf("id.pray1st.app", "com.android.systemui", "android",
             "com.google.android.apps.nexuslauncher", "com.oem.dialer", "com.oem.contacts")))
     }
 

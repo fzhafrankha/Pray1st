@@ -1,4 +1,4 @@
-package id.prayerreminder.app
+package id.pray1st.app
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription

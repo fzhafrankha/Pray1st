@@ -1,4 +1,4 @@
-package id.prayerreminder.app
+package id.pray1st.app
 
 /** JNI entry points into libpray1st_android.so; the Rust side never lets a panic cross. */
 object Native {

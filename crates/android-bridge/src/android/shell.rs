@@ -1,4 +1,4 @@
-//! Rust -> Kotlin: static calls into `id.prayerreminder.app.Shell` from the `android_main` thread.
+//! Rust -> Kotlin: static calls into `id.pray1st.app.Shell` from the `android_main` thread.
 use std::sync::OnceLock;
 
 use jni::objects::{JBooleanArray, JClass, JObject, JObjectArray, JString, JValue, JValueOwned};
@@ -7,7 +7,7 @@ use slint::android::AndroidApp;
 
 use crate::onboarding::Popup;
 
-const SHELL_CLASS: &str = "id.prayerreminder.app.Shell";
+const SHELL_CLASS: &str = "id.pray1st.app.Shell";
 
 /// `'static` so the permanently attached env (and its results) outlive one call.
 static VM: OnceLock<JavaVM> = OnceLock::new();

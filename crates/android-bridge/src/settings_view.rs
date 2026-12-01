@@ -6,7 +6,7 @@ use pray1st_core::{AppRule, Engine, Language, Prayer, SettingsError};
 use crate::i18n::{K, Loc};
 
 /// This app's package: never listed in the settings.
-pub const OWN_PACKAGE: &str = "id.prayerreminder.app";
+pub const OWN_PACKAGE: &str = "id.pray1st.app";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppState {
@@ -152,10 +152,10 @@ mod tests {
             ("com.android.settings", "Setelan"),
             ("com.google.android.apps.maps", "maps"),
             ("com.google.android.apps.nexuslauncher", "Pixel Launcher"),
-            ("id.prayerreminder.app", "Pengingat Sholat"),
+            ("id.pray1st.app", "Pengingat Sholat"),
         ]
         .map(|(p, l)| (p.to_string(), l.to_string()));
-        let rows = app_rows(&e, &installed, "id.prayerreminder.app", Loc::ID).unwrap();
+        let rows = app_rows(&e, &installed, "id.pray1st.app", Loc::ID).unwrap();
         let labels: Vec<_> = rows.iter().map(|r| r.label.as_str()).collect();
         assert_eq!(
             labels,
@@ -188,7 +188,7 @@ mod tests {
                 ("Tidak ada aplikasi yang cocok.", "No matching apps."),
             ]
         );
-        let en = app_rows(&e, &installed, "id.prayerreminder.app", Loc::EN).unwrap();
+        let en = app_rows(&e, &installed, "id.pray1st.app", Loc::EN).unwrap();
         let notes: Vec<_> = en.iter().map(|r| r.note).collect();
         assert_eq!(
             notes,

@@ -1,4 +1,4 @@
-package id.prayerreminder.app
+package id.pray1st.app
 
 /** Pure decisions behind [Locator], host-testable. */
 object LocationPolicy {
