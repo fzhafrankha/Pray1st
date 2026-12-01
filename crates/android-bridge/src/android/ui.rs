@@ -23,31 +23,27 @@ fn strings(v: impl Iterator<Item = String>) -> slint::ModelRc<slint::SharedStrin
 /// every tick would reset its scroll position.
 fn sync_settings(ui: &AppWindow, a: &App, installed: &[(String, String)]) {
     let e = a.engine();
-    match settings_view::lead_rows(&e) {
-        Ok(rows) => {
-            ui.set_lead_names(strings(rows.iter().map(|r| r.0.to_string())));
-            ui.set_lead_values(strings(rows.into_iter().map(|r| r.1)));
-        }
-        Err(err) => log::error!("lead rows failed: {err}"),
-    }
-    if let Ok(s) = e.settings() {
-        ui.set_uzur(s.uzur);
-    }
-    match settings_view::app_rows(&e, installed, OWN_PACKAGE) {
-        Ok(rows) => {
-            let rows: Vec<AppRowUi> = rows
-                .into_iter()
-                .map(|r| AppRowUi {
-                    pkg: r.pkg.into(),
-                    label: r.label.into(),
-                    note: r.note.into(),
-                    toggle: r.state.locked(),
-                    fixed: r.state.fixed(),
-                })
-                .collect();
-            ui.set_apps(slint::ModelRc::new(slint::VecModel::from(rows)));
-        }
-        Err(err) => log::error!("app rows failed: {err}"),
+    let lead = settings_view::lead_rows(&e);
+    let uzur = e.settings().map(|s| s.uzur);
+    let apps = settings_view::app_rows(&e, installed, OWN_PACKAGE);
+    if let (Ok(lead), Ok(uzur), Ok(apps)) = (lead, uzur, apps) {
+        ui.set_lead_names(strings(lead.iter().map(|r| r.0.to_string())));
+        ui.set_lead_values(strings(lead.into_iter().map(|r| r.1)));
+        ui.set_uzur(uzur);
+        let rows: Vec<AppRowUi> = apps
+            .into_iter()
+            .map(|r| AppRowUi {
+                pkg: r.pkg.into(),
+                label: r.label.into(),
+                note: r.note.into(),
+                toggle: r.state.locked(),
+                fixed: r.state.fixed(),
+            })
+            .collect();
+        ui.set_apps(slint::ModelRc::new(slint::VecModel::from(rows)));
+    } else {
+        log::error!("settings sync failed");
+        ui.set_settings_message(settings_view::LOAD_FAILED.into());
     }
 }
 
@@ -165,8 +161,11 @@ fn android_main(android: slint::android::AndroidApp) {
                 nav_req.set(from_slint(s));
                 if let Some(ui) = nav_weak.upgrade() {
                     if s == Screen::Settings {
-                        *nav_apps.borrow_mut() = shell::installed_apps(&nav_android);
                         ui.set_settings_message("".into());
+                        match shell::installed_apps(&nav_android) {
+                            Ok(list) => *nav_apps.borrow_mut() = list,
+                            Err(_) => ui.set_settings_message(settings_view::LOAD_FAILED.into()),
+                        }
                         sync_settings(&ui, a, &nav_apps.borrow());
                     }
                     refresh(&ui, a, nav_req.get());

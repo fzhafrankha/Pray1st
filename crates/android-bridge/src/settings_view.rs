@@ -80,6 +80,9 @@ pub fn stepped(current: u32, delta: i32, step: u32) -> u32 {
     (i64::from(current) + d).clamp(0, i64::from(u32::MAX)) as u32
 }
 
+/// Shown when the settings screen cannot read its data (store or installed-app list).
+pub const LOAD_FAILED: &str = "Gagal memuat pengaturan.";
+
 pub fn settings_message(e: &SettingsError) -> &'static str {
     match e {
         SettingsError::Locked => "Pengaturan tidak bisa diubah selama waktu kunci.",
@@ -172,6 +175,12 @@ mod tests {
             settings_message(&SettingsError::NotAllowed),
             "Aplikasi ini selalu dikunci saat waktu sholat."
         );
+        let store = SettingsError::Store(prayer_core::store::StoreError::Corrupt("x".into()));
+        assert_eq!(
+            settings_message(&store),
+            "Gagal menyimpan pengaturan. Coba lagi."
+        );
+        assert_eq!(LOAD_FAILED, "Gagal memuat pengaturan.");
     }
 
     #[test]

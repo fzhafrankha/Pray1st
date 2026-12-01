@@ -38,7 +38,12 @@ export component AppWindow inherits Window {
     background: #0f2a22;
     // Widgets (button, checkbox) must be legible on the dark background.
     init => { Palette.color-scheme = ColorScheme.dark; }
+    // Content stays clear of the status bar, navigation bar and cutouts (Android safe area).
     FocusScope {
+        x: root.safe-area-insets.left;
+        y: root.safe-area-insets.top;
+        width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
+        height: root.height - root.safe-area-insets.top - root.safe-area-insets.bottom;
         init => { self.focus(); }
         key-pressed(event) => {
             if (event.text == Key.Back) {

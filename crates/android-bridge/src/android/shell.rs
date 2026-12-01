@@ -80,8 +80,8 @@ pub fn start_capture(app: &AndroidApp, jamak: bool, id: i64) -> jni::errors::Res
     .map(drop)
 }
 
-/// Launchable apps as `(package, label)`; empty when the call fails.
-pub fn installed_apps(app: &AndroidApp) -> Vec<(String, String)> {
+/// Launchable apps as `(package, label)`.
+pub fn installed_apps(app: &AndroidApp) -> Result<Vec<(String, String)>, jni::errors::Error> {
     let read = || -> jni::errors::Result<Vec<String>> {
         let arr = call_shell(
             app,
@@ -101,15 +101,13 @@ pub fn installed_apps(app: &AndroidApp) -> Vec<(String, String)> {
             })
             .collect()
     };
-    let flat = read().unwrap_or_else(|e| {
-        log::error!("installedApps failed: {e}");
-        Vec::new()
-    });
-    flat.as_chunks::<2>()
+    let flat = read().inspect_err(|e| log::error!("installedApps failed: {e}"))?;
+    Ok(flat
+        .as_chunks::<2>()
         .0
         .iter()
         .map(|[pkg, label]| (pkg.clone(), label.clone()))
-        .collect()
+        .collect())
 }
 
 /// Restarts `PrayerService` so the notification and alarms follow changed settings.
