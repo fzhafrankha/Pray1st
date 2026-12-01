@@ -60,6 +60,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // LockService names the app in front in logcat only when BuildConfig.DEBUG.
+    buildFeatures { buildConfig = true }
 }
 
 dependencies {

@@ -2,6 +2,7 @@ package id.prayerreminder.app
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.telecom.TelecomManager
@@ -30,12 +31,19 @@ object RuntimeAllow {
     val overlays: Set<String> = setOf(SYSTEM_UI, SYSTEM_DIALOGS)
 
     /**
-     * A keyboard's own window (not an Activity of its package): never judged, never replaces
-     * the app underneath, so typing in an allowed app is never locked. Activities of a keyboard
-     * package (the Google app, keyboard settings) are judged like any app.
+     * A keyboard's own window (an input-method window, or not an Activity of a keyboard
+     * package): never judged, never replaces the app underneath, so typing in an allowed app is
+     * never locked. Activities of a keyboard package (the Google app, keyboard settings) are
+     * judged like any app. [imeWindow] and the window class do not need [imes] to be current.
      */
-    fun isKeyboardWindow(pkg: String, cls: String?, imes: Set<String>, isActivity: (String, String) -> Boolean): Boolean =
-        pkg in imes && (cls == null || cls == SOFT_INPUT_WINDOW || !isActivity(pkg, cls))
+    fun isKeyboardWindow(
+        pkg: String, cls: String?, imes: Set<String>, imeWindow: Boolean, isActivity: (String, String) -> Boolean,
+    ): Boolean =
+        imeWindow || cls == SOFT_INPUT_WINDOW || (pkg in imes && (cls == null || !isActivity(pkg, cls)))
+
+    /** [AudioManager.getMode] of a phone or VoIP (WhatsApp) call: its windows are left alone. */
+    fun inCall(audioMode: Int): Boolean =
+        audioMode == AudioManager.MODE_IN_CALL || audioMode == AudioManager.MODE_IN_COMMUNICATION
 
     /**
      * A locked verdict may come from a stale list (a launcher or keyboard added since the last

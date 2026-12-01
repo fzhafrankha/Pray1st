@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Path
 import android.graphics.Rect
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -20,8 +21,8 @@ import androidx.core.content.ContextCompat
 /**
  * The enforcer: on each foreground window change asks Rust whether the app is locked and, if
  * so, brings the lock screen (the NativeActivity) to the front. During a lock it also checks the
- * other windows on screen (picture-in-picture, split screen). Reads no screen
- * content: only event package/class names and window type, mode and bounds, never a node.
+ * other windows on screen (picture-in-picture, split screen), except during a call. Reads no
+ * screen content: only event package/class names and window type, mode and bounds, never a node.
  */
 class LockService : AccessibilityService() {
     /** Last full-screen app; overlays (shade, system dialogs) and keyboards never replace it. */
@@ -30,6 +31,12 @@ class LockService : AccessibilityService() {
 
     /** Window id -> package of the window-state event that showed it (no content read). */
     private val windowPkgs = HashMap<Int, String>()
+
+    /** Window ids listed at the last check: a mapping is dropped once its window is gone. */
+    private var listed: Set<Int> = emptySet()
+
+    /** Window id -> PiP dismiss drags dispatched (capped at [PIP_MAX_DRAGS]). */
+    private val pipDrags = HashMap<Int, Int>()
     private var pipDragging = false
     private val handler = Handler(Looper.getMainLooper())
 
@@ -71,16 +78,23 @@ class LockService : AccessibilityService() {
     private fun onWindowState(event: AccessibilityEvent) {
         val pkg = event.packageName?.toString() ?: return
         if (event.windowId >= 0) windowPkgs[event.windowId] = pkg
+        val ws = windows
+        // Typing in an allowed app must never be locked; the keyboard's own app still is. The
+        // window type does not depend on the (possibly stale) list of enabled keyboards.
+        val imeWindow = ws.any { it.id == event.windowId && it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        if (RuntimeAllow.isKeyboardWindow(pkg, event.className?.toString(), imes, imeWindow, ::isActivity)) return
+        // A lock that starts while the shade is up judges the app underneath.
+        if (pkg !in RuntimeAllow.overlays) {
+            // The event's window is not on screen (a splash): the active app window is this app's.
+            if (ws.none { it.id == event.windowId }) {
+                ws.firstOrNull { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                    ?.let { windowPkgs[it.id] = pkg }
+            }
+            lastPkg = pkg
+        }
         // Our own window (lock screen, capture bridge) is in front: a later recheck() must not
         // re-judge the app that was in front before it, or it pulls the lock screen over the camera.
-        if (pkg == packageName) {
-            lastPkg = pkg
-            return
-        }
-        // Typing in an allowed app must never be locked; the keyboard's own app still is.
-        if (RuntimeAllow.isKeyboardWindow(pkg, event.className?.toString(), imes, ::isActivity)) return
-        // A lock that starts while the shade is up judges the app underneath.
-        if (pkg !in RuntimeAllow.overlays) lastPkg = pkg
+        if (pkg == packageName) return
         judge(pkg)
     }
 
@@ -99,42 +113,55 @@ class LockService : AccessibilityService() {
 
     /**
      * Locked apps in windows beside the one in front: picture-in-picture is dragged onto the
-     * system's dismiss target, split screen is closed, then the lock screen shown. Never reads a
-     * window's content.
+     * system's dismiss target, split screen is closed, then the lock screen shown. Never during
+     * a call, and never a PiP of an unknown app (it may be a WhatsApp call): those are left to
+     * the lock screen. Never reads a window's content.
      */
     private fun checkWindows() {
         val ws = windows
-        windowPkgs.keys.retainAll(ws.mapTo(HashSet()) { it.id })
-        // A window-state event may carry the id of a splash window: an app window we have no
-        // package for yet belongs to the app last in front once it is the active one. (A guess:
-        // used for PiP and split screen only, never to lock the window in front.)
-        ws.firstOrNull { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.id !in windowPkgs }
-            ?.let { w -> lastPkg?.let { windowPkgs[w.id] = it } }
+        val ids = ws.mapTo(HashSet()) { it.id }
+        // A window-state event can come before its window is listed: drop only windows gone.
+        val gone = listed - ids
+        listed = ids
+        windowPkgs.keys.removeAll(gone)
+        pipDrags.keys.removeAll(gone)
+        // Ids never listed (splash windows) would pile up.
+        if (windowPkgs.size > WINDOW_MAP_MAX) windowPkgs.keys.retainAll(ids)
         val split = ws.any { it.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }
         if (!split) splitClosing = false
+        // A call (WhatsApp, Telepon) may own the PiP or the other split pane.
+        if (RuntimeAllow.inCall(getSystemService(AudioManager::class.java).mode)) return
         for (w in ws) {
             if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val pkg = windowPkgs[w.id]
             if (pkg == packageName) continue
             if (w.isInPictureInPictureMode) {
-                // A PiP we never saw open (service connected later) counts as a not-allowed app.
-                if (Native.isAppLocked(pkg ?: UNKNOWN_PKG)) closePip(w, pkg)
+                if (pkg != null && Native.isAppLocked(pkg)) closePip(w, pkg)
                 continue
             }
+            // A pane no event named (e.g. its window opened before the guard connected) is
+            // left alone: failing closed shut an allowed split (Telepon + Kontak) on the emulator.
             if (pkg == null || !split || !Native.isAppLocked(pkg)) continue
             if (!splitClosing) {
                 splitClosing = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
-                Log.i(TAG, "lock: $pkg in split screen -> split closed")
+                Log.i(TAG, "lock: ${shown(pkg)} in split screen -> split toggle ${if (splitClosing) "ok" else "refused"}")
             }
-            showLockScreen(pkg)
+            // Debounced by state: the lock screen is already in front (each launch is a
+            // windows change; relaunching on every one loops).
+            if (lastPkg != packageName) showLockScreen(pkg)
             return
         }
     }
 
     /** Drags the PiP window onto the dismiss target at the bottom centre (as a finger would). */
-    private fun closePip(w: AccessibilityWindowInfo, pkg: String?) {
+    private fun closePip(w: AccessibilityWindowInfo, pkg: String) {
         // The drag itself moves the window (more window events); a new gesture would cancel it.
         if (pipDragging) return
+        // A device whose PiP ignores the drag gets no endless gestures: the app is locked again
+        // as soon as it leaves PiP.
+        val drags = pipDrags.getOrDefault(w.id, 0)
+        if (drags >= PIP_MAX_DRAGS) return
+        pipDrags[w.id] = drags + 1
         pipDragging = true
         val from = Rect().also { w.getBoundsInScreen(it) }
         val screen = resources.displayMetrics
@@ -151,7 +178,7 @@ class LockService : AccessibilityService() {
             override fun onCancelled(g: GestureDescription) = retryLater()
         }
         pipDragging = dispatchGesture(GestureDescription.Builder().addStroke(drag).build(), done, null)
-        Log.i(TAG, "lock: ${pkg ?: "?"} in pip -> dismiss drag")
+        Log.i(TAG, "lock: ${shown(pkg)} in pip -> dismiss drag ${drags + 1}/$PIP_MAX_DRAGS")
     }
 
     private fun retryLater() {
@@ -181,12 +208,15 @@ class LockService : AccessibilityService() {
             // Our window is in front now, even when no event says so (a reorder) or the locked
             // app's own event arrives late: a later recheck() must not pull it over the camera.
             lastPkg = packageName
-            Log.i(TAG, "lock: $pkg -> lock screen")
+            Log.i(TAG, "lock: ${shown(pkg)} -> lock screen")
         } catch (e: Exception) {
             performGlobalAction(GLOBAL_ACTION_HOME)
-            Log.w(TAG, "lock: $pkg -> HOME", e)
+            Log.w(TAG, "lock: ${shown(pkg)} -> HOME", e)
         }
     }
+
+    /** Which app is in front is private: release logcat does not name it. */
+    private fun shown(pkg: String) = if (BuildConfig.DEBUG) pkg else "app"
 
     override fun onInterrupt() {}
 
@@ -215,13 +245,16 @@ class LockService : AccessibilityService() {
 
         private const val TAG = "PrayerKt"
 
-        /** Not an installed package: judged like an app the user did not allow. */
-        private const val UNKNOWN_PKG = ""
-
         // Platform calibration, not a user tunable: a slow drag lets the PiP dismiss target
         // (bottom centre of the screen) catch the window before the finger lifts.
         private const val PIP_DRAG_MS = 1200L
         private const val PIP_DISMISS_Y = 0.92f
         private const val PIP_RETRY_MS = 1000L
+
+        /** Dismiss drags per PiP window; after that the lock screen alone covers the app. */
+        private const val PIP_MAX_DRAGS = 3
+
+        /** Bound on remembered window ids; far above the windows of one screen. */
+        private const val WINDOW_MAP_MAX = 64
     }
 }

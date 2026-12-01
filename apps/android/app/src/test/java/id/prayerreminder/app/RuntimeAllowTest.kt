@@ -34,18 +34,34 @@ class RuntimeAllowTest {
     private val isActivity = { pkg: String, cls: String -> "$pkg/$cls" in activities }
 
     @Test fun keyboardWindowsOfImePackagesAreSpared() {
-        assertTrue(RuntimeAllow.isKeyboardWindow(google, "android.inputmethodservice.SoftInputWindow", imes, isActivity))
-        assertTrue(RuntimeAllow.isKeyboardWindow("com.google.android.inputmethod.latin", "android.widget.FrameLayout", imes, isActivity))
-        assertTrue(RuntimeAllow.isKeyboardWindow(google, null, imes, isActivity))
+        assertTrue(RuntimeAllow.isKeyboardWindow(google, "android.inputmethodservice.SoftInputWindow", imes, false, isActivity))
+        assertTrue(RuntimeAllow.isKeyboardWindow("com.google.android.inputmethod.latin", "android.widget.FrameLayout", imes, false, isActivity))
+        assertTrue(RuntimeAllow.isKeyboardWindow(google, null, imes, false, isActivity))
     }
 
     @Test fun activitiesOfImePackagesAreJudged() {
         assertFalse(RuntimeAllow.isKeyboardWindow(google,
-            "com.google.android.apps.search.googleapp.activity.GoogleAppActivity", imes, isActivity))
+            "com.google.android.apps.search.googleapp.activity.GoogleAppActivity", imes, false, isActivity))
     }
 
     @Test fun nonImePackagesAreNeverKeyboardWindows() {
-        assertFalse(RuntimeAllow.isKeyboardWindow("com.android.chrome", null, imes, isActivity))
+        assertFalse(RuntimeAllow.isKeyboardWindow("com.android.chrome", null, imes, false, isActivity))
+    }
+
+    // Follow-up B3: a keyboard enabled since the last refresh (stale imes) is still a keyboard.
+    @Test fun keyboardWindowsNeedNoCurrentImeList() {
+        val stale = emptySet<String>()
+        assertTrue(RuntimeAllow.isKeyboardWindow("new.keyboard", "android.inputmethodservice.SoftInputWindow", stale, false, isActivity))
+        assertTrue(RuntimeAllow.isKeyboardWindow("new.keyboard", "android.widget.FrameLayout", stale, true, isActivity))
+        assertFalse(RuntimeAllow.isKeyboardWindow("new.keyboard", "android.widget.FrameLayout", stale, false, isActivity))
+    }
+
+    // Follow-up B1: phone and VoIP (WhatsApp) calls leave PiP and split windows alone.
+    @Test fun callModesAreCalls() {
+        assertTrue(RuntimeAllow.inCall(android.media.AudioManager.MODE_IN_CALL))
+        assertTrue(RuntimeAllow.inCall(android.media.AudioManager.MODE_IN_COMMUNICATION))
+        assertFalse(RuntimeAllow.inCall(android.media.AudioManager.MODE_NORMAL))
+        assertFalse(RuntimeAllow.inCall(android.media.AudioManager.MODE_RINGTONE))
     }
 
     // Ruling T4b: a "locked" verdict may come from a stale allow-list; refresh once and re-ask.
