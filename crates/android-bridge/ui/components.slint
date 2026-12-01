@@ -112,6 +112,8 @@ component DigitBox inherits Text {
     font-size: root.size;
     width: root.size * root.advance;
     horizontal-alignment: center;
+    // The Countdown's per-minute label speaks for it; otherwise TalkBack reads "0. Colon. 4…".
+    accessible-role: AccessibleRole.none;
 }
 
 // H:MM:SS (hours without a leading zero) from whole seconds. Not animated (motion C-01).

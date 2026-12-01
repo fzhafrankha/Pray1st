@@ -20,6 +20,7 @@ export component AppWindow inherits Window {
     in property <string> countdown-a11y;
     in property <string> lock-line;
     in property <int> lock-in-s: -1;
+    in property <string> lock-in-a11y;
     in property <Phase> phase;
     in property <string> phase-label;
     in property <[PrayerRow]> times;
@@ -29,6 +30,7 @@ export component AppWindow inherits Window {
     in property <string> lock-title;
     in property <string> lock-subtitle;
     in property <int> until-start-s: -1;
+    in property <string> until-start-a11y;
     in property <string> message;
     in property <bool> message-error;
     in property <string> jamak-label;
@@ -83,6 +85,7 @@ export component AppWindow inherits Window {
             title: root.lock-title;
             subtitle: root.lock-subtitle;
             until-start-s: root.until-start-s;
+            until-start-a11y: root.until-start-a11y;
             message: root.message;
             message-error: root.message-error;
             jamak-label: root.jamak-label;
@@ -128,6 +131,7 @@ export component AppWindow inherits Window {
             countdown-a11y: root.countdown-a11y;
             lock-line: root.lock-line;
             lock-in-s: root.lock-in-s;
+            lock-in-a11y: root.lock-in-a11y;
             phase: root.phase;
             phase-label: root.phase-label;
             times: root.times;

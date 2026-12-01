@@ -64,6 +64,11 @@ fn secs(d: Duration) -> i64 {
     d.num_seconds().max(0)
 }
 
+/// Screen-reader text of a countdown ("0 jam 57 menit lagi"): per minute, so it does not chatter.
+fn countdown_a11y(loc: Loc, s: i64) -> String {
+    loc.f(K::CountdownA11y, &[&(s / 3600), &(s / 60 % 60)])
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct LockView {
     pub title: String,
@@ -71,6 +76,8 @@ pub struct LockView {
     pub subtitle: String,
     /// Seconds until the prayer time; `None` once it has come.
     pub until_start_s: Option<i64>,
+    /// Screen-reader text of `until_start_s` ("" once the prayer time has come).
+    pub until_start_a11y: String,
     pub proof_enabled: bool,
     /// Label of the waiting (not yet tappable) photo button.
     pub proof_opens_at: String,
@@ -114,6 +121,7 @@ pub fn lock_view(snap: &Snapshot, now: DateTime<Utc>, loc: Loc) -> Option<LockVi
         title,
         subtitle,
         until_start_s,
+        until_start_a11y: until_start_s.map_or_else(String::new, |s| countdown_a11y(loc, s)),
         proof_enabled: *proof_open,
         proof_opens_at: loc.f(K::ProofOpensAt, &[&at]),
         jamak_label,
@@ -163,6 +171,8 @@ pub struct HomeView {
     /// "Kunci mulai 17:23 · dalam" (then `lock_in_s`), the no-lock text, or "" while locked.
     pub lock_line: String,
     pub lock_in_s: Option<i64>,
+    /// Screen-reader text of `lock_in_s` ("" without it).
+    pub lock_in_a11y: String,
     pub phase: Phase,
     pub phase_label: String,
     pub rows: Vec<DayRow>,
@@ -200,6 +210,7 @@ pub fn home_view(
         countdown_a11y: String::new(),
         lock_line: String::new(),
         lock_in_s: None,
+        lock_in_a11y: String::new(),
         phase,
         phase_label: phase_label.into(),
         rows: Vec::new(),
@@ -262,12 +273,13 @@ pub fn home_view(
         };
         let s = secs(c.until_prayer);
         v.countdown_s = Some(s);
-        v.countdown_a11y = loc.f(K::CountdownA11y, &[&(s / 3600), &(s / 60 % 60)]);
+        v.countdown_a11y = countdown_a11y(loc, s);
         match (&snap.phase, c.until_lock) {
             (LockPhase::Locked { .. }, _) => {}
             (_, Some(l)) => {
                 v.lock_line = loc.f(K::LockStartsAt, &[&loc.clock(now + l, day.tz)]);
                 v.lock_in_s = Some(secs(l));
+                v.lock_in_a11y = countdown_a11y(loc, secs(l));
             }
             (_, None) => v.lock_line = loc.t(K::NoLock).into(),
         }
@@ -399,13 +411,14 @@ mod tests {
         let mut e = phone_engine();
         let t = wib(1, 11, 40);
         let snap = e.snapshot(t).unwrap();
-        for (loc, title, sub, opens, jamak) in [
+        for (loc, title, sub, opens, jamak, a11y) in [
             (
                 Loc::ID,
                 "Menjelang Dzuhur", // ruling P8
                 "masuk 11:45 — dalam",
                 "Bisa difoto mulai 11:45",
                 "Sekalian jamak Ashar",
+                "0 jam 5 menit lagi",
             ),
             (
                 EN12,
@@ -413,12 +426,14 @@ mod tests {
                 "starts 11:45 AM — in",
                 "Photo opens at 11:45 AM",
                 "Also pray Asr (jamak)",
+                "0 h 5 min left",
             ),
         ] {
             let v = lock_view(&snap, t, loc).unwrap();
             assert_eq!(v.title, title);
             assert_eq!(v.subtitle, sub);
             assert_eq!(v.until_start_s, Some(300));
+            assert_eq!(v.until_start_a11y, a11y);
             assert_eq!(v.proof_opens_at, opens);
             assert!(!v.proof_enabled);
             assert_eq!(v.jamak_label.as_deref(), Some(jamak));
@@ -437,6 +452,7 @@ mod tests {
             let v = lock_view(&snap, t, loc).unwrap();
             assert_eq!((v.title.as_str(), v.subtitle.as_str()), (title, sub));
             assert_eq!(v.until_start_s, None);
+            assert_eq!(v.until_start_a11y, "");
             assert!(v.proof_enabled);
         }
     }
@@ -501,12 +517,13 @@ mod tests {
         let mut e = phone_engine();
         let t = wib(1, 11, 21);
         let snap = e.snapshot(t).unwrap();
-        for (loc, next, a11y, lock, phase, row, subuh) in [
+        for (loc, next, a11y, lock, lock_a11y, phase, row, subuh) in [
             (
                 Loc::ID,
                 "Berikutnya · Dzuhur 11:45",
                 "0 jam 24 menit lagi",
                 "Kunci mulai 11:35 · dalam",
+                "0 jam 14 menit lagi",
                 "Bebas",
                 ("Dzuhur", "11:45", "Dzuhur 11:45, berikutnya"),
                 "Subuh 04:06, sudah lewat",
@@ -516,6 +533,7 @@ mod tests {
                 "Next · Dhuhr 11:45 AM",
                 "0 h 24 min left",
                 "Lock starts 11:35 AM · in",
+                "0 h 14 min left",
                 "Free",
                 ("Dhuhr", "11:45 AM", "Dhuhr 11:45 AM, next"),
                 "Fajr 4:06 AM, passed",
@@ -529,6 +547,7 @@ mod tests {
             assert_eq!(v.countdown_a11y, a11y);
             assert_eq!(v.lock_line, lock);
             assert_eq!(v.lock_in_s, Some(14 * 60));
+            assert_eq!(v.lock_in_a11y, lock_a11y);
             assert_eq!((v.phase, v.phase_label.as_str()), (Phase::Free, phase));
             let r = &v.rows[1];
             assert_eq!((r.name.as_str(), r.time.as_str(), r.a11y.as_str()), row);
@@ -566,6 +585,7 @@ mod tests {
             let v = home_view(&snap, t, false, SOON, loc);
             assert_eq!((v.phase, v.phase_label.as_str()), (Phase::Locked, phase));
             assert_eq!((v.lock_line.as_str(), v.lock_in_s), ("", None));
+            assert_eq!(v.lock_in_a11y, "");
         }
     }
 

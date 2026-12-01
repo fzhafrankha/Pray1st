@@ -9,6 +9,7 @@ export component LockScreen inherits Rectangle {
     in property <string> subtitle;
     // Seconds until the prayer time (before it: "masuk 11.18 — dalam 0:04:12"); -1 after.
     in property <int> until-start-s;
+    in property <string> until-start-a11y;
     in property <string> message;
     in property <bool> message-error;
     in property <string> jamak-label;
@@ -58,6 +59,7 @@ export component LockScreen inherits Rectangle {
                     size: Type.body * 1rem;
                     ink: Theme.muted-foreground;
                     weight: Type.regular;
+                    a11y: root.until-start-a11y;
                 }
             }
         }
@@ -80,6 +82,7 @@ export component LockScreen inherits Rectangle {
                     size: Type.body * 1rem;
                     ink: Theme.muted-foreground;
                     weight: Type.regular;
+                    a11y: root.until-start-a11y;
                 }
             }
         }

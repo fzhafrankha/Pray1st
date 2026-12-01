@@ -340,6 +340,7 @@ fn refresh(ui: &AppWindow, a: &App, requested: view::Screen) {
     ui.set_countdown_a11y(h.countdown_a11y.into());
     ui.set_lock_line(h.lock_line.into());
     ui.set_lock_in_s(secs_or_none(h.lock_in_s));
+    ui.set_lock_in_a11y(h.lock_in_a11y.into());
     ui.set_phase(match h.phase {
         Ph::Free => Phase::Free,
         Ph::Soon => Phase::Soon,
@@ -356,6 +357,7 @@ fn refresh(ui: &AppWindow, a: &App, requested: view::Screen) {
             ui.set_lock_title(v.title.into());
             ui.set_lock_subtitle(v.subtitle.into());
             ui.set_until_start_s(secs_or_none(v.until_start_s));
+            ui.set_until_start_a11y(v.until_start_a11y.into());
             ui.set_proof_enabled(v.proof_enabled);
             ui.set_proof_opens_at(v.proof_opens_at.into());
             ui.set_jamak_label(v.jamak_label.unwrap_or_default().into());

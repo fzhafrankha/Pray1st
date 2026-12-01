@@ -64,6 +64,7 @@ export component HomeScreen inherits Rectangle {
     in property <string> countdown-a11y;
     in property <string> lock-line;
     in property <int> lock-in-s;
+    in property <string> lock-in-a11y;
     in property <Phase> phase;
     in property <string> phase-label;
     in property <[PrayerRow]> times;
@@ -170,6 +171,7 @@ export component HomeScreen inherits Rectangle {
                     size: Type.caption * 1rem;
                     weight: root.phase == Phase.soon ? Type.semibold : Type.regular;
                     ink: root.phase == Phase.soon ? Theme.accent : Theme.muted-foreground;
+                    a11y: root.lock-in-a11y;
                 }
             }
             if root.confirmation != "": HorizontalLayout {

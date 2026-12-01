@@ -46,11 +46,30 @@ Tidak diuji: HP fisik, Android selain 15, tema gelap/ukuran huruf 200 % dengan T
 
 ## Temuan UI dari spike (perlu dikerjakan sebelum/ketika naik versi)
 
-1. **Hitung mundur kecil dibaca per digit.** Komponen digit beranimasi mengekspos setiap digit sebagai `TextView`. Hitung mundur besar Beranda aman: induknya berlabel dan dibaca "0 h 57 min left". Hitung mundur "Lock starts 7:03 PM · in" di Beranda dibaca "in. 0. Colon. 4. 7. Colon …", dan di layar kunci "starts 7:13 PM — in. 0. Colon. 0. 9. Colon. 2. 0.". Keduanya tanpa label menit. Perbaikan: sembunyikan digit dari aksesibilitas dan beri label menit pada barisnya (pola label per menit yang sudah dipakai hitung mundur besar).
+1. **Hitung mundur kecil dibaca per digit.** *Sudah dikerjakan (1 Des 2026, lihat bagian berikut).* Komponen digit beranimasi mengekspos setiap digit sebagai `TextView`. Hitung mundur besar Beranda aman: induknya berlabel dan dibaca "0 h 57 min left". Hitung mundur "Lock starts 7:03 PM · in" di Beranda dibaca "in. 0. Colon. 4. 7. Colon …", dan di layar kunci "starts 7:13 PM — in. 0. Colon. 0. 9. Colon. 2. 0.". Keduanya tanpa label menit. Perbaikan: sembunyikan digit dari aksesibilitas dan beri label menit pada barisnya (pola label per menit yang sudah dipakai hitung mundur besar).
 2. **Tidak ada cincin fokus yang terlihat** di NativeActivity. Ini PR 7/7 (#15059), bukan urusan kita.
 3. `uiautomator` melaporkan tombol `clickable=false`, walau `ACTION_CLICK` lewat TalkBack berhasil. Ini hanya berpengaruh pada alat uji yang memfilter `clickable`.
 4. Fokus pertama menambahkan "Window Prayer Reminder". Ini wajar.
 5. Tick UI tiap detik mengirim `TYPE_WINDOW_CONTENT_CHANGED`, tetapi TalkBack tidak mengucapkannya (`ttsOutput` kosong). Tidak mengganggu.
+
+## Persiapan UI yang sudah dikerjakan (opsi d)
+
+- Digit hitung mundur (`DigitBox` di `components.slint`) disembunyikan dari aksesibilitas (`accessible-role: none`), jadi TalkBack hanya membaca label `Countdown`.
+- Ketiga hitung mundur punya label per menit dari katalog i18n Rust (`CountdownA11y`: "0 jam 14 menit lagi" / "0 h 14 min left"): besar di Beranda (`countdown_a11y`), "Kunci mulai … · dalam" di Beranda (`lock_in_a11y`), dan "masuk … — dalam" di layar kunci (`until_start_a11y`). Teks persisnya diuji di `view.rs` (`home_before_dzuhur`, `lock_view_before_prayer_time`, `lock_view_after_prayer_time`, `home_while_locked`).
+- Ditinjau ulang, tidak diubah: `Button`, `Switch`, `Stepper` (spinbox), `ListRow` (tombol hanya bila ada chevron), `Banner`, `SegmentOption` (radio), `CheckRow`, `TopBar` (tombol Kembali), baris hari di Beranda (teks berlabel, anak disembunyikan), sel Riwayat (gambar berlabel), ikon dan lencana (dekoratif, `none`). Temuan 2–5 di atas bukan urusan kode kita.
+
+## Cara menyalakan saat Slint merilis dukungan Android
+
+1. Cek bahwa rilis Slint di crates.io (perkiraan 1.20) memuat #14976 (6/7) di catatan rilisnya; 7/7 (#15059, cincin fokus) bagus tapi tidak wajib.
+2. Naikkan versi yang dipatok di `crates/android-bridge/Cargo.toml` (sekarang `"=1.19.1"`): `slint` (tetap dengan fitur `backend-android-activity-06`) dan `slint-build`, ke versi persis yang sama. Jalankan `cargo update -p slint -p slint-build`, lalu periksa diff `Cargo.lock` (di spike: `icu_*` turun 2.4 → 2.3). Jangan pakai dependensi git ke cabang PR untuk rilis.
+3. Jalankan semua pemeriksaan biasa: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, lalu dari `apps/android` `./gradlew :app:testDebugUnitTest assembleDebug assembleRelease`.
+4. Uji di emulator dan HP fisik dengan TalkBack aktif (Developer settings: "Display speech output" untuk membaca ucapan dari logcat):
+   - Beranda: hitung mundur besar dibaca "0 h 57 min left"; baris "Lock starts … · in" lalu "0 h 14 min left", **bukan** per digit; baris waktu sholat "Isha 7:13 PM, next".
+   - Pengaturan: "Uzur mode. Switch", stepper menit, pilihan bahasa/tema sebagai radio; ketuk-dua mengubah nilainya.
+   - Riwayat: sel dibaca dengan labelnya. Izin: tiap langkah dibaca dan bisa dibuka dengan ketuk-dua.
+   - Layar kunci: "masuk … — dalam" lalu "0 jam 5 menit lagi"; tombol "Foto bukti sholat" bisa diketuk-dua dan membuka kamera.
+   - Bahasa Indonesia dan Inggris, tema gelap, ukuran huruf 200 %. Logcat tanpa panic.
+5. Catat hasilnya di `design-qa.md` dan tandai V-7 selesai.
 
 ## Sumber
 
