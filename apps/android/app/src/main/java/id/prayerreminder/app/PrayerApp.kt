@@ -16,7 +16,7 @@ class PrayerApp : Application() {
             Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID),
         )
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(PrayerService.CHANNEL_ID, getString(R.string.channel_prayer), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(Tick.CHANNEL_ID, getString(R.string.channel_prayer), NotificationManager.IMPORTANCE_LOW),
         )
         Net.start(this)
         Locator.start(this)
@@ -25,8 +25,8 @@ class PrayerApp : Application() {
             override fun onActivityResumed(activity: Activity) = Locator.start(activity)
 
             override fun onActivityCreated(a: Activity, b: Bundle?) = Unit
-            // A visible Activity may always start the foreground service.
-            override fun onActivityStarted(a: Activity) = PrayerService.start(a)
+            // App opened: status, alarm and allow-list catch up.
+            override fun onActivityStarted(a: Activity) = Tick.run(a)
             override fun onActivityPaused(a: Activity) = Unit
             override fun onActivityStopped(a: Activity) = Unit
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) = Unit

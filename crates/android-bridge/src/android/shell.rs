@@ -113,10 +113,10 @@ pub fn installed_apps(app: &AndroidApp) -> Result<Vec<(String, String)>, jni::er
         .collect())
 }
 
-/// Restarts `PrayerService` so the notification and alarms follow changed settings.
-pub fn restart_service(app: &AndroidApp) {
-    if let Err(e) = call_shell(app, "restartService", "(Landroid/app/Activity;)V", &[]) {
-        log::error!("restartService failed: {e}");
+/// Runs one status tick so the notification and alarms follow changed settings.
+pub fn tick(app: &AndroidApp) {
+    if let Err(e) = call_shell(app, "tick", "(Landroid/app/Activity;)V", &[]) {
+        log::error!("tick failed: {e}");
     }
 }
 

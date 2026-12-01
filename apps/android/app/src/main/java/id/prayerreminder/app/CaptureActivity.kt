@@ -50,7 +50,7 @@ class CaptureActivity : Activity() {
             val app = applicationContext
             Thread {
                 // Accepted: the lock is over, so the notification must stop asking for a photo.
-                if (Native.submitPhoto(id, file.absolutePath, jamak).isEmpty()) PrayerService.start(app)
+                if (Native.submitPhoto(id, file.absolutePath, jamak).isEmpty()) Tick.run(app)
             }.start()
         } else {
             file.delete()

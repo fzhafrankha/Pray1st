@@ -25,14 +25,11 @@ object Native {
     external fun onNetworkAvailable()
 
     /**
-     * One service wake (refresh when due, finalize ended windows), from a single snapshot:
+     * One status tick (refresh when due, finalize ended windows), from a single snapshot:
      * `[title, text, countdownTargetMs (-1 = none), nextWakeMs]`, wall-clock ms; null only if
      * the JVM is out of memory.
      */
     external fun serviceState(guardActive: Boolean): Array<String>?
-
-    /** Delay of the exact alarm retrying a blocked service start, ms; 0 = do not retry. */
-    external fun blockedRetryMs(): Long
 
     external fun debugJump(cmd: String): String
 

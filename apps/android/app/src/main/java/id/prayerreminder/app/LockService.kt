@@ -58,7 +58,7 @@ class LockService : AccessibilityService() {
         ContextCompat.registerReceiver(this, packagesChanged, pkgs, flags)
         ContextCompat.registerReceiver(this, packagesChanged, IntentFilter(Intent.ACTION_INPUT_METHOD_CHANGED), flags)
         Log.i(TAG, "guard connected")
-        PrayerService.start(this) // notification: guard active again
+        Tick.run(this) // notification: guard active again
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
@@ -206,7 +206,7 @@ class LockService : AccessibilityService() {
         instance = null
         handler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(packagesChanged) }
-        PrayerService.start(this) // notification: "Penjaga kunci mati"
+        Tick.run(this) // notification: "Penjaga kunci mati"
     }
 
     companion object {

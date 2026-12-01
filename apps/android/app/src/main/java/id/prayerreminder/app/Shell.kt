@@ -47,7 +47,7 @@ object Shell {
 
     /** Settings changed: the notification countdown and exact alarms must follow the new lead minutes. */
     @JvmStatic
-    fun restartService(activity: Activity) = PrayerService.start(activity)
+    fun tick(activity: Activity) = Tick.run(activity)
 
     private fun granted(ctx: Context, perm: String) =
         ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED

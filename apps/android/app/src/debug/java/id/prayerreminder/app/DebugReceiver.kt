@@ -6,17 +6,10 @@ import android.content.Intent
 import android.util.Log
 
 /**
- * Debug builds only: `--es loc <lat>,<lon>`, `--es jump <lock|prelock|proof|end|reset|+N|-N>`
- * and `--ez stop_service true`.
+ * Debug builds only: `--es loc <lat>,<lon>` and `--es jump <lock|prelock|proof|end|reset|+N|-N>`.
  */
 class DebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.hasExtra("stop_service")) {
-            // Test hook: leaves the app without a foreground service (blocked-start checks).
-            context.stopService(Intent(context, PrayerService::class.java))
-            Log.i(TAG, "PrayerService stopped")
-            return
-        }
         intent.getStringExtra("loc")?.let { loc ->
             val parts = loc.split(",").mapNotNull { it.trim().toDoubleOrNull() }
             if (parts.size == 2) {
@@ -30,7 +23,7 @@ class DebugReceiver : BroadcastReceiver() {
         // The clock or region moved: a lock may now apply to the app already in front.
         LockService.instance?.recheck()
         // ...and the notification countdown and the next alarm move with it.
-        PrayerService.start(context)
+        Tick.run(context)
     }
 
     private companion object {

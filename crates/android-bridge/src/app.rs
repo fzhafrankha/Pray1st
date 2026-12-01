@@ -230,7 +230,7 @@ impl App {
         true
     }
 
-    /// One foreground-service wake: refresh when due, then one snapshot (which also
+    /// One status tick (`Tick.kt`): refresh when due, then one snapshot (which also
     /// finalizes ended windows) for the notification and the next alarm. Times returned are
     /// device wall time (`Clock::to_real`).
     pub fn service_tick(&self, now: DateTime<Utc>, guard_active: bool) -> ServiceState {
@@ -275,7 +275,7 @@ impl App {
     }
 }
 
-/// What the foreground service shows and when it wakes next, in device wall time.
+/// What the status notification shows and when the tick wakes next, in device wall time.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServiceState {
     pub view: NotificationView,

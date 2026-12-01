@@ -10,8 +10,8 @@ import androidx.core.app.AlarmManagerCompat
 import java.time.Instant
 
 /**
- * One pending wake-up for [PrayerService], replaced on every reschedule. Exact + allow-while-idle
- * pierces Doze, and an exact alarm's broadcast may start a foreground service (API 31+).
+ * One pending wake-up for [Tick], replaced on every reschedule. Exact + allow-while-idle
+ * pierces Doze.
  */
 object Alarms {
     private const val TAG = "PrayerKt"
@@ -36,5 +36,8 @@ object Alarms {
 }
 
 class AlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = PrayerService.start(context)
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        Tick.run(context) { pending.finish() }
+    }
 }

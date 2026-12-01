@@ -211,7 +211,7 @@ pub fn home_view(snap: &Snapshot, _now: DateTime<Utc>) -> HomeView {
     }
 }
 
-/// Ongoing-notification title when there is nothing better to say (also the JNI panic default).
+/// Status-notification title when there is nothing better to say (also the JNI panic default).
 pub const NOTIFICATION_FALLBACK_TITLE: &str = "Pengingat Sholat";
 pub const GUARD_INACTIVE_TEXT: &str = "Penjaga kunci mati — buka aplikasi untuk mengaktifkan";
 
@@ -223,7 +223,7 @@ pub struct NotificationView {
     pub countdown_to: Option<DateTime<Utc>>,
 }
 
-/// The foreground service's ongoing notification. `guard_active == false` (the
+/// The status notification. `guard_active == false` (the
 /// AccessibilityService is not running) replaces the text with a warning.
 pub fn notification_view(
     snap: &Snapshot,

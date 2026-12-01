@@ -16,12 +16,9 @@ history_days = 30
 # A schedule URL whose background fetch failed is not retried before this many minutes
 # (unless the network comes back).
 retry_failed_after_mins = 15
-# Schedule refresh period: alarm wake-ups (PrayerService) and the in-process tick; also
+# Schedule refresh period: alarm wake-ups (status tick) and the in-process tick; also
 # retries fetches that failed while online.
 refresh_interval_mins = 60
-# A foreground-service start refused in the background is retried by an exact alarm this
-# many seconds later (alarm broadcasts may start it). No retry when exact alarms are denied.
-blocked_retry_secs = 1
 
 [location]
 # Minimum time between OS location updates (distance threshold = core significant_change_km).

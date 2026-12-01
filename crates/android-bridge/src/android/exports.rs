@@ -156,7 +156,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_refreshIntervalMs(
     })
 }
 
-/// One foreground-service wake: schedule refresh when due, then a single snapshot (which also
+/// One status tick (`Tick.kt`): schedule refresh when due, then a single snapshot (which also
 /// finalizes ended windows) gives `[title, text, countdownTargetMs, nextWakeMs]`, times in
 /// device wall-clock ms (countdown -1 = none). No `App` or panic default:
 /// `["Pengingat Sholat", "", "-1", <real now + refresh_interval_mins>]`; null only if the JVM
@@ -193,18 +193,6 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_serviceState(
             }
         }
         arr.into_raw()
-    })
-}
-
-/// Delay of the exact alarm that retries a blocked foreground-service start, ms.
-/// Panic default: 0 (Kotlin then does not retry).
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_blockedRetryMs(
-    _env: JNIEnv,
-    _this: JObject,
-) -> jlong {
-    guard("blockedRetryMs", 0, || {
-        AndroidConfig::embedded().schedule.blocked_retry_secs * 1000
     })
 }
 

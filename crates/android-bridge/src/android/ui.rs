@@ -50,7 +50,7 @@ fn sync_settings(ui: &AppWindow, a: &App, installed: &[(String, String)]) {
     }
 }
 
-/// After a settings change: restart the service on success, show the message on failure,
+/// After a settings change: one status tick on success, show the message on failure,
 /// and re-sync the screen either way (so a refused switch snaps back).
 fn finish_change(
     ui: &AppWindow,
@@ -62,7 +62,7 @@ fn finish_change(
     match r {
         Ok(()) => {
             ui.set_settings_message("".into());
-            shell::restart_service(android);
+            shell::tick(android);
         }
         Err(e) => ui.set_settings_message(settings_view::settings_message(&e).into()),
     }
