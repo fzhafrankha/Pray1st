@@ -21,7 +21,7 @@ pub struct UiConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct RefreshConfig {
     pub retry_failed_after_mins: i64,
-    pub refresh_every_mins: i64,
+    pub refresh_interval_mins: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -67,9 +67,9 @@ impl AndroidConfig {
                 "schedule.retry_failed_after_mins harus > 0".into(),
             ));
         }
-        if c.schedule.refresh_every_mins <= 0 {
+        if c.schedule.refresh_interval_mins <= 0 {
             return Err(ConfigError::Invalid(
-                "schedule.refresh_every_mins harus > 0".into(),
+                "schedule.refresh_interval_mins harus > 0".into(),
             ));
         }
         if c.location.min_interval_mins <= 0 {
@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn rejects_zero_location_and_refresh() {
         for (from, to) in [
-            ("refresh_every_mins = 60", "refresh_every_mins = 0"),
+            ("refresh_interval_mins = 60", "refresh_interval_mins = 0"),
             ("min_interval_mins = 15", "min_interval_mins = 0"),
             ("gps_timeout_secs = 90", "gps_timeout_secs = 0"),
             ("gps_one_shot_secs = 30", "gps_one_shot_secs = 0"),

@@ -20,6 +20,8 @@ class DebugReceiver : BroadcastReceiver() {
         intent.getStringExtra("jump")?.let { Log.i(TAG, "debugJump: ${Native.debugJump(it)}") }
         // The clock or region moved: a lock may now apply to the app already in front.
         LockService.instance?.recheck()
+        // ...and the notification countdown and the next alarm move with it.
+        PrayerService.start(context)
     }
 
     private companion object {

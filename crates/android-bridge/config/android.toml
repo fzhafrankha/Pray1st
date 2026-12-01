@@ -12,8 +12,9 @@ confirm_secs = 6
 # A schedule URL whose background fetch failed is not retried before this many minutes
 # (unless the network comes back).
 retry_failed_after_mins = 15
-# Periodic refresh while the process lives (also retries fetches that failed while online).
-refresh_every_mins = 60
+# Schedule refresh period: alarm wake-ups (PrayerService) and the in-process tick; also
+# retries fetches that failed while online.
+refresh_interval_mins = 60
 
 [location]
 # Minimum time between OS location updates (distance threshold = core significant_change_km).

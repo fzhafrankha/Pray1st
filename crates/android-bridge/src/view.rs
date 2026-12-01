@@ -2,7 +2,7 @@
 use chrono::{DateTime, Duration, Utc};
 use chrono_tz::Tz;
 use prayer_core::model::Source;
-use prayer_core::{LockPhase, Prayer, Snapshot};
+use prayer_core::{Countdown, LockPhase, Prayer, Snapshot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -53,6 +53,19 @@ pub fn hhmm(t: DateTime<Utc>, tz: Tz) -> String {
     t.with_timezone(&tz).format("%H:%M").to_string()
 }
 
+/// Clock zone of the region's schedule (UTC when there is none).
+fn snap_tz(snap: &Snapshot) -> Tz {
+    snap.today.as_ref().map_or(Tz::UTC, |d| d.tz)
+}
+
+/// Shown instead of a lock countdown when the next window will not lock.
+pub const NO_LOCK_TEXT: &str = "Tidak dikunci (uzur, jamak, atau sudah dibuktikan)";
+
+/// Minutes between lock start and the prayer time.
+fn lead_mins(c: &Countdown, until_lock: Duration) -> i64 {
+    (c.until_prayer - until_lock).num_minutes()
+}
+
 /// "HH:MM:SS"; negative -> "00:00:00".
 pub fn hms(d: Duration) -> String {
     let s = d.num_seconds().max(0);
@@ -79,8 +92,7 @@ pub fn lock_view(snap: &Snapshot, now: DateTime<Utc>) -> Option<LockView> {
         return None;
     };
     let name = prayer_name(key.prayer);
-    let tz = snap.today.as_ref().map_or(Tz::UTC, |d| d.tz);
-    let at = hhmm(*prayer_start, tz);
+    let at = hhmm(*prayer_start, snap_tz(snap));
     // Ruling P8: "Menjelang" until the prayer time has come.
     let (title, subtitle) = if now < *prayer_start {
         (
@@ -182,9 +194,9 @@ pub fn home_view(snap: &Snapshot, _now: DateTime<Utc>) -> HomeView {
                 (_, Some(l)) => format!(
                     "Kunci mulai — dalam {} ({} mnt sebelum)",
                     hms(l),
-                    (c.until_prayer - l).num_minutes()
+                    lead_mins(c, l)
                 ),
-                (_, None) => "Tidak dikunci (uzur, jamak, atau sudah dibuktikan)".into(),
+                (_, None) => NO_LOCK_TEXT.into(),
             };
             (next_line, lock_line)
         }
@@ -197,6 +209,99 @@ pub fn home_view(snap: &Snapshot, _now: DateTime<Utc>) -> HomeView {
         lock_line,
         phase_line,
     }
+}
+
+/// Ongoing-notification title when there is nothing better to say (also the JNI panic default).
+pub const NOTIFICATION_FALLBACK_TITLE: &str = "Pengingat Sholat";
+pub const GUARD_INACTIVE_TEXT: &str = "Penjaga kunci mati — buka aplikasi untuk mengaktifkan";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NotificationView {
+    pub title: String,
+    pub text: String,
+    /// The system chronometer counts down to this instant (bridge time); `None` = no countdown.
+    pub countdown_to: Option<DateTime<Utc>>,
+}
+
+/// The foreground service's ongoing notification. `guard_active == false` (the
+/// AccessibilityService is not running) replaces the text with a warning.
+pub fn notification_view(
+    snap: &Snapshot,
+    now: DateTime<Utc>,
+    guard_active: bool,
+) -> NotificationView {
+    let tz = snap_tz(snap);
+    let (title, text, countdown_to) = match (&snap.phase, &snap.countdown) {
+        // No region means no windows, so the phase is Free.
+        _ if snap.region.is_none() => (
+            "Menunggu lokasi".to_string(),
+            "Izinkan lokasi agar jadwal muncul".to_string(),
+            None,
+        ),
+        (
+            LockPhase::Locked {
+                key, prayer_start, ..
+            },
+            _,
+        ) if now < *prayer_start => (
+            format!(
+                "Kunci aktif — {} {}",
+                prayer_name(key.prayer),
+                hhmm(*prayer_start, tz)
+            ),
+            "Foto bukti bisa diambil saat waktu masuk".to_string(),
+            Some(*prayer_start),
+        ),
+        (LockPhase::Locked { .. }, _) => (
+            lock_view(snap, now).map_or_else(String::new, |v| v.title),
+            "Ketuk untuk foto bukti sholat".to_string(),
+            None,
+        ),
+        (LockPhase::Free, Some(c)) => {
+            let title = format!("{} {}", prayer_name(c.next.prayer), hhmm(c.prayer_at, tz));
+            match c.until_lock {
+                Some(l) => (
+                    title,
+                    format!(
+                        "Kunci mulai {} ({} mnt sebelum)",
+                        hhmm(now + l, tz),
+                        lead_mins(c, l)
+                    ),
+                    Some(now + l),
+                ),
+                None => (title, NO_LOCK_TEXT.to_string(), Some(c.prayer_at)),
+            }
+        }
+        (LockPhase::Free, None) => (NOTIFICATION_FALLBACK_TITLE.to_string(), String::new(), None),
+    };
+    NotificationView {
+        title,
+        text: if guard_active {
+            text
+        } else {
+            GUARD_INACTIVE_TEXT.into()
+        },
+        countdown_to,
+    }
+}
+
+/// When the service must next wake (alarm): the next lock start, prayer time or lock end,
+/// or the periodic schedule refresh, whichever is first. Always after `now`.
+pub fn next_wake(snap: &Snapshot, now: DateTime<Utc>, refresh_every: Duration) -> DateTime<Utc> {
+    let c = snap.countdown.as_ref();
+    let lock_end = match &snap.phase {
+        LockPhase::Locked { end, .. } => Some(*end),
+        LockPhase::Free => None,
+    };
+    [
+        c.and_then(|c| c.until_lock).map(|l| now + l),
+        c.map(|c| c.prayer_at),
+        lock_end,
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|t| *t > now)
+    .fold(now + refresh_every, DateTime::min)
 }
 
 #[cfg(test)]
@@ -354,5 +459,94 @@ mod tests {
         let v = home_view(&snap, t);
         assert!(v.times.is_empty() && v.source.is_empty() && v.next_line.is_empty());
         assert!(!v.region.is_empty());
+    }
+
+    #[test]
+    fn notification_before_lock() {
+        let mut e = phone_engine();
+        let t = wib(1, 11, 21);
+        let n = notification_view(&e.snapshot(t).unwrap(), t, true);
+        assert_eq!(
+            (n.title.as_str(), n.text.as_str()),
+            ("Dzuhur 11:45", "Kunci mulai 11:35 (10 mnt sebelum)")
+        );
+        assert_eq!(n.countdown_to, Some(wib(1, 11, 35)));
+    }
+
+    #[test]
+    fn notification_locked_before_and_after_prayer() {
+        let mut e = phone_engine();
+        let n = notification_view(&e.snapshot(wib(1, 11, 40)).unwrap(), wib(1, 11, 40), true);
+        assert_eq!(n.title, "Kunci aktif — Dzuhur 11:45");
+        assert_eq!(n.text, "Foto bukti bisa diambil saat waktu masuk");
+        assert_eq!(n.countdown_to, Some(wib(1, 11, 45)));
+        let n = notification_view(&e.snapshot(wib(1, 11, 50)).unwrap(), wib(1, 11, 50), true);
+        assert_eq!(
+            (n.title.as_str(), n.text.as_str()),
+            ("Waktunya Dzuhur", "Ketuk untuk foto bukti sholat")
+        );
+        assert_eq!(n.countdown_to, None);
+    }
+
+    #[test]
+    fn notification_warns_when_guard_inactive() {
+        let mut e = phone_engine();
+        let t = wib(1, 11, 21);
+        assert_eq!(
+            notification_view(&e.snapshot(t).unwrap(), t, false).text,
+            "Penjaga kunci mati — buka aplikasi untuk mengaktifkan"
+        );
+    }
+
+    #[test]
+    fn notification_without_lock_or_location() {
+        let mut e = phone_engine();
+        e.set_uzur(true, wib(1, 9, 0)).unwrap();
+        let t = wib(1, 11, 21);
+        let n = notification_view(&e.snapshot(t).unwrap(), t, true);
+        assert_eq!(
+            (n.title.as_str(), n.text.as_str()),
+            (
+                "Dzuhur 11:45",
+                "Tidak dikunci (uzur, jamak, atau sudah dibuktikan)"
+            )
+        );
+        assert_eq!(n.countdown_to, Some(wib(1, 11, 45)));
+        let mut e = Engine::new(
+            Config::embedded(),
+            Store::open_in_memory().unwrap(),
+            Box::new(FakeHttp::empty()),
+            DeviceIdentity {
+                id: "phone".into(),
+                kind: DeviceKind::Primary,
+            },
+        );
+        let n = notification_view(&e.snapshot(t).unwrap(), t, true);
+        assert_eq!(
+            (n.title.as_str(), n.text.as_str()),
+            ("Menunggu lokasi", "Izinkan lokasi agar jadwal muncul")
+        );
+        assert_eq!(n.countdown_to, None);
+        let mut snap = phone_engine().snapshot(t).unwrap();
+        snap.countdown = None;
+        let n = notification_view(&snap, t, true);
+        assert_eq!(
+            (n.title.as_str(), n.text.as_str()),
+            ("Pengingat Sholat", "")
+        );
+        assert_eq!(NOTIFICATION_FALLBACK_TITLE, "Pengingat Sholat");
+    }
+
+    #[test]
+    fn next_wake_points() {
+        let mut e = phone_engine();
+        let h = chrono::Duration::minutes(60);
+        let mut w = |t| next_wake(&e.snapshot(t).unwrap(), t, h);
+        assert_eq!(w(wib(1, 11, 21)), wib(1, 11, 35)); // kunci mulai
+        assert_eq!(w(wib(1, 11, 40)), wib(1, 11, 45)); // waktu masuk
+        assert_eq!(w(wib(1, 11, 50)), wib(1, 12, 50)); // refresh per jam lebih dulu dari akhir 15:10
+        assert_eq!(w(wib(1, 23, 30)), wib(2, 0, 30)); // malam: refresh sebelum kunci Subuh 03:56
+        assert!(w(wib(1, 11, 35)) > wib(1, 11, 35));
+        assert_eq!(w(wib(1, 15, 0)), wib(1, 15, 10)); // akhir kunci Dzuhur = Ashar masuk 15:10
     }
 }

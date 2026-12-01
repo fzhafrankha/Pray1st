@@ -34,6 +34,7 @@ pub struct App {
     capture_started: Mutex<Option<DateTime<Utc>>>,
     outcome: Mutex<Option<ProofOutcome>>,
     accepted_at: Mutex<Option<DateTime<Utc>>>,
+    last_refresh: Mutex<Option<DateTime<Utc>>>,
 }
 
 /// A panic while holding a lock must not brick the app: recover the guard.
@@ -71,6 +72,7 @@ impl App {
             capture_started: Mutex::new(started),
             outcome: Mutex::new(None),
             accepted_at: Mutex::new(None),
+            last_refresh: Mutex::new(None),
         })
     }
 
@@ -207,6 +209,25 @@ impl App {
         line
     }
 
+    /// Period of the schedule refresh (alarms and the in-process tick).
+    pub fn refresh_interval(&self) -> Duration {
+        Duration::minutes(self.cfg.schedule.refresh_interval_mins)
+    }
+
+    /// `refresh_schedules` unless the last one was less than `refresh_interval_mins` ago;
+    /// `true` when it refreshed. A clock set back past the last refresh counts as due.
+    pub fn refresh_if_due(&self, now: DateTime<Utc>) -> bool {
+        {
+            let mut last = lock(&self.last_refresh);
+            if last.is_some_and(|t| t <= now && now - t < self.refresh_interval()) {
+                return false;
+            }
+            *last = Some(now);
+        }
+        self.refresh_schedules(now);
+        true
+    }
+
     /// Debug hook: applies `debug_target` to the clock; returns the log line.
     pub fn debug_jump(&self, cmd: &str) -> String {
         let now = self.now();
@@ -333,5 +354,16 @@ mod tests {
             a.debug_jump("reset")
                 .starts_with("debug jump=reset offset=0s now=")
         );
+    }
+
+    #[test]
+    fn refresh_if_due_respects_interval() {
+        let a = jakarta_app(&temp_dir("refresh_due"));
+        let t = wib(1, 9, 0);
+        assert!(a.refresh_if_due(t));
+        assert!(!a.refresh_if_due(t + Duration::minutes(30)));
+        assert!(a.refresh_if_due(t + Duration::minutes(60)));
+        // Clock set back (TIME_SET / debug reset): refresh rather than wait an extra hour.
+        assert!(a.refresh_if_due(t));
     }
 }
