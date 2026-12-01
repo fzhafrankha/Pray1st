@@ -12,7 +12,9 @@ use crate::clock::{Clock, DebugJump, debug_target};
 use crate::config::AndroidConfig;
 use crate::i18n::{K, Loc, device_loc};
 use crate::proof::{self, ProofOutcome};
-use crate::view::{NotificationView, next_wake, notification_view, prayer_name};
+use crate::view::{
+    NotificationView, countdown_format, countdown_wakes, next_wake, notification_view, prayer_name,
+};
 
 pub static APP: OnceLock<App> = OnceLock::new();
 
@@ -303,10 +305,18 @@ impl App {
                 let refresh_in = view
                     .progress
                     .map(|_| Duration::seconds(self.cfg.notification.progress_refresh_secs));
+                let to = view.countdown_to;
+                // The countdown's zero padding changes 10 h and 1 h before its target.
+                let next_wake = to
+                    .into_iter()
+                    .flat_map(countdown_wakes)
+                    .filter(|t| *t > now)
+                    .fold(next_wake(&s, now, every), DateTime::min);
                 ServiceState {
                     view,
-                    next_wake: next_wake(&s, now, every),
+                    next_wake,
                     refresh_in,
+                    countdown_format: to.map_or("%s", |t| countdown_format(t - now)),
                 }
             }
             Err(e) => {
@@ -364,6 +374,8 @@ pub struct ServiceState {
     pub next_wake: DateTime<Utc>,
     /// Post the notification again after this (its progress line moves); `None` = no repost.
     pub refresh_in: Option<Duration>,
+    /// The chronometer format (`countdown_format`): "00:%s", "0%s" or "%s".
+    pub countdown_format: &'static str,
 }
 
 impl ServiceState {
@@ -377,14 +389,16 @@ impl ServiceState {
             },
             next_wake,
             refresh_in: None,
+            countdown_format: "%s",
         }
     }
 
     /// For the JNI (`Tick.kt` reads them by index): `[title, text, countdownTargetMs (-1 =
     /// none), nextWakeMs, action ("" = none), name, prayerAt, countdownLabel, lockLine,
     /// progressPermille (-1 = none), progressStart, progressEnd, body, proof ("1" = the action
-    /// takes the photo proof, else it opens the app), refreshInMs (-1 = none)]`.
-    pub fn lines(self) -> [String; 15] {
+    /// takes the photo proof, else it opens the app), refreshInMs (-1 = none), countdownFormat,
+    /// link ("1" = the collapsed view shows the action as a link)]`.
+    pub fn lines(self) -> [String; 17] {
         let ms = |t: DateTime<Utc>| t.timestamp_millis().to_string();
         let v = self.view;
         [
@@ -404,6 +418,8 @@ impl ServiceState {
             if v.proof { "1" } else { "" }.into(),
             self.refresh_in
                 .map_or("-1".into(), |d| d.num_milliseconds().to_string()),
+            self.countdown_format.into(),
+            if v.link { "1" } else { "" }.into(),
         ]
     }
 }
@@ -633,9 +649,15 @@ mod tests {
                 "11:45 · Waktu sholat",
                 "Foto bukti bisa diambil saat waktu masuk.",
                 "",
-                "60000"
+                "60000",
+                "00:%s",
+                ""
             ]
         );
+        // 1 h 5 min before the lock: "01:05:00", and a wake when it turns "59:59".
+        let st = a.service_tick(wib(1, 10, 30), true);
+        assert_eq!(st.countdown_format, "0%s");
+        assert_eq!(st.next_wake, wib(1, 10, 25)); // device time (clock 10 min ahead)
         let none = ServiceState::fallback(wib(1, 12, 0), Loc::ID).lines();
         assert_eq!(none[..3], ["Pray1st", "", "-1"]);
         assert_eq!(none[4..6], ["", "Pray1st"]);

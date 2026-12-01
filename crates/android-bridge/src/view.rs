@@ -422,6 +422,9 @@ pub struct NotificationView {
     pub action: String,
     /// The action takes the photo proof (otherwise it opens the app).
     pub proof: bool,
+    /// The collapsed view shows the action as a link (Figma 2:724, photo proof only); not with
+    /// the guard warning, whose two lines fill the collapsed height.
+    pub link: bool,
 }
 
 /// The status notification. `guard_active == false` (the AccessibilityService is not running)
@@ -463,6 +466,7 @@ pub fn notification_view(
             v.progress_start = loc.f(K::NotifProgressStart, &[&loc.clock(*lock_start, tz)]);
             v.progress_end = loc.f(K::NotifProgressEnd, &[&loc.clock(*prayer_start, tz)]);
             v.body = loc.t(K::NotifProofLater).into();
+            v.text = loc.t(K::NotifProofLaterShort).into();
             v.action = loc.t(K::NotifOpenReminder).into();
         }
         // The prayer time has come: the photo proof can be taken.
@@ -509,6 +513,7 @@ pub fn notification_view(
     if v.text.is_empty() {
         v.text = v.body.clone();
     }
+    v.link = v.proof && guard_active;
     v
 }
 
@@ -621,6 +626,24 @@ impl GuardWatch {
     }
 }
 
+/// Android's chronometer prints "14:00" under an hour and "4:58:37" under ten hours; this
+/// format makes it "00:14:00" / "04:58:37" (Figma 6:54). It changes 10 h and 1 h before the
+/// target, so those instants are wakes too ([`countdown_wakes`]).
+pub fn countdown_format(remaining: Duration) -> &'static str {
+    if remaining >= Duration::hours(10) {
+        "%s"
+    } else if remaining >= Duration::hours(1) {
+        "0%s"
+    } else {
+        "00:%s"
+    }
+}
+
+/// When [`countdown_format`] changes for a countdown to `to`.
+pub fn countdown_wakes(to: DateTime<Utc>) -> [DateTime<Utc>; 2] {
+    [to - Duration::hours(10), to - Duration::hours(1)]
+}
+
 /// When the service must next wake (alarm): the next lock start, prayer time or lock end,
 /// or the periodic schedule refresh, whichever is first. Always after `now`.
 pub fn next_wake(snap: &Snapshot, now: DateTime<Utc>, refresh_every: Duration) -> DateTime<Utc> {
@@ -648,6 +671,19 @@ mod tests {
     use chrono::TimeZone;
     use pray1st_core::testutil::{FakeHttp, wib};
     use pray1st_core::{Config, DeviceIdentity, DeviceKind, Engine, Store};
+
+    /// The chronometer prints "59:59", "9:59:59", "10:00:00"; padded like Figma "00:59:59".
+    #[test]
+    fn countdown_is_zero_padded_to_hh_mm_ss() {
+        let ms = Duration::milliseconds;
+        assert_eq!(countdown_format(ms(3_599_999)), "00:%s");
+        assert_eq!(countdown_format(Duration::hours(1)), "0%s");
+        assert_eq!(countdown_format(ms(35_999_999)), "0%s");
+        assert_eq!(countdown_format(Duration::hours(10)), "%s");
+        assert_eq!(countdown_format(Duration::hours(15)), "%s");
+        let to = wib(1, 11, 45);
+        assert_eq!(countdown_wakes(to), [wib(1, 1, 45), wib(1, 10, 45)]);
+    }
 
     /// 12-hour English (R2 in both formats across the language tests).
     const EN12: Loc = Loc {
@@ -1058,7 +1094,7 @@ mod tests {
                 Loc::ID,
                 [
                     "Kunci aktif — Dzuhur 11:45",
-                    "Foto bukti bisa diambil saat waktu masuk.",
+                    "Foto bukti bisa diambil saat waktu masuk",
                     "Dzuhur",
                     "Masuk 11:45 WIB",
                     "menuju waktu sholat",
@@ -1079,7 +1115,7 @@ mod tests {
                 EN12,
                 [
                     "Lock active — Dhuhr 11:45 AM",
-                    "The photo proof can be taken once the prayer time begins.",
+                    "The photo proof can be taken once the prayer time begins",
                     "Dhuhr",
                     "Begins 11:45 AM WIB",
                     "until prayer time",
@@ -1112,9 +1148,11 @@ mod tests {
                     progress: Some(500),
                     progress_start: b[6].into(),
                     progress_end: b[7].into(),
-                    body: b[1].into(),
+                    // The expanded body keeps its full stop (Figma 6:78).
+                    body: format!("{}.", b[1]),
                     action: b[8].into(),
                     proof: false,
+                    link: false,
                 }
             );
             let n = notification_view(&after, wib(1, 11, 50), true, loc);
@@ -1129,6 +1167,7 @@ mod tests {
                     body: a[1].into(),
                     action: a[4].into(),
                     proof: true,
+                    link: true,
                     ..NotificationView::default()
                 }
             );
@@ -1161,6 +1200,10 @@ mod tests {
         let n = notification_view(&e.snapshot(t).unwrap(), t, false, Loc::ID);
         assert_eq!(n.lock_line, "");
         assert_eq!(n.action, "Buka pengingat");
+        // At the prayer time the warning keeps the button, not the collapsed link.
+        let t = wib(1, 11, 50);
+        let n = notification_view(&e.snapshot(t).unwrap(), t, false, Loc::ID);
+        assert_eq!((n.proof, n.link), (true, false));
     }
 
     #[test]

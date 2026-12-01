@@ -243,6 +243,8 @@ catalog! {
     NotifWaitingText => "Izinkan lokasi agar jadwal muncul", "Allow location so the schedule appears";
     NotifLockActive => "Kunci aktif — {} {}", "Lock active — {} {}";
     NotifProofLater => "Foto bukti bisa diambil saat waktu masuk.", "The photo proof can be taken once the prayer time begins.";
+    // Collapsed text of the same state (Figma 2:716 has no full stop).
+    NotifProofLaterShort => "Foto bukti bisa diambil saat waktu masuk", "The photo proof can be taken once the prayer time begins";
     NotifTapProof => "Ketuk untuk foto bukti sholat", "Tap to take the prayer photo proof";
     NotifLockStarts => "Kunci mulai {} ({} mnt sebelum)", "Lock starts {} ({} min before)";
     NotifOpenProof => "Buka untuk mengambil foto", "Open to take the photo";
