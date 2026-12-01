@@ -7,16 +7,15 @@ use std::time::Duration;
 use chrono::Utc;
 use jni::JNIEnv;
 use jni::objects::{JObject, JObjectArray, JString};
-use jni::sys::{jboolean, jdouble, jint, jlong, jlongArray, jobjectArray, jstring};
+use jni::sys::{jboolean, jdouble, jlong, jlongArray, jobjectArray, jstring};
 use prayer_core::{Config, RegionChange, UreqHttp};
 
-use super::PROMPT_ANSWER;
+use super::PROOF_REQUEST;
 use super::init_logging;
 use crate::app::{APP, App, ServiceState, app, lock_decision};
 use crate::config::{AndroidConfig, location_request};
 use crate::i18n::{self, K, Loc, device_loc};
 use crate::net::DeferredHttp;
-use crate::onboarding::Answer;
 use prayer_core::Language;
 
 /// Runs `f`; a panic is logged and replaced by `default` so it never reaches the JVM.
@@ -164,10 +163,10 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_refreshIntervalMs(
 }
 
 /// One status tick (`Tick.kt`): schedule refresh when due, then a single snapshot (which also
-/// finalizes ended windows) gives `[title, text, countdownTargetMs, nextWakeMs]`, times in
-/// device wall-clock ms (countdown -1 = none). No `App` or panic default:
-/// `[<app name>, "", "-1", <real now + refresh_interval_mins>]`; null only if the JVM
-/// cannot allocate the array.
+/// finalizes ended windows) gives `[title, text, countdownTargetMs, nextWakeMs, action]`,
+/// times in device wall-clock ms (countdown -1 = none, action "" = none). No `App` or panic
+/// default: `[<app name>, "", "-1", <real now + refresh_interval_mins>, ""]`; null only if the
+/// JVM cannot allocate the array.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_id_prayerreminder_app_Native_serviceState(
     mut env: JNIEnv,
@@ -395,15 +394,14 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_setDevice(
     })
 }
 
-/// The first-run pop-up was answered (1 continue, 0 later, 2 App info: ask again).
-/// Panic default: no-op (logged).
+/// The notification's "Buka untuk mengambil foto" was tapped: the lock screen takes the
+/// photo (or waits for the jamak choice). Panic default: no-op (logged).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_promptAnswer(
+pub extern "system" fn Java_id_prayerreminder_app_Native_requestProof(
     _env: JNIEnv,
     _this: JObject,
-    answer: jint,
 ) {
-    guard("promptAnswer", (), || {
-        *PROMPT_ANSWER.lock().unwrap_or_else(|p| p.into_inner()) = Some(Answer::from_code(answer));
+    guard("requestProof", (), || {
+        PROOF_REQUEST.store(true, std::sync::atomic::Ordering::SeqCst);
     })
 }

@@ -573,6 +573,47 @@ export component CheckRow inherits Rectangle {
     if focus.has-focus: FocusRing { around-width: root.width; around-height: root.height; radius: Radius.card; }
 }
 
+// A text-only action (Figma "Buka riwayat sholat", "Lewati dulu"): centred, at least 48 px tall.
+export component LinkButton inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.primary;
+    callback clicked();
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    border-radius: Radius.small;
+    background: touch.pressed ? Theme.surface-pressed : transparent;
+    HorizontalLayout {
+        min-height: Size.target-min;
+        padding-left: Space.s3;
+        padding-right: Space.s3;
+        Text {
+            text: root.text;
+            font-size: Type.caption * 1rem;
+            font-weight: Type.semibold;
+            color: root.ink;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                return EventResult.accept;
+            }
+            EventResult.reject
+        }
+    }
+    if focus.has-focus: FocusRing { around-width: root.width; around-height: root.height; radius: Radius.small; }
+}
+
 // 48 x 48 back arrow for screens opened from another one (permissions, app rules).
 export component BackButton inherits Rectangle {
     in property <color> ink: Theme.foreground;
@@ -643,6 +684,8 @@ export component Page inherits Rectangle {
     out property <length> content-width: root.width - 2 * root.side;
     property <bool> shown;
     background: root.fill;
+    // Scrolled content stays inside the safe area (it showed under the status bar).
+    clip: true;
     opacity: root.shown ? 1 : 0;
     animate opacity { duration: Motion.fade; easing: linear; enabled: !Motion.reduce-motion; }
     init => { root.shown = true; }

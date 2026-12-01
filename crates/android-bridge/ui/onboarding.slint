@@ -7,7 +7,7 @@ export struct StepUi { key: string, title: string, body: string, done: bool, but
 
 // One permission (Figma 02-04): icon, title, then either the full text and its button, or
 // the summary and "Sudah aktif".
-component StepCard inherits Card {
+export component StepCard inherits Card {
     in property <StepUi> step;
     callback request(string);
     pad: Space.s4;

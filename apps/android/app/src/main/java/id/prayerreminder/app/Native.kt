@@ -26,8 +26,8 @@ object Native {
 
     /**
      * One status tick (refresh when due, finalize ended windows), from a single snapshot:
-     * `[title, text, countdownTargetMs (-1 = none), nextWakeMs]`, wall-clock ms; null only if
-     * the JVM is out of memory.
+     * `[title, text, countdownTargetMs (-1 = none), nextWakeMs, action ("" = none)]`, wall-clock
+     * ms; null only if the JVM is out of memory.
      */
     external fun serviceState(guardActive: Boolean): Array<String>?
 
@@ -56,6 +56,6 @@ object Native {
     /** System language (`Locale.language`) and the 12/24-hour setting: language and clock format. */
     external fun setDevice(language: String, is24Hour: Boolean)
 
-    /** The first-run pop-up was answered: 1 continue, 0 later, 2 App info (asked again). */
-    external fun promptAnswer(answer: Int)
+    /** The notification's "open to take the photo" was tapped: the lock screen takes it over. */
+    external fun requestProof()
 }

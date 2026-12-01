@@ -75,6 +75,15 @@ pub fn app_rows(
     Ok(rows)
 }
 
+/// The App rules search (Figma 14): rows whose label contains `query`, ignoring case and
+/// surrounding spaces; an empty query keeps every row.
+pub fn filter_rows(rows: Vec<AppRow>, query: &str) -> Vec<AppRow> {
+    let q = query.trim().to_lowercase();
+    rows.into_iter()
+        .filter(|r| r.label.to_lowercase().contains(&q))
+        .collect()
+}
+
 /// Never below 0; the upper bound is clamped by the core.
 pub fn stepped(current: u32, delta: i32, step: u32) -> u32 {
     let d = i64::from(delta) * i64::from(step);
@@ -162,6 +171,23 @@ mod tests {
         assert_eq!(rows[3].note, "Selalu dikunci saat waktu sholat");
         // WhatsApp is in the core always_allowed list.
         assert_eq!(rows[4].state, AppState::AlwaysAllowed);
+        let labels = |q: &str| {
+            filter_rows(rows.clone(), q)
+                .into_iter()
+                .map(|r| r.label)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(labels(" MAPS "), ["maps"]);
+        assert_eq!(labels("la"), ["Pixel Launcher", "Setelan"]);
+        assert_eq!(labels("").len(), 5);
+        assert!(labels("tiktok").is_empty());
+        assert_eq!(
+            [K::SearchApps, K::NoAppMatch].map(|k| (Loc::ID.t(k), Loc::EN.t(k))),
+            [
+                ("Cari aplikasi…", "Search apps…"),
+                ("Tidak ada aplikasi yang cocok.", "No matching apps."),
+            ]
+        );
         let en = app_rows(&e, &installed, "id.prayerreminder.app", Loc::EN).unwrap();
         let notes: Vec<_> = en.iter().map(|r| r.note).collect();
         assert_eq!(

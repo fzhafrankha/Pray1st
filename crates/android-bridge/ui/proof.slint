@@ -1,0 +1,112 @@
+import { Tr } from "tr.slint";
+import { Theme, Space, Radius, Size, Type } from "theme.slint";
+import { AppHeader, Button, ButtonKind, Card, LinkButton, Page, Para } from "components.slint";
+
+// "Proof accepted" (Figma 11): after an accepted photo, the receipt of the proof.
+export component ProofScreen inherits Rectangle {
+    // "DZUHUR · 1 DESEMBER 2026".
+    in property <string> overline;
+    // "Dzuhur · 11:50 WIB".
+    in property <string> when;
+    // "✓ Tepat waktu   ·   ✓ Ashar tercatat Jamak".
+    in property <string> statuses;
+    in property <string> next;
+    in property <string> next-lock;
+    in property <image> photo;
+    in property <bool> has-photo;
+    callback home();
+    callback history();
+    property <length> side: max(Space.s5, (root.width - Size.content-max-width) / 2);
+    background: Theme.background;
+    VerticalLayout {
+        Page {
+            vertical-stretch: 1;
+            AppHeader {
+                overline: root.overline;
+                title: Tr.proof-title;
+            }
+            Card {
+                fill: Theme.tonal;
+                pad: Space.s5;
+                spacing: Space.s3;
+                HorizontalLayout {
+                    alignment: start;
+                    Image {
+                        source: @image-url("icons/check-lg.svg");
+                        width: Size.icon-check-lg;
+                        height: Size.icon-check-lg;
+                        colorize: Theme.on-tonal;
+                        accessible-role: AccessibleRole.none;
+                    }
+                }
+                Text {
+                    text: Tr.recorded-title;
+                    font-family: Type.serif-family;
+                    font-size: Type.serif-md * 1rem;
+                    color: Theme.foreground;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: Tr.proof-accepted;
+                    font-size: Type.body-lg * 1rem;
+                    font-weight: Type.semibold;
+                    color: Theme.on-tonal;
+                    wrap: word-wrap;
+                }
+            }
+            Card {
+                spacing: Space.s3 - 2px;
+                if root.has-photo: Rectangle {
+                    height: Size.receipt-height;
+                    border-radius: Radius.small;
+                    clip: true;
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.photo;
+                        image-fit: cover;
+                        accessible-role: AccessibleRole.none;
+                    }
+                }
+                Text {
+                    text: root.when;
+                    font-size: Type.title-sm * 1rem;
+                    font-weight: Type.semibold;
+                    color: Theme.foreground;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.statuses;
+                    font-size: Type.caption * 1rem;
+                    font-weight: Type.medium;
+                    color: Theme.primary;
+                    wrap: word-wrap;
+                }
+                Para {
+                    text: Tr.proof-unlocked;
+                    font-size: Type.small * 1rem;
+                }
+            }
+            if root.next != "": VerticalLayout {
+                Para { text: root.next; }
+                Para { text: root.next-lock; }
+            }
+        }
+        VerticalLayout {
+            padding-left: root.side;
+            padding-right: root.side;
+            padding-top: Space.s3;
+            padding-bottom: Space.s1;
+            spacing: 0px;
+            Button {
+                kind: ButtonKind.primary;
+                text: Tr.proof-home;
+                clicked => { root.home(); }
+            }
+            LinkButton {
+                text: Tr.proof-history;
+                clicked => { root.history(); }
+            }
+        }
+    }
+}

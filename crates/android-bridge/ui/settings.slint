@@ -1,6 +1,6 @@
 import { Tr } from "tr.slint";
-import { Theme, Space, Size, Type } from "theme.slint";
-import { AppHeader, Card, NavCard, Notice, NoticeTone, Overline, Page, Para, Segmented, Stepper, Switch } from "components.slint";
+import { Theme, Space, Radius, Size, Type } from "theme.slint";
+import { AppHeader, Button, ButtonKind, Card, NavCard, Notice, NoticeTone, Overline, Page, Para, Segmented, Stepper, Switch } from "components.slint";
 
 export struct AppRowUi { pkg: string, label: string, note: string, toggle: bool, fixed: bool }
 
@@ -21,6 +21,7 @@ export component SettingsScreen inherits Rectangle {
     callback set-language(int);
     callback open-onboarding();
     callback open-rules();
+    callback open-uzur();
     property <bool> stacked: 1rem > Size.stack-rem || page.content-width < Size.stack-width;
     // Turning uzur off stays possible whatever the phase.
     property <bool> uzur-enabled: root.editable || root.uzur;
@@ -112,45 +113,14 @@ export component SettingsScreen inherits Rectangle {
                 font-size: Type.small * 1rem;
             }
         }
-        // Figma 15 "Uzur active".
-        if root.uzur: Card {
+        // Uzur on: its own screen (Figma 15) holds the details and the way to turn it off.
+        if root.uzur: NavCard {
+            title: "✓ " + Tr.uzur-on;
+            subtitle: Tr.uzur-on-body;
+            title-size: Type.body * 1rem;
             fill: Theme.tonal;
-            pad: Space.s5;
-            spacing: Space.s3 + 2px;
-            Overline {
-                text: Tr.uzur-on-overline;
-                color: Theme.on-tonal;
-            }
-            Text {
-                text: Tr.uzur-on-title;
-                font-family: Type.serif-family;
-                font-size: Type.serif-md * 1rem;
-                color: Theme.foreground;
-                wrap: word-wrap;
-            }
-            Para {
-                text: Tr.uzur-on-body;
-                font-size: Type.body-lg * 1rem;
-                color: Theme.foreground;
-            }
-            HorizontalLayout {
-                spacing: Space.s2;
-                Text {
-                    text: Tr.uzur-mode;
-                    font-size: Type.body-lg * 1rem;
-                    font-weight: Type.semibold;
-                    color: Theme.foreground;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
-                    horizontal-stretch: 1;
-                }
-                Switch {
-                    label: Tr.uzur-mode;
-                    checked: root.uzur;
-                    enabled: root.uzur-enabled;
-                    toggled(on) => { root.set-uzur(on); }
-                }
-            }
+            ink: Theme.on-tonal;
+            clicked => { root.open-uzur(); }
         }
         NavCard {
             title: Tr.app-rules;
@@ -189,13 +159,122 @@ export component SettingsScreen inherits Rectangle {
     }
 }
 
+// Uzur mode (Figma 15): what changes while it is on, and the way to turn it off.
+export component UzurScreen inherits Rectangle {
+    in property <bool> uzur;
+    in property <bool> editable;
+    in property <string> settings-message;
+    in property <bool> settings-message-error;
+    callback set-uzur(bool);
+    callback back();
+    Page {
+        AppHeader {
+            back-button: true;
+            overline: Tr.uzur-overline;
+            title: Tr.uzur-mode;
+            back => { root.back(); }
+        }
+        if root.settings-message != "": Notice {
+            tone: root.settings-message-error ? NoticeTone.error : NoticeTone.warning;
+            text: root.settings-message;
+        }
+        Card {
+            fill: Theme.tonal;
+            pad: Space.s5;
+            spacing: Space.s3 + 2px;
+            Overline {
+                text: Tr.uzur-on-overline;
+                color: Theme.on-tonal;
+            }
+            Text {
+                text: Tr.uzur-on-title;
+                font-family: Type.serif-family;
+                font-size: Type.serif-md * 1rem;
+                color: Theme.foreground;
+                wrap: word-wrap;
+            }
+            Para {
+                text: Tr.uzur-on-body;
+                font-size: Type.body-lg * 1rem;
+                color: Theme.foreground;
+            }
+            HorizontalLayout {
+                spacing: Space.s2;
+                Text {
+                    text: Tr.uzur-mode;
+                    font-size: Type.body-lg * 1rem;
+                    font-weight: Type.semibold;
+                    color: Theme.foreground;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+                Switch {
+                    label: Tr.uzur-mode;
+                    checked: root.uzur;
+                    // Turning uzur off stays possible whatever the phase.
+                    enabled: root.editable || root.uzur;
+                    toggled(on) => { root.set-uzur(on); }
+                }
+            }
+        }
+        Card {
+            pad: Space.card-lg;
+            spacing: Space.s4;
+            Text {
+                text: Tr.uzur-changes-title;
+                font-size: Type.title-sm * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.foreground;
+                wrap: word-wrap;
+            }
+            VerticalLayout {
+                for line in [Tr.uzur-change1, Tr.uzur-change2, Tr.uzur-change3]: HorizontalLayout {
+                    spacing: Space.s2;
+                    // Wrapped lines hang under the text, not under the check.
+                    Text {
+                        text: "✓";
+                        font-size: Type.body * 1rem;
+                        line-height-factor: Type.lh-body;
+                        color: Theme.foreground;
+                    }
+                    Text {
+                        text: line;
+                        font-size: Type.body * 1rem;
+                        line-height-factor: Type.lh-body;
+                        color: Theme.foreground;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+            Para {
+                text: Tr.uzur-changes-note;
+                font-size: Type.small * 1rem;
+            }
+        }
+        if root.uzur: Button {
+            kind: ButtonKind.primary;
+            text: Tr.uzur-off;
+            clicked => { root.set-uzur(false); }
+        }
+        Para {
+            text: Tr.uzur-off-note;
+            font-size: Type.caption * 1rem;
+        }
+    }
+}
+
 // App rules (Figma 14): which apps lock at prayer time. Fixed rows say why they cannot change.
 export component RulesScreen inherits Rectangle {
     in property <[AppRowUi]> apps;
     in property <bool> editable;
     in property <string> settings-message;
     in property <bool> settings-message-error;
+    // The search text; Rust filters `apps` by it (settings_view::filter_rows).
+    in-out property <string> query;
     callback set-app-locked(string, bool);
+    callback search(string);
     callback back();
     Page {
         spacing: Space.s3 + 2px;
@@ -210,7 +289,36 @@ export component RulesScreen inherits Rectangle {
             tone: root.settings-message-error ? NoticeTone.error : NoticeTone.warning;
             text: root.settings-message;
         }
-        Card {
+        // Figma "Search applications": the Android keyboard opens when it is tapped.
+        Rectangle {
+            background: Theme.surface;
+            border-radius: Radius.card;
+            min-height: Size.button-height;
+            if root.query == "": Text {
+                x: 15px;
+                width: parent.width - 30px;
+                text: Tr.search-apps;
+                font-size: Type.body-lg * 1rem;
+                color: Theme.muted-foreground;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+            TextInput {
+                x: 15px;
+                width: parent.width - 30px;
+                text <=> root.query;
+                single-line: true;
+                font-size: Type.body-lg * 1rem;
+                color: Theme.foreground;
+                selection-background-color: Theme.tonal-pressed;
+                selection-foreground-color: Theme.foreground;
+                vertical-alignment: center;
+                accessible-label: Tr.search-apps;
+                edited => { root.search(self.text); }
+            }
+        }
+        if root.apps.length == 0 && root.query != "": Para { text: Tr.no-app-match; }
+        if root.apps.length > 0: Card {
             pad: Space.s4;
             pad-y: Space.s3;
             spacing: Space.s3 - 2px;

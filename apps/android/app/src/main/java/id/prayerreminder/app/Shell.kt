@@ -2,7 +2,6 @@ package id.prayerreminder.app
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.admin.DevicePolicyManager
@@ -11,7 +10,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -38,9 +36,6 @@ object Shell {
     /** Onboarding keys whose runtime-permission dialog was already shown in this process. */
     private val asked = mutableSetOf<String>()
 
-    /** The first-run pop-up on screen (main thread only). */
-    private var prompt: AlertDialog? = null
-
     /** Language and clock format follow the device (Rust formats every text and time). */
     fun pushDevice(ctx: Context) = Native.setDevice(Locale.getDefault().language, DateFormat.is24HourFormat(ctx))
 
@@ -48,61 +43,9 @@ object Shell {
     @JvmStatic
     fun syncDevice(activity: Activity) = pushDevice(activity)
 
-    private const val ANSWER_LATER = 0
-    private const val ANSWER_CONTINUE = 1
-    private const val ANSWER_APP_INFO = 2
-
-    /**
-     * First-run pop-up of onboarding step [key], texts from the Rust catalog. "Continue" opens
-     * the step's page right away; every answer goes back to Rust ([Native.promptAnswer]).
-     * [extra] (accessibility: "App info") is a third button on Android 13+, where restricted
-     * settings can grey out the switch of a sideloaded app; the pop-up is asked again after it.
-     */
+    /** The lock guard is bound and running (not merely switched on in the system settings). */
     @JvmStatic
-    fun prompt(activity: Activity, key: String, title: String, body: String, ok: String, later: String, extra: String) =
-        activity.runOnUiThread {
-            prompt?.dismiss()
-            // Follow the system dark mode (NativeActivity's own theme does not), so the
-            // values-night action colour lands on a dark dialog.
-            val night = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            val theme = if (night) android.R.style.Theme_DeviceDefault_Dialog_Alert
-            else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-            prompt = AlertDialog.Builder(activity, theme)
-                .setTitle(title)
-                .setMessage(body)
-                .setPositiveButton(ok) { _, _ ->
-                    Native.promptAnswer(ANSWER_CONTINUE)
-                    request(activity, key)
-                }
-                .setNegativeButton(later) { _, _ -> Native.promptAnswer(ANSWER_LATER) }
-                .apply {
-                    if (extra.isNotEmpty() && Build.VERSION.SDK_INT >= 33) {
-                        setNeutralButton(extra) { _, _ ->
-                            Native.promptAnswer(ANSWER_APP_INFO)
-                            request(activity, "app_info")
-                        }
-                    }
-                }
-                // Back = later.
-                .setOnCancelListener { Native.promptAnswer(ANSWER_LATER) }
-                .show()
-                .apply {
-                    setCanceledOnTouchOutside(false)
-                    // Button text in the app's action colour (token `primary`, res/values*/colors.xml).
-                    val action = activity.getColor(R.color.action)
-                    for (b in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
-                        getButton(b)?.setTextColor(action)
-                    }
-                }
-        }
-
-    /** A lock started: the lock screen is never hidden behind a pop-up (no answer is sent). */
-    @JvmStatic
-    fun dismissPrompt(activity: Activity) = activity.runOnUiThread {
-        prompt?.dismiss()
-        prompt = null
-    }
+    fun guardRunning(activity: Activity): Boolean = LockService.instance != null
 
     @JvmStatic
     fun startCapture(activity: Activity, jamak: Boolean, captureId: Long) {
@@ -142,9 +85,8 @@ object Shell {
     fun permissionState(activity: Activity): BooleanArray {
         val lock = ComponentName(activity, LockService::class.java)
         // Stored as `pkg/.Short` or `pkg/full.Name`: compare parsed component names. Only the
-        // switch counts: right after an app update the service is still rebinding, and asking
-        // then would be a false prompt. A switched-on guard that is not running (crash) is shown
-        // by the notification ("Penjaga kunci mati"), which reads LockService.instance.
+        // switch counts here; whether the service is running is [guardRunning], which Home
+        // debounces (a rebind after an app update briefly unbinds it).
         val a11y = Settings.Secure.getString(activity.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             .orEmpty().split(':').any { ComponentName.unflattenFromString(it) == lock }
         val notifications = if (Build.VERSION.SDK_INT >= 33) {

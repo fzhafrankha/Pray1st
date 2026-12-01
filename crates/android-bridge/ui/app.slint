@@ -2,14 +2,16 @@ import { Theme, Type } from "theme.slint";
 import { TabBar, TabKind } from "components.slint";
 import { LockScreen, LockNotice } from "lock.slint";
 import { HomeScreen, HomeState, Phase, PrayerRow } from "home.slint";
-import { SettingsScreen, RulesScreen, AppRowUi } from "settings.slint";
+import { SettingsScreen, RulesScreen, UzurScreen, AppRowUi } from "settings.slint";
 import { HistoryScreen, HistoryDayUi, HistoryCellUi, CellKind } from "history.slint";
 import { OnboardingScreen, StepUi } from "onboarding.slint";
+import { SetupScreen, SetupPage } from "setup.slint";
+import { ProofScreen } from "proof.slint";
 import { Tr } from "tr.slint";
 
-export { PrayerRow, HomeState, Phase, AppRowUi, HistoryDayUi, HistoryCellUi, CellKind, StepUi, Tr, Theme, LockNotice }
+export { PrayerRow, HomeState, Phase, AppRowUi, HistoryDayUi, HistoryCellUi, CellKind, StepUi, Tr, Theme, LockNotice, SetupPage }
 
-export enum Screen { home, lock, settings, history, onboarding, rules }
+export enum Screen { home, lock, settings, history, onboarding, rules, setup, proof, uzur }
 
 export component AppWindow inherits Window {
     in property <Screen> screen;
@@ -27,7 +29,6 @@ export component AppWindow inherits Window {
     in property <Phase> phase;
     in property <[PrayerRow]> times;
     in property <string> sunrise-line;
-    in property <string> confirmation;
     // Lock screen.
     in property <string> lock-title;
     in property <string> lock-subtitle;
@@ -49,6 +50,7 @@ export component AppWindow inherits Window {
     in property <bool> uzur;
     in property <bool> editable;
     in property <[AppRowUi]> apps;
+    in-out property <string> app-query;
     in property <string> settings-message;
     in property <bool> settings-message-error;
     in property <int> language;
@@ -60,28 +62,48 @@ export component AppWindow inherits Window {
     in property <[StepUi]> steps-recommended;
     in property <bool> all-permissions-done;
     in property <bool> needs-setup;
-    // Unknown until the first read: assume on, so Home does not flash the warning.
-    in property <bool> guard-active: true;
+    // The guard runs (bound): "Penjaga aktif". `guard-off`: the Figma 17 warning (off, or not
+    // running past the grace). Neither while it rebinds. Unknown until the first read: no warning.
+    in property <bool> guard-active;
+    in property <bool> guard-off;
+    in property <bool> guard-enabled;
     in property <bool> battery-ok: true;
     in property <bool> location-granted: true;
     callback request(string);
     callback lead-step(int, int);
     callback set-uzur(bool);
     callback set-app-locked(string, bool);
+    callback search-apps(string);
+    // First-run setup (Figma 01–04).
+    in property <SetupPage> setup-page;
+    in property <string> setup-overline;
+    in property <[StepUi]> setup-steps;
+    callback setup-next();
+    // Proof accepted (Figma 11).
+    in property <string> proof-overline;
+    in property <string> proof-when;
+    in property <string> proof-statuses;
+    in property <string> proof-next;
+    in property <string> proof-next-lock;
+    in property <image> proof-photo;
+    in property <bool> proof-has-photo;
     callback set-language(int);
     callback take-photo(bool);
     callback navigate(Screen);
     // true = Back handled; false lets NativeActivity close.
     callback back-pressed() -> bool;
     property <bool> tabs: root.screen == Screen.home || root.screen == Screen.history
-        || root.screen == Screen.settings || root.screen == Screen.rules;
+        || root.screen == Screen.settings || root.screen == Screen.rules || root.screen == Screen.uzur;
     // The backend picks the status/navigation bar icon colour from the window background,
     // and fills the font size from the system "Font size" (so default-font-size stays unset).
     background: root.screen == Screen.lock ? Theme.lock-background : Theme.background;
     default-font-family: Type.family;
     // Content stays clear of the status bar, navigation bar and cutouts (Android safe area);
     // the background above fills the whole window behind them.
-    FocusScope {
+    // A screen change takes the focus back from a removed text field (App rules search), so
+    // Back keeps reaching `back-pressed`.
+    changed screen => { keys.focus(); }
+    keys := FocusScope {
         x: root.safe-area-insets.left;
         y: root.safe-area-insets.top;
         width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
@@ -127,12 +149,41 @@ export component AppWindow inherits Window {
                     set-language(i) => { root.set-language(i); }
                     open-onboarding => { root.navigate(Screen.onboarding); }
                     open-rules => { root.navigate(Screen.rules); }
+                    open-uzur => { root.navigate(Screen.uzur); }
+                }
+                if root.screen == Screen.uzur: UzurScreen {
+                    uzur: root.uzur;
+                    editable: root.editable;
+                    settings-message: root.settings-message;
+                    settings-message-error: root.settings-message-error;
+                    set-uzur(on) => { root.set-uzur(on); }
+                    back => { root.back-pressed(); }
+                }
+                if root.screen == Screen.setup: SetupScreen {
+                    page: root.setup-page;
+                    step-overline: root.setup-overline;
+                    steps: root.setup-steps;
+                    request(key) => { root.request(key); }
+                    next => { root.setup-next(); }
+                }
+                if root.screen == Screen.proof: ProofScreen {
+                    overline: root.proof-overline;
+                    when: root.proof-when;
+                    statuses: root.proof-statuses;
+                    next: root.proof-next;
+                    next-lock: root.proof-next-lock;
+                    photo: root.proof-photo;
+                    has-photo: root.proof-has-photo;
+                    home => { root.navigate(Screen.home); }
+                    history => { root.navigate(Screen.history); }
                 }
                 if root.screen == Screen.rules: RulesScreen {
                     apps: root.apps;
                     editable: root.editable;
                     settings-message: root.settings-message;
                     settings-message-error: root.settings-message-error;
+                    query <=> root.app-query;
+                    search(q) => { root.search-apps(q); }
                     set-app-locked(pkg, on) => { root.set-app-locked(pkg, on); }
                     back => { root.back-pressed(); }
                 }
@@ -161,16 +212,18 @@ export component AppWindow inherits Window {
                     phase: root.phase;
                     times: root.times;
                     sunrise-line: root.sunrise-line;
-                    confirmation: root.confirmation;
                     needs-setup: root.needs-setup;
                     guard-active: root.guard-active;
+                    guard-off: root.guard-off;
+                    guard-enabled: root.guard-enabled;
                     battery-ok: root.battery-ok;
                     location-granted: root.location-granted;
                     open-onboarding => { root.navigate(Screen.onboarding); }
                     request(key) => { root.request(key); }
                 }
             }
-            // Hidden on the lock screen and on App permissions (a page opened from Home or Settings).
+            // Hidden on the lock screen, App permissions (opened from Home or Settings), the setup
+            // screens and "Proof accepted".
             if root.tabs: TabBar {
                 selected: root.screen == Screen.history ? TabKind.history
                     : root.screen == Screen.home ? TabKind.home : TabKind.settings;

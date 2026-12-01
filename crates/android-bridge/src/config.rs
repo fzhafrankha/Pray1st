@@ -8,14 +8,20 @@ pub struct AndroidConfig {
     pub ui: UiConfig,
     pub schedule: RefreshConfig,
     pub location: LocationTuning,
+    pub guard: GuardConfig,
     pub debug: DebugConfig,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct GuardConfig {
+    pub unbound_grace_secs: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct UiConfig {
     pub tick_ms: u64,
     pub thumb_px: u32,
-    pub confirm_secs: i64,
+    pub receipt_px: u32,
     pub lead_step_minutes: u32,
     pub history_days: u32,
     pub lock_soon_mins: i64,
@@ -62,8 +68,13 @@ impl AndroidConfig {
         if c.ui.thumb_px == 0 {
             return Err(ConfigError::Invalid("ui.thumb_px harus > 0".into()));
         }
-        if c.ui.confirm_secs <= 0 {
-            return Err(ConfigError::Invalid("ui.confirm_secs harus > 0".into()));
+        if c.ui.receipt_px == 0 {
+            return Err(ConfigError::Invalid("ui.receipt_px harus > 0".into()));
+        }
+        if c.guard.unbound_grace_secs <= 0 {
+            return Err(ConfigError::Invalid(
+                "guard.unbound_grace_secs harus > 0".into(),
+            ));
         }
         if c.ui.lead_step_minutes == 0 {
             return Err(ConfigError::Invalid(
@@ -151,7 +162,10 @@ mod tests {
         let bad = include_str!("../config/android.toml").replace("thumb_px = 160", "thumb_px = 0");
         assert!(AndroidConfig::from_toml_str(&bad).is_err());
         let bad =
-            include_str!("../config/android.toml").replace("confirm_secs = 6", "confirm_secs = 0");
+            include_str!("../config/android.toml").replace("receipt_px = 1080", "receipt_px = 0");
+        assert!(AndroidConfig::from_toml_str(&bad).is_err());
+        let bad = include_str!("../config/android.toml")
+            .replace("unbound_grace_secs = 10", "unbound_grace_secs = 0");
         assert!(AndroidConfig::from_toml_str(&bad).is_err());
         let bad = include_str!("../config/android.toml")
             .replace("lead_step_minutes = 5", "lead_step_minutes = 0");

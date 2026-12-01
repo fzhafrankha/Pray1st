@@ -76,22 +76,24 @@ pub fn submit<E: DerefMut<Target = Engine>>(
 }
 
 /// Moves the photo into the journal and writes its thumbnail (longest side `thumb_px`).
+/// Returns the photo scaled to `receipt_px` for the "Proof accepted" screen (one decode).
 pub fn save_journal(
     pending: &Path,
     jpeg: &[u8],
     journal_dir: &Path,
     key: PrayerKey,
     thumb_px: u32,
-) -> Result<(), Box<dyn std::error::Error>> {
+    receipt_px: u32,
+) -> Result<image::RgbImage, Box<dyn std::error::Error>> {
     std::fs::create_dir_all(journal_dir)?;
     let (photo, thumb) = journal_paths(journal_dir, key);
     std::fs::rename(pending, &photo)?;
     // shortcut: EXIF orientation is ignored, so a portrait thumbnail may lie sideways.
-    image::load_from_memory_with_format(jpeg, ImageFormat::Jpeg)?
-        .thumbnail(thumb_px, thumb_px)
+    let img = image::load_from_memory_with_format(jpeg, ImageFormat::Jpeg)?;
+    img.thumbnail(thumb_px, thumb_px)
         .to_rgb8()
         .save_with_format(&thumb, ImageFormat::Jpeg)?;
-    Ok(())
+    Ok(img.thumbnail(receipt_px, receipt_px).to_rgb8())
 }
 
 pub fn write_marker(capture_dir: &Path, at: DateTime<Utc>) -> std::io::Result<()> {
@@ -160,7 +162,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(key.prayer, Prayer::Dzuhur);
-        save_journal(&pending, &jpeg, &dir.join("journal"), key, 160).unwrap();
+        let receipt = save_journal(&pending, &jpeg, &dir.join("journal"), key, 160, 320).unwrap();
+        assert!(receipt.width().max(receipt.height()) <= 320);
         let (photo, thumb) = journal_paths(&dir.join("journal"), key);
         assert!(photo.ends_with("2026-12-01_Dzuhur.jpg") && photo.exists() && !pending.exists());
         assert!(thumb.ends_with("2026-12-01_Dzuhur.thumb.jpg"));

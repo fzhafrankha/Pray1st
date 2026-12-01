@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc, Weekday};
 use chrono_tz::Tz;
-use prayer_core::store::StoreError;
+use prayer_core::store::{RecordRow, StoreError};
 use prayer_core::{Engine, Prayer, PrayerKey, Status};
 
 use crate::i18n::{K, Loc};
@@ -24,8 +24,12 @@ pub enum CellKind {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistoryCell {
-    pub prayer: &'static str,
+    /// "Dzuhur", or "Dzuhur · Ashar" for a grouped pair on an earlier day.
+    pub prayer: String,
     pub status: &'static str,
+    /// Second line: the proof time ("04:10"), "Dengan Dzuhur" for jamak, today's prayer time
+    /// while there is no proof; "" when there is nothing to say.
+    pub detail: String,
     pub kind: CellKind,
     /// Screen-reader label: "Dzuhur, Senin, 30 November 2026: Tepat waktu, ada foto".
     pub label: String,
@@ -74,12 +78,14 @@ pub fn status_key(st: Status) -> K {
     }
 }
 
-/// Where history begins (core `history_start`, R11) and today's lock start per prayer.
+/// Where history begins (core `history_start`, R11), today's lock start and prayer time per
+/// prayer.
 #[derive(Debug, Clone, Copy)]
 pub struct Origin {
     pub start: DateTime<Utc>,
     pub tz: Tz,
     pub today_lock_start: [DateTime<Utc>; 5],
+    pub today_prayer: [DateTime<Utc>; 5],
 }
 
 /// "Selasa, 1 Desember 2026" / "Tuesday, 1 December 2026".
@@ -93,6 +99,11 @@ pub fn date_text(d: NaiveDate, loc: Loc) -> String {
         Weekday::Sat => K::Saturday,
         Weekday::Sun => K::Sunday,
     });
+    format!("{day}, {}", date_long(d, loc))
+}
+
+/// "1 Desember 2026" / "1 December 2026".
+pub fn date_long(d: NaiveDate, loc: Loc) -> String {
     const MONTHS: [K; 12] = [
         K::January,
         K::February,
@@ -108,11 +119,59 @@ pub fn date_text(d: NaiveDate, loc: Loc) -> String {
         K::December,
     ];
     format!(
-        "{day}, {} {} {}",
+        "{} {} {}",
         d.day(),
         loc.t(MONTHS[d.month0() as usize]),
         d.year()
     )
+}
+
+/// The prayer whose jamak covers `p` (Ashar <- Dzuhur, Isya <- Maghrib).
+pub fn jamak_source(p: Prayer) -> Option<Prayer> {
+    match p {
+        Prayer::Ashar => Some(Prayer::Dzuhur),
+        Prayer::Isya => Some(Prayer::Maghrib),
+        _ => None,
+    }
+}
+
+/// On an earlier day the two prayers of a jamak pair (Dzuhur · Ashar, Maghrib · Isya) share
+/// one row when they say the same (uzur, missed, not recorded, both without a photo) or the
+/// second was prayed as jamak with the first (Figma 12). `cells` are in `Prayer::ALL` order.
+fn group_pairs(cells: Vec<HistoryCell>, date_text: &str, loc: Loc) -> Vec<HistoryCell> {
+    let mut out: Vec<HistoryCell> = Vec::with_capacity(cells.len());
+    let mut cells = cells.into_iter().enumerate().peekable();
+    while let Some((i, mut first)) = cells.next() {
+        // Dzuhur (1) and Maghrib (3) start a pair.
+        let starts_pair = i == Prayer::Dzuhur as usize || i == Prayer::Maghrib as usize;
+        let joins = |second: &HistoryCell| {
+            let same = first.kind == second.kind
+                && matches!(
+                    second.kind,
+                    CellKind::Uzur | CellKind::Missed | CellKind::Before
+                )
+                && first.thumb.is_none()
+                && second.thumb.is_none();
+            same || (first.kind == CellKind::OnTime && second.kind == CellKind::Jamak)
+        };
+        if let Some((_, second)) = cells.next_if(|(_, c)| starts_pair && joins(c)) {
+            first.prayer = format!("{} · {}", first.prayer, second.prayer);
+            if second.kind == CellKind::Jamak {
+                first.kind = CellKind::Jamak;
+                first.status = second.status;
+            }
+            let said = match first.kind {
+                CellKind::Before => loc.t(K::NotRecorded),
+                k => status_text(k, loc),
+            };
+            first.label = format!("{}, {date_text}: {said}", first.prayer);
+            if first.thumb.is_some() {
+                first.label = format!("{}, {}", first.label, loc.t(K::WithPhoto));
+            }
+        }
+        out.push(first);
+    }
+    out
 }
 
 /// Newest day first; up to `days` days ending at `today`, none before the local date of
@@ -120,14 +179,15 @@ pub fn date_text(d: NaiveDate, loc: Loc) -> String {
 /// `BEFORE_HISTORY` when its lock began before history started (any earlier day: never
 /// finalized), else "Belum".
 pub fn history_rows(
-    records: &[(PrayerKey, Status)],
+    records: &[RecordRow],
     today: NaiveDate,
     days: u32,
     journal_dir: &Path,
     origin: &Origin,
     loc: Loc,
 ) -> Vec<HistoryDay> {
-    let by_key: HashMap<PrayerKey, Status> = records.iter().copied().collect();
+    let by_key: HashMap<PrayerKey, (Status, Option<DateTime<Utc>>)> =
+        records.iter().map(|&(k, st, at)| (k, (st, at))).collect();
     let first = origin.start.with_timezone(&origin.tz).date_naive();
     (0..i64::from(days))
         .map(|back| today - Duration::days(back))
@@ -146,7 +206,22 @@ pub fn history_rows(
                     } else {
                         CellKind::NotYet
                     };
-                    let kind = by_key.get(&key).map_or(missing, |&st| kind(Some(st)));
+                    let record = by_key.get(&key).copied();
+                    let kind = record.map_or(missing, |(st, _)| kind(Some(st)));
+                    let proof_at = record.and_then(|(_, at)| at);
+                    let detail = match (kind, proof_at) {
+                        (CellKind::Jamak, _) => jamak_source(prayer)
+                            .map_or_else(String::new, |src| {
+                                loc.f(K::WithPrayer, &[&loc.prayer(src)])
+                            }),
+                        (_, Some(t)) => loc.clock(t, origin.tz),
+                        // Only today has prayers still to come; a record stored before proof
+                        // times existed shows no time.
+                        (CellKind::NotYet, None) => {
+                            loc.clock(origin.today_prayer[prayer as usize], origin.tz)
+                        }
+                        _ => String::new(),
+                    };
                     let thumb = thumb.is_file().then_some(thumb);
                     let name = loc.prayer(prayer);
                     let said = match kind {
@@ -158,14 +233,20 @@ pub fn history_rows(
                         label = format!("{label}, {}", loc.t(K::WithPhoto));
                     }
                     HistoryCell {
-                        prayer: name,
+                        prayer: name.into(),
                         status: status_text(kind, loc),
+                        detail,
                         kind,
                         label,
                         thumb,
                     }
                 })
                 .collect();
+            let cells = if date < today {
+                group_pairs(cells, &date_text, loc)
+            } else {
+                cells
+            };
             HistoryDay {
                 date: date_text,
                 cells,
@@ -194,13 +275,14 @@ pub fn load_history(
     let from = today - Duration::days(i64::from(days.saturating_sub(1)));
     let records = engine
         .store()
-        .records_between(from, today)
+        .records_with_time_between(from, today)
         .map_err(|e: StoreError| e.to_string())?;
     let origin = Origin {
         start,
         tz: day.tz,
         today_lock_start: Prayer::ALL
             .map(|p| day.time(p) - Duration::minutes(i64::from(leads[p as usize]))),
+        today_prayer: Prayer::ALL.map(|p| day.time(p)),
     };
     Ok(history_rows(
         &records,
@@ -240,6 +322,7 @@ mod tests {
             start,
             tz: chrono_tz::Asia::Jakarta,
             today_lock_start: mins.map(|m| wib(1, 0, 0) + Duration::minutes(m - 10)),
+            today_prayer: mins.map(|m| wib(1, 0, 0) + Duration::minutes(m)),
         }
     }
 
@@ -250,10 +333,10 @@ mod tests {
         let (_, thumb) = journal_paths(&dir, key(1, Prayer::Subuh));
         std::fs::write(&thumb, textured_jpeg()).unwrap();
         let recs = [
-            (key(1, Prayer::Subuh), Status::TepatWaktu),
-            (key(1, Prayer::Ashar), Status::Terlewat),
-            (key(1, Prayer::Maghrib), Status::Jamak),
-            (key(1, Prayer::Isya), Status::Uzur),
+            (key(1, Prayer::Subuh), Status::TepatWaktu, None),
+            (key(1, Prayer::Ashar), Status::Terlewat, None),
+            (key(1, Prayer::Maghrib), Status::Jamak, None),
+            (key(1, Prayer::Isya), Status::Uzur, None),
         ];
         let o = origin(wib(1, 0, 0) - Duration::days(1));
         let rows = history_rows(&recs, d1, 2, &dir, &o, Loc::ID);
@@ -273,7 +356,11 @@ mod tests {
         let en = history_rows(&recs, d1, 2, &dir, &o, Loc::EN);
         assert_eq!(en[0].date, "Tuesday, 1 December 2026");
         assert_eq!(en[1].date, "Monday, 30 November 2026");
-        let st: Vec<_> = en[0].cells.iter().map(|c| (c.prayer, c.status)).collect();
+        let st: Vec<_> = en[0]
+            .cells
+            .iter()
+            .map(|c| (c.prayer.as_str(), c.status))
+            .collect();
         assert_eq!(
             st,
             [
@@ -358,6 +445,96 @@ mod tests {
         let rows = load_history(&mut b.engine(), wib(1, 9, 0), 3, &dir, Loc::ID).unwrap();
         assert_eq!(rows.len(), 1);
     }
+
+    /// Figma 12: today has a second line per prayer; earlier days group jamak pairs.
+    #[test]
+    fn detail_lines_and_grouped_pairs() {
+        let dir = temp_dir("history-detail");
+        let today = key(1, Prayer::Subuh).date;
+        let at = |d, h, m| Some(wib(d, h, m));
+        let recs = [
+            (key(1, Prayer::Subuh), Status::TepatWaktu, at(1, 4, 10)),
+            (key(1, Prayer::Dzuhur), Status::TepatWaktu, at(1, 11, 50)),
+            (key(1, Prayer::Ashar), Status::Jamak, at(1, 11, 50)),
+        ];
+        let yesterday = today - Duration::days(1);
+        let y = |prayer| PrayerKey {
+            date: yesterday,
+            prayer,
+        };
+        // Yesterday: Subuh stored before proof times existed, an uzur pair, a jamak pair.
+        let mut recs = recs.to_vec();
+        recs.extend([
+            (y(Prayer::Subuh), Status::TepatWaktu, None),
+            (y(Prayer::Dzuhur), Status::Uzur, None),
+            (y(Prayer::Ashar), Status::Uzur, None),
+            (
+                y(Prayer::Maghrib),
+                Status::TepatWaktu,
+                Some(wib(1, 18, 2) - Duration::days(1)),
+            ),
+            (
+                y(Prayer::Isya),
+                Status::Jamak,
+                Some(wib(1, 18, 2) - Duration::days(1)),
+            ),
+        ]);
+        let o = origin(wib(1, 0, 0) - Duration::days(2));
+        let rows = history_rows(&recs, today, 2, &dir, &o, Loc::ID);
+        let lines = |d: &HistoryDay| {
+            d.cells
+                .iter()
+                .map(|c| (c.prayer.clone(), c.detail.clone(), c.status))
+                .collect::<Vec<_>>()
+        };
+        let s = |a: &str, b: &str, c| (a.to_string(), b.to_string(), c);
+        assert_eq!(
+            lines(&rows[0]),
+            [
+                s("Subuh", "04:10", "Tepat waktu"),
+                s("Dzuhur", "11:50", "Tepat waktu"),
+                s("Ashar", "Dengan Dzuhur", "Jamak"),
+                s("Maghrib", "17:58", "Belum"),
+                s("Isya", "19:13", "Belum"),
+            ]
+        );
+        assert_eq!(
+            lines(&rows[1]),
+            [
+                s("Subuh", "", "Tepat waktu"),
+                s("Dzuhur · Ashar", "", "Uzur"),
+                s("Maghrib · Isya", "18:02", "Jamak"),
+            ]
+        );
+        assert_eq!(
+            rows[1].cells[1].label,
+            "Dzuhur · Ashar, Senin, 30 November 2026: Uzur"
+        );
+        assert_eq!(rows[1].cells[2].kind, CellKind::Jamak);
+        let en = history_rows(&recs, today, 2, &dir, &o, EN12);
+        assert_eq!(
+            lines(&en[0])[2..4],
+            [
+                s("Asr", "With Dhuhr", "Jamak"),
+                s("Maghrib", "5:58 PM", "Not yet")
+            ]
+        );
+        assert_eq!(en[1].cells[1].prayer, "Dhuhr · Asr");
+        // Not merged: a missed Dzuhur with an uzur Ashar, or a pair on today's card.
+        let mixed = [
+            (y(Prayer::Dzuhur), Status::Terlewat, None),
+            (y(Prayer::Ashar), Status::Uzur, None),
+        ];
+        let rows = history_rows(&mixed, today, 2, &dir, &o, Loc::ID);
+        assert_eq!(rows[1].cells.len(), 4); // Maghrib · Isya: both "—"
+        assert_eq!(rows[1].cells[3].prayer, "Maghrib · Isya");
+        assert_eq!(rows[0].cells.len(), 5);
+    }
+
+    const EN12: Loc = Loc {
+        lang: crate::i18n::Lang::En,
+        h24: false,
+    };
 
     #[test]
     fn strings() {

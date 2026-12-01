@@ -28,7 +28,8 @@ pub struct App {
     engine: Mutex<Engine>,
     capture_started: Mutex<Option<DateTime<Utc>>>,
     outcome: Mutex<Option<ProofOutcome>>,
-    accepted_at: Mutex<Option<DateTime<Utc>>>,
+    /// The last accepted proof, until the UI takes it for the "Proof accepted" screen.
+    receipt: Mutex<Option<Receipt>>,
     last_refresh: Mutex<Option<DateTime<Utc>>>,
     /// Stored language choice, cached so the per-second UI tick needs no store read.
     language: Mutex<Language>,
@@ -44,6 +45,21 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl App {
+    fn debug_dark_photo(&self) -> String {
+        let now = self.now();
+        let id = self.begin_capture(now);
+        let pending = self.capture_dir().join("pending-debug.jpg");
+        let black = image::RgbImage::new(320, 240);
+        if let Err(e) = black.save_with_format(&pending, image::ImageFormat::Jpeg) {
+            self.cancel_capture(id);
+            return format!("debug darkphoto failed: {e}");
+        }
+        match self.submit_photo(id, &pending, false, now) {
+            Some(Err(k)) => format!("debug darkphoto -> {}", Loc::ID.t(k)),
+            r => format!("debug darkphoto -> {r:?}"),
+        }
+    }
+
     /// Opens `<files>/prayer.db` as the Primary device. A fresh `capture/started` marker
     /// (process died while the camera was open) reopens the camera grace.
     pub fn new(
@@ -75,7 +91,7 @@ impl App {
             clock: Clock::new(),
             capture_started: Mutex::new(started),
             outcome: Mutex::new(None),
-            accepted_at: Mutex::new(None),
+            receipt: Mutex::new(None),
             last_refresh: Mutex::new(None),
             language: Mutex::new(language),
             uzur: Mutex::new(uzur),
@@ -166,15 +182,19 @@ impl App {
         let outcome = match &r {
             Ok((k, jpeg)) => {
                 let journal = self.files.join("journal");
-                if let Err(e) =
-                    proof::save_journal(pending, jpeg, &journal, *k, self.cfg.ui.thumb_px)
-                {
-                    log::warn!("journal save failed: {e}");
-                }
-                let photo = proof::journal_paths(&journal, *k).0;
+                let (thumb, receipt) = (self.cfg.ui.thumb_px, self.cfg.ui.receipt_px);
+                let photo = proof::save_journal(pending, jpeg, &journal, *k, thumb, receipt)
+                    .inspect_err(|e| log::warn!("journal save failed: {e}"))
+                    .ok();
+                let path = proof::journal_paths(&journal, *k).0;
                 let p = prayer_name(k.prayer);
-                log::info!("proof ok key={}/{p} journal={}", k.date, photo.display());
-                *lock(&self.accepted_at) = Some(now);
+                log::info!("proof ok key={}/{p} journal={}", k.date, path.display());
+                *lock(&self.receipt) = Some(Receipt {
+                    key: *k,
+                    at: now,
+                    jamak,
+                    photo,
+                });
                 ProofOutcome::Accepted(*k)
             }
             Err(m) => {
@@ -209,13 +229,9 @@ impl App {
         })
     }
 
-    /// Home confirmation for `confirm_secs` after an accepted proof ("" otherwise).
-    pub fn home_confirmation(&self, loc: Loc, now: DateTime<Utc>) -> String {
-        let window = Duration::seconds(self.cfg.ui.confirm_secs);
-        match *lock(&self.accepted_at) {
-            Some(t) if now >= t && now - t < window => loc.t(K::ProofAccepted).into(),
-            _ => String::new(),
-        }
+    /// The accepted proof not yet shown (once): the UI opens the "Proof accepted" screen.
+    pub fn take_receipt(&self) -> Option<Receipt> {
+        lock(&self.receipt).take()
     }
 
     /// Called on every tick of a lock; `true` when it is another prayer's lock than the last
@@ -295,8 +311,12 @@ impl App {
         st
     }
 
-    /// Debug hook: applies `debug_target` to the clock; returns the log line.
+    /// Debug hook: applies `debug_target` to the clock (or `darkphoto`: submits a black photo
+    /// through the real proof path, for the "photo too dark" state); returns the log line.
     pub fn debug_jump(&self, cmd: &str) -> String {
+        if cmd == "darkphoto" {
+            return self.debug_dark_photo();
+        }
         let now = self.now();
         let margin = Duration::seconds(self.cfg.debug.jump_margin_secs);
         let jump = self
@@ -318,6 +338,17 @@ impl App {
     }
 }
 
+/// An accepted proof for the "Proof accepted" screen (Figma 11); in memory only.
+#[derive(Debug, Clone)]
+pub struct Receipt {
+    pub key: PrayerKey,
+    /// When the proof was accepted.
+    pub at: DateTime<Utc>,
+    pub jamak: bool,
+    /// The photo, longest side `receipt_px`; `None` when the journal could not be written.
+    pub photo: Option<image::RgbImage>,
+}
+
 /// What the status notification shows and when the tick wakes next, in device wall time.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServiceState {
@@ -333,19 +364,22 @@ impl ServiceState {
                 title: loc.t(K::AppName).into(),
                 text: String::new(),
                 countdown_to: None,
+                action: String::new(),
             },
             next_wake,
         }
     }
 
-    /// `[title, text, countdownTargetMs (-1 = none), nextWakeMs]` for the JNI.
-    pub fn lines(self) -> [String; 4] {
+    /// `[title, text, countdownTargetMs (-1 = none), nextWakeMs, action ("" = none)]` for the
+    /// JNI.
+    pub fn lines(self) -> [String; 5] {
         let ms = |t: DateTime<Utc>| t.timestamp_millis().to_string();
         [
             self.view.title,
             self.view.text,
             self.view.countdown_to.map_or("-1".into(), ms),
             ms(self.next_wake),
+            self.view.action,
         ]
     }
 }
@@ -393,11 +427,11 @@ mod tests {
     }
 
     #[test]
-    fn no_app_text_and_confirmation() {
+    fn no_app_text_and_receipt() {
         assert_eq!(Loc::ID.t(K::NoApp), "Gagal membuka data aplikasi");
         assert_eq!(Loc::EN.t(K::NoApp), "Could not open the app data");
-        let a = jakarta_app(&temp_dir("confirm"));
-        assert_eq!(a.home_confirmation(Loc::ID, wib(1, 11, 50)), "");
+        let a = jakarta_app(&temp_dir("receipt"));
+        assert!(a.take_receipt().is_none());
         let p = a.files.join("pending.jpg");
         std::fs::write(&p, b"x").unwrap();
         let id = a.begin_capture(wib(1, 11, 50));
@@ -406,30 +440,26 @@ mod tests {
                 .unwrap()
                 .is_err()
         );
-        assert_eq!(a.home_confirmation(Loc::ID, wib(1, 11, 50)), ""); // rejected: nothing
+        assert!(a.take_receipt().is_none()); // rejected: nothing
         let m = a.proof_message(wib(1, 11, 50)).unwrap();
         assert!(proof::is_error(m));
         assert_eq!(Loc::ID.t(m), "Foto tidak bisa dibaca. Coba foto lagi.");
         std::fs::write(&p, prayer_core::testutil::textured_jpeg()).unwrap();
         let id = a.begin_capture(wib(1, 11, 51));
         assert!(
-            a.submit_photo(id, &p, false, wib(1, 11, 51))
+            a.submit_photo(id, &p, true, wib(1, 11, 51))
                 .unwrap()
                 .is_ok()
         );
-        let t = wib(1, 11, 51);
-        let secs = a.cfg.ui.confirm_secs;
+        let r = a.take_receipt().unwrap();
+        assert_eq!(r.key.prayer, prayer_core::Prayer::Dzuhur);
+        assert_eq!((r.at, r.jamak), (wib(1, 11, 51), true));
+        let photo = r.photo.unwrap();
+        assert!(photo.width().max(photo.height()) <= a.cfg.ui.receipt_px);
+        assert!(a.take_receipt().is_none(), "shown once");
         assert_eq!(
-            a.home_confirmation(Loc::ID, t + Duration::seconds(secs - 1)),
+            Loc::ID.t(K::ProofAccepted),
             "Alhamdulillah, tercatat tepat waktu."
-        );
-        assert_eq!(
-            a.home_confirmation(Loc::EN, t + Duration::seconds(secs - 1)),
-            "Alhamdulillah, recorded on time."
-        );
-        assert_eq!(
-            a.home_confirmation(Loc::ID, t + Duration::seconds(secs)),
-            ""
         );
     }
 
@@ -463,6 +493,17 @@ mod tests {
             a.debug_jump("reset")
                 .starts_with("debug jump=reset offset=0s now=")
         );
+    }
+
+    #[test]
+    fn debug_dark_photo_is_rejected_as_too_dark() {
+        let a = jakarta_app(&temp_dir("dark_photo"));
+        a.clock.shift(wib(1, 11, 50) - Utc::now());
+        assert_eq!(
+            a.debug_jump("darkphoto"),
+            "debug darkphoto -> Foto terlalu gelap atau polos. Coba foto lagi di tempat yang lebih terang."
+        );
+        assert_eq!(a.proof_message(a.now()), Some(K::PhotoRejected));
     }
 
     #[test]
@@ -546,6 +587,7 @@ mod tests {
         );
         let none = ServiceState::fallback(wib(1, 12, 0), Loc::ID).lines();
         assert_eq!(none[..3], ["Pengingat Sholat", "", "-1"]);
+        assert_eq!(none[4], "");
         let none = ServiceState::fallback(wib(1, 12, 0), Loc::EN).lines();
         assert_eq!(none[..3], ["Prayer Reminder", "", "-1"]);
     }

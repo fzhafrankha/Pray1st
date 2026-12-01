@@ -76,16 +76,24 @@ export component HomeScreen inherits Rectangle {
     in property <Phase> phase;
     in property <[PrayerRow]> times;
     in property <string> sunrise-line;
-    in property <string> confirmation;
     // Accessibility, location or the Xiaomi pop-up missing (onboarding::needs_attention).
     in property <bool> needs-setup;
-    // The Accessibility service (lock guard) is on; battery optimisation is off.
+    // The lock guard (Accessibility service) is bound and running: "Penjaga aktif".
     in property <bool> guard-active;
+    // The guard is off, or switched on but not running past the grace period (Figma 17).
+    in property <bool> guard-off;
+    // The Accessibility switch is on (the disclosure was accepted before): the warning's
+    // button opens the system screen directly.
+    in property <bool> guard-enabled;
+    // Battery optimisation is off.
     in property <bool> battery-ok;
     in property <bool> location-granted;
     callback open-onboarding();
     callback request(string);
     property <bool> ready: root.state == HomeState.ready && root.countdown-s >= 0;
+    // Large font sizes: side-by-side texts stack, since a wrapped text still needs its
+    // longest word ("tomorrow 04:06") and the row pushed the page ~10 px off-screen at 200 %.
+    property <bool> stacked: 1rem > Size.stack-rem;
     page := Page {
         if root.state == HomeState.no-location: AppHeader {
             overline: Tr.app-overline;
@@ -143,7 +151,7 @@ export component HomeScreen inherits Rectangle {
             overline: root.date-line;
             title: Tr.greeting;
         }
-        if root.state != HomeState.no-location && root.guard-active: HorizontalLayout {
+        if root.state != HomeState.no-location && !root.guard-off: HorizontalLayout {
             spacing: Space.s2;
             VerticalLayout {
                 alignment: center;
@@ -165,7 +173,7 @@ export component HomeScreen inherits Rectangle {
                 wrap: word-wrap;
                 horizontal-stretch: 1;
             }
-            Text {
+            if root.guard-active && !root.stacked: Text {
                 text: "✓ " + Tr.guard-on;
                 font-size: Type.tiny * 1rem;
                 font-weight: Type.semibold;
@@ -176,8 +184,16 @@ export component HomeScreen inherits Rectangle {
                 wrap: word-wrap;
             }
         }
+        if root.state != HomeState.no-location && root.guard-active && root.stacked: Text {
+            text: "✓ " + Tr.guard-on;
+            font-size: Type.tiny * 1rem;
+            font-weight: Type.semibold;
+            color: Theme.primary;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
         // Figma 17: the lock guard (Accessibility) is off.
-        if root.ready && !root.guard-active: Notice {
+        if root.ready && root.guard-off: Notice {
             tone: NoticeTone.warning;
             title: "! " + Tr.guard-off-title;
             text: Tr.guard-off-body;
@@ -185,7 +201,13 @@ export component HomeScreen inherits Rectangle {
             Button {
                 kind: ButtonKind.primary;
                 text: Tr.guard-off-button;
-                clicked => { root.open-onboarding(); }
+                clicked => {
+                    if (root.guard-enabled) {
+                        root.request("accessibility");
+                    } else {
+                        root.open-onboarding();
+                    }
+                }
             }
             Text {
                 text: Tr.guard-off-footnote;
@@ -194,7 +216,7 @@ export component HomeScreen inherits Rectangle {
                 wrap: word-wrap;
             }
         }
-        if root.ready && !root.guard-active && !root.battery-ok: Card {
+        if root.ready && root.guard-off && !root.battery-ok: Card {
             pad: Space.s4;
             spacing: Space.s2 - 2px;
             Text {
@@ -213,14 +235,14 @@ export component HomeScreen inherits Rectangle {
                 clicked => { root.request("battery"); }
             }
         }
-        if root.ready && !root.guard-active: Card {
+        if root.ready && root.guard-off: Card {
             fill: Theme.hero;
             pad: Space.card-lg;
             Overline {
                 text: root.place.to-uppercase();
                 color: Theme.on-hero-muted;
             }
-            HorizontalLayout {
+            if !root.stacked: HorizontalLayout {
                 spacing: Space.s3 - 2px;
                 Text {
                     text: root.next-name + " · " + root.next-time;
@@ -241,6 +263,22 @@ export component HomeScreen inherits Rectangle {
                     }
                 }
             }
+            if root.stacked: Text {
+                text: root.next-name + " · " + root.next-time;
+                font-size: Type.headline * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.on-hero;
+                wrap: word-wrap;
+            }
+            if root.stacked: HorizontalLayout {
+                alignment: start;
+                Countdown {
+                    seconds: root.countdown-s;
+                    size: Type.headline * 1rem;
+                    ink: Theme.on-hero;
+                    a11y: root.countdown-a11y;
+                }
+            }
             Text {
                 text: Tr.guard-off-schedule;
                 font-size: Type.small * 1rem;
@@ -249,7 +287,7 @@ export component HomeScreen inherits Rectangle {
                 wrap: word-wrap;
             }
         }
-        if root.ready && !root.guard-active: VerticalLayout {
+        if root.ready && root.guard-off: VerticalLayout {
             spacing: Space.s1;
             Text {
                 text: Tr.needs-setup;
@@ -268,7 +306,7 @@ export component HomeScreen inherits Rectangle {
             }
         }
         // Location or the Xiaomi pop-up missing while the guard runs.
-        if root.state != HomeState.no-location && root.guard-active && root.needs-setup: NavCard {
+        if root.state != HomeState.no-location && !root.guard-off && root.needs-setup: NavCard {
             title: Tr.needs-setup;
             subtitle: Tr.guard-off-a11y;
             fill: Theme.warning-container;
@@ -276,37 +314,7 @@ export component HomeScreen inherits Rectangle {
             clicked => { root.open-onboarding(); }
         }
         if root.state == HomeState.loading: Para { text: Tr.loading-schedule; }
-        // After an accepted proof (Figma 11, "Prayer recorded" card), for a few seconds.
-        if root.guard-active && root.confirmation != "": Card {
-            fill: Theme.tonal;
-            pad: Space.s5;
-            spacing: Space.s3;
-            HorizontalLayout {
-                alignment: start;
-                Image {
-                    source: @image-url("icons/check-lg.svg");
-                    width: Size.icon-check-lg;
-                    height: Size.icon-check-lg;
-                    colorize: Theme.on-tonal;
-                    accessible-role: AccessibleRole.none;
-                }
-            }
-            Text {
-                text: Tr.recorded-title;
-                font-family: Type.serif-family;
-                font-size: Type.serif-md * 1rem;
-                color: Theme.foreground;
-                wrap: word-wrap;
-            }
-            Text {
-                text: root.confirmation;
-                font-size: Type.body-lg * 1rem;
-                font-weight: Type.semibold;
-                color: Theme.on-tonal;
-                wrap: word-wrap;
-            }
-        }
-        if root.ready && root.guard-active: Card {
+        if root.ready && !root.guard-off: Card {
             fill: Theme.hero;
             pad: Space.hero-x;
             pad-y: Space.s4;
@@ -315,7 +323,7 @@ export component HomeScreen inherits Rectangle {
                 text: Tr.next-overline;
                 color: Theme.on-hero-muted;
             }
-            HorizontalLayout {
+            if !root.stacked: HorizontalLayout {
                 spacing: Space.s3;
                 Text {
                     text: root.next-name;
@@ -332,6 +340,19 @@ export component HomeScreen inherits Rectangle {
                     horizontal-alignment: right;
                     wrap: word-wrap;
                 }
+            }
+            if root.stacked: Text {
+                text: root.next-name;
+                font-size: Type.prayer * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.on-hero;
+                wrap: word-wrap;
+            }
+            if root.stacked: Text {
+                text: root.next-time;
+                font-size: Type.prayer * 1rem;
+                color: Theme.on-hero;
+                wrap: word-wrap;
             }
             HorizontalLayout {
                 alignment: start;
@@ -351,7 +372,7 @@ export component HomeScreen inherits Rectangle {
                 wrap: word-wrap;
             }
         }
-        if root.state == HomeState.ready && root.guard-active: Card {
+        if root.state == HomeState.ready && !root.guard-off: Card {
             spacing: 3px;
             HorizontalLayout {
                 spacing: Space.s2;
@@ -381,7 +402,7 @@ export component HomeScreen inherits Rectangle {
                 wrap: word-wrap;
             }
         }
-        if root.state == HomeState.ready && root.guard-active && root.offline: Card {
+        if root.state == HomeState.ready && !root.guard-off && root.offline: Card {
             fill: Theme.tonal;
             pad: Space.s3;
             spacing: 3px;
@@ -399,7 +420,7 @@ export component HomeScreen inherits Rectangle {
                 wrap: word-wrap;
             }
         }
-        if root.state == HomeState.ready && root.guard-active && !root.offline: Card {
+        if root.state == HomeState.ready && !root.guard-off && !root.offline: Card {
             fill: Theme.tonal;
             pad: 14px;
             pad-y: 10px;

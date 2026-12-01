@@ -5,8 +5,9 @@
 tick_ms = 1000
 # Journal thumbnail: longest side in pixels.
 thumb_px = 160
-# How long Home shows the "proof recorded" confirmation after an accepted proof.
-confirm_secs = 6
+# "Proof accepted" screen: longest side in pixels of the photo shown (decoded once, kept in
+# memory only while that screen can be shown).
+receipt_px = 1080
 # Settings screen: one -/+ press changes a prayer's lock lead time by this many minutes.
 lead_step_minutes = 5
 # History screen: how many days (newest first) are listed.
@@ -29,6 +30,11 @@ min_interval_mins = 15
 gps_timeout_secs = 90
 # The GPS one-shot is abandoned (radio off) if it has no fix after this long.
 gps_one_shot_secs = 30
+
+[guard]
+# The lock guard (Accessibility service) is switched on but not bound: Home warns only after
+# it stayed unbound this long (an app update or rebind briefly unbinds it).
+unbound_grace_secs = 10
 
 [debug]
 # Debug-build clock jumps land this far past (or before, for prelock) the target instant.

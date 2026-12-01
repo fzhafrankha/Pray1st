@@ -22,6 +22,17 @@ class CaptureActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) return
+        // Trampoline of the notification action: the lock screen starts the capture itself
+        // (it holds the capture id and the jamak choice).
+        if (intent.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false)) {
+            Native.requestProof()
+            startActivity(
+                Intent().setClassName(packageName, "android.app.NativeActivity")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            finish()
+            return
+        }
         pending.parentFile?.mkdirs()
         pending.delete()
         val uri = FileProvider.getUriForFile(this, "$packageName.files", pending)
@@ -66,6 +77,7 @@ class CaptureActivity : Activity() {
     companion object {
         const val EXTRA_JAMAK = "jamak"
         const val EXTRA_CAPTURE_ID = "capture_id"
+        const val EXTRA_FROM_NOTIFICATION = "from_notification"
         private const val REQUEST_CAPTURE = 1
         private const val TAG = "PrayerKt"
     }

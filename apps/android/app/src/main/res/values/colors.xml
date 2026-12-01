@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mirror of the Slint token `primary` (docs/design/tokens.json), light theme: the
-         first-run AlertDialog button text (Shell.prompt) does not read Slint. -->
+         notification countdown (layout/notification_status.xml) does not read Slint. -->
     <color name="action">#135C4B</color>
 </resources>

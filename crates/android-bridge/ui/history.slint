@@ -5,7 +5,8 @@ import { AppHeader, Card, Notice, NoticeTone, Page, Para } from "components.slin
 export enum CellKind { on-time, jamak, uzur, missed, not-yet, before }
 // `status`: "Tepat waktu", "Belum", "—" ... `label`: the full screen-reader text
 // ("Dzuhur, Senin, 30 November 2026: Tepat waktu, ada foto").
-export struct HistoryCellUi { prayer: string, kind: CellKind, status: string, label: string, thumb: image, has-thumb: bool }
+// `detail`: the second line ("04:10", "Dengan Dzuhur"), "" for none.
+export struct HistoryCellUi { prayer: string, detail: string, kind: CellKind, status: string, label: string, thumb: image, has-thumb: bool }
 export struct HistoryDayUi { date: string, cells: [HistoryCellUi] }
 
 // One prayer of a day card (Figma 12). `rich`: today's card, with an icon where there is
@@ -40,15 +41,25 @@ component RecordRow inherits HorizontalLayout {
             accessible-role: AccessibleRole.none;
         }
     }
-    Text {
-        text: root.cell.prayer;
-        font-size: (root.rich ? Type.body : Type.small) * 1rem;
-        font-weight: root.rich ? Type.semibold : Type.regular;
-        color: Theme.foreground;
-        vertical-alignment: center;
-        wrap: word-wrap;
+    VerticalLayout {
+        alignment: center;
+        spacing: 1px;
         horizontal-stretch: 1;
-        accessible-role: AccessibleRole.none;
+        Text {
+            text: root.cell.prayer;
+            font-size: (root.rich ? Type.body : Type.small) * 1rem;
+            font-weight: root.rich ? Type.semibold : Type.regular;
+            color: Theme.foreground;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
+        }
+        if root.cell.detail != "": Text {
+            text: root.cell.detail;
+            font-size: Type.tiny * 1rem;
+            color: Theme.muted-foreground;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
+        }
     }
     Text {
         text: root.cell.status;

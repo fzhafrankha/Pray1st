@@ -1,6 +1,7 @@
 // Static labels, set from the Rust catalog (src/i18n.rs) in the chosen language (R1).
 // Overlines arrive uppercased.
 export global Tr {
+    in property <string> app-name;
     // Navigation.
     in property <string> home-tab;
     in property <string> history;
@@ -16,6 +17,12 @@ export global Tr {
     in property <string> offline-title;
     in property <string> offline-body;
     in property <string> recorded-title;
+    // Proof accepted (Figma 11).
+    in property <string> proof-title;
+    in property <string> proof-accepted;
+    in property <string> proof-unlocked;
+    in property <string> proof-home;
+    in property <string> proof-history;
     in property <string> loading-schedule;
     in property <string> needs-setup;
     // Home without location (Figma 05).
@@ -71,6 +78,16 @@ export global Tr {
     in property <string> uzur-on-overline;
     in property <string> uzur-on-title;
     in property <string> uzur-on-body;
+    in property <string> uzur-on;
+    // Uzur screen (Figma 15).
+    in property <string> uzur-overline;
+    in property <string> uzur-changes-title;
+    in property <string> uzur-change1;
+    in property <string> uzur-change2;
+    in property <string> uzur-change3;
+    in property <string> uzur-changes-note;
+    in property <string> uzur-off;
+    in property <string> uzur-off-note;
     in property <string> app-rules;
     in property <string> app-rules-help;
     in property <string> perms-all-on;
@@ -89,6 +106,8 @@ export global Tr {
     in property <string> fixed-allowed;
     in property <string> system-title;
     in property <string> system-body;
+    in property <string> search-apps;
+    in property <string> no-app-match;
     // App permissions.
     in property <string> permissions;
     in property <string> perms-overline;
@@ -99,4 +118,29 @@ export global Tr {
     in property <string> all-permissions-done;
     in property <string> done;
     in property <string> open-app-info;
+    // Setup screens (Figma 01–04).
+    in property <string> welcome-overline;
+    in property <string> welcome-hero;
+    in property <string> welcome-body;
+    in property <string> welcome-point1;
+    in property <string> welcome-point1-body;
+    in property <string> welcome-point2;
+    in property <string> welcome-point2-body;
+    in property <string> welcome-point3;
+    in property <string> welcome-point3-body;
+    in property <string> welcome-start;
+    in property <string> welcome-footnote;
+    in property <string> a11y-title;
+    in property <string> a11y-button;
+    in property <string> disclosure-headline;
+    in property <string> disclosure-use;
+    in property <string> disclosure-no-read;
+    in property <string> disclosure-restricted;
+    in property <string> disclosure-scope-title;
+    in property <string> disclosure-scope-body;
+    in property <string> skip-for-now;
+    in property <string> next-step;
+    in property <string> extra-title;
+    in property <string> extra-done;
+    in property <string> extra-footnote;
 }

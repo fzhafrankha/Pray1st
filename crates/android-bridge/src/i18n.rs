@@ -1,6 +1,6 @@
 //! The Rust string catalog (Indonesian + English) and the one clock-time formatter (R1, R2).
 //! Every user-facing text the bridge produces (view models, notification, proof messages,
-//! Slint labels, Kotlin dialogs and the notification channel) comes from [`K`].
+//! Slint labels, Device Admin texts and the notification) comes from [`K`].
 use std::fmt::Display;
 use std::sync::Mutex;
 
@@ -160,12 +160,21 @@ catalog! {
     ReachableBody => "WhatsApp, Telepon, dan Kontak selalu boleh.", "WhatsApp, Phone and Contacts are always allowed.";
     OfflineTitle => "Offline, pengingat tetap berjalan", "Offline, reminders keep running";
     OfflineBody => "Jadwal diperbarui otomatis saat kembali online.", "The schedule updates by itself once you are back online.";
+    // Proof accepted (Figma 11).
+    ProofTitle => "Alhamdulillah", "Alhamdulillah";
+    ProofJamakRecorded => "{} tercatat Jamak", "{} recorded as Jamak";
+    ProofUnlocked => "Kunci dibuka. Foto tersimpan hanya di HP ini.", "Lock lifted. The photo is stored on this phone only.";
+    ProofNext => "Berikutnya: {} {}", "Next: {} {}";
+    ProofNextLock => "Kunci mulai {}.", "Lock starts {}.";
+    ProofHome => "Kembali ke beranda", "Back to Home";
+    ProofHistory => "Buka riwayat sholat", "Open prayer history";
     RecordedTitle => "Sholat tercatat.\nJeda yang berarti.", "Prayer recorded.\nA pause that matters.";
     SunriseLine => "Terbit {} · Tidak terkunci", "Sunrise {} · Not locked";
     NextRow => "Berikutnya", "Next";
     TomorrowAt => "besok {}", "tomorrow {}";
     LockStartsAt => "Kunci mulai {} · {} menit lagi", "Lock starts {} · in {} min";
     LockStartsAtLong => "Kunci mulai {} · {} jam {} menit lagi", "Lock starts {} · in {} h {} min";
+    LockStartsAtHours => "Kunci mulai {} · {} jam lagi", "Lock starts {} · in {} h";
     LoadingSchedule => "Memuat jadwal…", "Loading the schedule…";
     CountdownA11y => "{} jam {} menit lagi", "{} h {} min left";
     RowNext => "berikutnya", "next";
@@ -200,10 +209,21 @@ catalog! {
     Settings => "Pengaturan", "Settings";
     SettingsOverline => "Sesuaikan kebiasaanmu", "Make it your habit";
     LeadHelp => "Atur tiap sholat · Maksimal {} menit", "Per prayer · Up to {} minutes";
+    // Uzur screen (Figma 15).
+    UzurOverline => "Ruang untuk beristirahat", "Room to rest";
+    UzurChangesTitle => "Yang berubah selama uzur", "What changes during uzur";
+    UzurChange1 => "Aplikasi tidak dikunci", "Apps are not locked";
+    UzurChange2 => "Riwayat ditandai Uzur saat jendela berakhir", "History is marked Uzur when the window ends";
+    UzurChange3 => "Countdown sholat tetap berjalan", "The prayer countdown keeps running";
+    UzurChangesNote => "Mode uzur bisa dimatikan kapan saja. Mengaktifkannya hanya bisa di luar waktu kunci.", "Uzur mode can be turned off at any time. Turning it on is only possible outside lock times.";
+    UzurOff => "Matikan mode uzur", "Turn off uzur mode";
+    UzurOffNote => "Saat dimatikan, kunci dapat langsung aktif jika masih ada jendela sholat yang belum dibuka.", "Once turned off, the lock can start right away if a prayer window is still open.";
     UzurOnOverline => "Mode uzur aktif", "Uzur mode on";
     UzurOnTitle => "Beristirahat,\ntanpa kehilangan ritme.", "Resting,\nwithout losing the rhythm.";
     UzurOnBody => "Kunci aplikasi dijeda. Jadwal sholat tetap ditampilkan seperti biasa.", "App locking is paused. Prayer times are still shown as usual.";
     AppRules => "Aturan aplikasi", "App rules";
+    SearchApps => "Cari aplikasi…", "Search apps…";
+    NoAppMatch => "Tidak ada aplikasi yang cocok.", "No matching apps.";
     AppRulesHelp => "Pilih aplikasi yang dijeda saat sholat.", "Choose which apps pause at prayer time.";
     PermsAllOn => "Semua izin utama aktif", "All main permissions are on";
     PermsIncomplete => "Izin belum lengkap", "Permissions incomplete";
@@ -225,6 +245,7 @@ catalog! {
     NotifProofLater => "Foto bukti bisa diambil saat waktu masuk", "The photo proof can be taken once the prayer time begins";
     NotifTapProof => "Ketuk untuk foto bukti sholat", "Tap to take the prayer photo proof";
     NotifLockStarts => "Kunci mulai {} ({} mnt sebelum)", "Lock starts {} ({} min before)";
+    NotifOpenProof => "Buka untuk mengambil foto", "Open to take the photo";
     GuardInactive => "Penjaga kunci mati — buka aplikasi untuk mengaktifkan", "Lock guard is off — open the app to turn it on";
     // Proof.
     ProofAccepted => "Alhamdulillah, tercatat tepat waktu.", "Alhamdulillah, recorded on time.";
@@ -264,6 +285,7 @@ catalog! {
     HistoryEmptyBody => "Riwayat terisi setelah waktu sholat pertama lewat.", "History fills in once the first prayer time has passed.";
     NotRecorded => "tidak tercatat", "not recorded";
     WithPhoto => "ada foto", "with photo";
+    WithPrayer => "Dengan {}", "With {}";
     OnTime => "Tepat waktu", "On time";
     Jamak => "Jamak", "Jamak";
     Uzur => "Uzur", "Uzur";
@@ -288,7 +310,7 @@ catalog! {
     October => "Oktober", "October";
     November => "November", "November";
     December => "Desember", "December";
-    // Permissions (rows, first-run pop-ups, Device Admin).
+    // Permissions (rows, setup screens, Device Admin).
     Done => "Sudah aktif", "Turned on";
     PermsRequired => "Wajib", "Required";
     PermsRecommended => "Disarankan", "Recommended";
@@ -301,13 +323,39 @@ catalog! {
     ExactSummary => "Agar notifikasi berganti tepat waktu.", "So the notification changes on time.";
     AdminSummary => "Opsional: mempersulit uninstall.", "Optional: makes uninstalling harder.";
     OpenAppInfo => "Buka Info aplikasi", "Open App info";
-    Continue => "Lanjut", "Continue";
-    Later => "Nanti", "Later";
+    Continue => "Lanjutkan", "Continue";
+    // Setup screens (Figma 01–04).
+    WelcomeOverline => "Lebih hadir, lebih tenang", "More present, more at peace";
+    WelcomeHero => "Sisihkan waktu.\nHadir untuk sholat.", "Set time aside.\nBe present for prayer.";
+    WelcomeBody => "Pengingat yang membantumu berhenti sejenak dari layar.", "A reminder that helps you pause from the screen.";
+    WelcomePoint1 => "01  /  Ikuti jadwal di tempatmu", "01  /  Follow the times where you are";
+    WelcomePoint1Body => "Jadwal kota otomatis, tetap tersedia offline.", "Your city's schedule, automatic and offline too.";
+    WelcomePoint2 => "02  /  Jeda aplikasi yang mengganggu", "02  /  Pause distracting apps";
+    // Default lock lead minutes.
+    WelcomePoint2Body => "Kunci dimulai {} menit sebelum sholat.", "The lock starts {} minutes before prayer.";
+    WelcomePoint3 => "03  /  Kembali dengan tenang", "03  /  Come back calmly";
+    WelcomePoint3Body => "Ambil foto langsung setelah sholat.", "Take a photo right after praying.";
+    WelcomeStart => "Mulai menyiapkan", "Start setting up";
+    WelcomeFootnote => "Tanpa akun · Foto hanya di perangkatmu", "No account · Photos stay on your device";
+    SetupStep => "Mulai · {} dari {}", "Setup · {} of {}";
+    DisclosureHeadline => "Kamu tetap memegang kendali.", "You stay in control.";
+    // The three parts of A11yBody (the prominent disclosure), shown as paragraphs.
+    DisclosureUse => "Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi dan jendela mana yang sedang tampil di layar (termasuk jendela mengambang dan layar terpisah), supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat.",
+        "Prayer Reminder uses the Accessibility service for one thing only: knowing which app and window is on screen (including floating windows and split screen), so the apps you lock can be closed at prayer time.";
+    DisclosureNoRead => "Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan data aksesibilitas tidak dikirim ke mana pun.",
+        "This app does not read your screen content, typing or messages, and accessibility data is sent nowhere.";
+    DisclosureRestricted => "Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu titik tiga di pojok kanan atas › Izinkan setelan terbatas, lalu kembali ke sini.",
+        "If the switch is greyed out (Android 13 and later): open App info › three-dot menu at the top right › Allow restricted settings, then come back here.";
+    DisclosureScopeTitle => "Khusus layanan Aksesibilitas", "About the Accessibility service";
+    DisclosureScopeBody => "Permintaan jadwal memakai koordinat kasar. Foto bukti tidak pernah dikirim.", "Schedule requests use rough coordinates. Proof photos are never sent.";
+    SkipForNow => "Lewati dulu", "Skip for now";
+    ExtraTitle => "Tetap berjalan tenang", "Keep it running quietly";
+    ExtraDone => "Buka jadwal sholat", "Open prayer times";
+    ExtraFootnote => "Admin perangkat bisa diaktifkan nanti", "Device admin can be turned on later";
     A11yTitle => "Izin Aksesibilitas", "Accessibility permission";
     A11yBody => "Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi dan jendela mana yang sedang tampil di layar (termasuk jendela mengambang dan layar terpisah), supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan data aksesibilitas tidak dikirim ke mana pun. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu titik tiga di pojok kanan atas › Izinkan setelan terbatas, lalu kembali ke sini.",
         "Prayer Reminder uses the Accessibility service for one thing only: knowing which app and window is on screen (including floating windows and split screen), so the apps you lock can be closed at prayer time. This app does not read your screen content, typing or messages, and accessibility data is sent nowhere. If the switch is greyed out (Android 13 and later): open App info › three-dot menu at the top right › Allow restricted settings, then come back here.";
     A11yButton => "Saya mengerti, buka Pengaturan Aksesibilitas", "I understand, open Accessibility settings";
-    A11yPromptOk => "Saya mengerti, buka", "I understand, open";
     NotifTitle => "Notifikasi", "Notifications";
     NotifBody => "Untuk hitung mundur ke sholat dan ke mulai kunci.", "For the countdown to the prayer and to the lock start.";
     NotifButton => "Izinkan notifikasi", "Allow notifications";
@@ -460,6 +508,49 @@ mod tests {
             Loc::ID.f(K::LeadHelp, &[&120]),
             "Atur tiap sholat · Maksimal 120 menit"
         );
+    }
+
+    /// Uzur screen (Figma 15) and the history detail line, both languages.
+    #[test]
+    fn uzur_and_history_texts() {
+        let both = |k| (Loc::ID.t(k), Loc::EN.t(k));
+        assert_eq!(
+            [
+                K::UzurOverline,
+                K::UzurChangesTitle,
+                K::UzurChange1,
+                K::UzurChange2,
+                K::UzurChange3,
+                K::UzurChangesNote,
+                K::UzurOff,
+                K::UzurOffNote,
+            ]
+            .map(both),
+            [
+                ("Ruang untuk beristirahat", "Room to rest"),
+                ("Yang berubah selama uzur", "What changes during uzur"),
+                ("Aplikasi tidak dikunci", "Apps are not locked"),
+                (
+                    "Riwayat ditandai Uzur saat jendela berakhir",
+                    "History is marked Uzur when the window ends"
+                ),
+                (
+                    "Countdown sholat tetap berjalan",
+                    "The prayer countdown keeps running"
+                ),
+                (
+                    "Mode uzur bisa dimatikan kapan saja. Mengaktifkannya hanya bisa di luar waktu kunci.",
+                    "Uzur mode can be turned off at any time. Turning it on is only possible outside lock times."
+                ),
+                ("Matikan mode uzur", "Turn off uzur mode"),
+                (
+                    "Saat dimatikan, kunci dapat langsung aktif jika masih ada jendela sholat yang belum dibuka.",
+                    "Once turned off, the lock can start right away if a prayer window is still open."
+                ),
+            ]
+        );
+        assert_eq!(Loc::ID.f(K::WithPrayer, &[&"Dzuhur"]), "Dengan Dzuhur");
+        assert_eq!(Loc::EN.f(K::WithPrayer, &[&"Dhuhr"]), "With Dhuhr");
     }
 
     #[test]

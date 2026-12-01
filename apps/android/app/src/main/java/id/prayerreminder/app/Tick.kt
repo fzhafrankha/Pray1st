@@ -8,7 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import java.util.concurrent.Executors
 
@@ -59,22 +62,55 @@ object Tick {
             ?: ctx.getString(R.string.app_name)
 
     private fun notification(ctx: Context, state: Array<String>?): Notification {
+        val title = state?.getOrNull(0) ?: fallbackTitle(ctx)
+        val text = state?.getOrNull(1).orEmpty()
         val target = state?.getOrNull(2)?.toLongOrNull() ?: -1
+        val action = state?.getOrNull(4).orEmpty()
         val tap = PendingIntent.getActivity(
             ctx, 0, Intent().setClassName(ctx.packageName, "android.app.NativeActivity"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // Figma 18: title and countdown on one line, then the text. The countdown ticks in
+        // SystemUI (Chronometer), never by re-posting every second.
+        val content = RemoteViews(ctx.packageName, R.layout.notification_status).apply {
+            setTextViewText(R.id.title, title)
+            setTextViewText(R.id.text, text)
+            if (target >= 0) {
+                val base = SystemClock.elapsedRealtime() + (target - System.currentTimeMillis())
+                setChronometer(R.id.countdown, base, null, true)
+                setChronometerCountDown(R.id.countdown, true)
+                setViewVisibility(R.id.countdown, View.VISIBLE)
+            } else {
+                setViewVisibility(R.id.countdown, View.GONE)
+            }
+        }
         return NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(state?.getOrNull(0) ?: fallbackTitle(ctx))
-            .setContentText(state?.getOrNull(1).orEmpty())
+            // Title and text also stay as plain fields: screen readers, the lock screen
+            // (redacted) and the shade's compact rows read them.
+            .setContentTitle(title)
+            .setContentText(text)
+            .setCustomContentView(content)
+            .setCustomBigContentView(content)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            // App icon and action text in the app's action colour (light/dark resource).
+            .setColor(ctx.getColor(R.color.action))
             .setContentIntent(tap)
             .setOnlyAlertOnce(true)
+            // Header "Pengingat Sholat · sekarang": the post time, not the countdown target.
+            .setShowWhen(true)
             .apply {
-                if (target >= 0) {
-                    setWhen(target).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
-                } else {
-                    setShowWhen(false)
+                if (action.isNotEmpty()) {
+                    // Only while the photo proof can be taken: opens the lock screen, which
+                    // takes the photo (or first asks about jamak).
+                    val proof = PendingIntent.getActivity(
+                        ctx, 1,
+                        Intent(ctx, CaptureActivity::class.java)
+                            .putExtra(CaptureActivity.EXTRA_FROM_NOTIFICATION, true)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                    addAction(R.drawable.ic_stat, action, proof)
                 }
             }
             .build()

@@ -4,7 +4,7 @@ use chrono_tz::Tz;
 use prayer_core::model::Source;
 use prayer_core::{Countdown, LockPhase, Prayer, PrayerKey, Snapshot, Status};
 
-use crate::history::{date_text, status_key};
+use crate::history::{date_long, date_text, status_key};
 use crate::i18n::{K, Loc};
 use crate::proof;
 
@@ -17,6 +17,12 @@ pub enum Screen {
     Onboarding,
     /// App rules (opened from Settings).
     Rules,
+    /// The first-run setup screens (welcome, then the permissions, Figma 01–04).
+    Setup,
+    /// "Proof accepted" (Figma 11), after an accepted photo.
+    Proof,
+    /// Uzur mode (Figma 15), opened from Settings.
+    Uzur,
 }
 
 /// `Locked` always shows the lock screen; a lock screen asked for while `Free` falls back home.
@@ -44,7 +50,9 @@ pub fn back_action(s: Screen, opened_from: Screen) -> BackAction {
         Screen::Lock => BackAction::Consume,
         Screen::Home => BackAction::Default,
         Screen::Onboarding if opened_from == Screen::Settings => BackAction::GoTo(Screen::Settings),
-        Screen::Rules => BackAction::GoTo(Screen::Settings),
+        Screen::Rules | Screen::Uzur => BackAction::GoTo(Screen::Settings),
+        // The setup's own Back (previous page) runs first; on its first page Back leaves.
+        Screen::Setup => BackAction::Default,
         _ => BackAction::GoTo(Screen::Home),
     }
 }
@@ -374,10 +382,10 @@ pub fn home_view(
             (_, Some(l)) => {
                 // Whole minutes, rounded up: "1 menit lagi" until the lock starts.
                 let (at, mins) = (loc.clock(now + l, day.tz), (secs(l) + 59) / 60);
-                v.lock_line = if mins < 60 {
-                    loc.f(K::LockStartsAt, &[&at, &mins])
-                } else {
-                    loc.f(K::LockStartsAtLong, &[&at, &(mins / 60), &(mins % 60)])
+                v.lock_line = match (mins / 60, mins % 60) {
+                    (0, m) => loc.f(K::LockStartsAt, &[&at, &m]),
+                    (h, 0) => loc.f(K::LockStartsAtHours, &[&at, &h]),
+                    (h, m) => loc.f(K::LockStartsAtLong, &[&at, &h, &m]),
                 };
             }
             (_, None) => v.lock_line = loc.t(K::NoLock).into(),
@@ -392,6 +400,9 @@ pub struct NotificationView {
     pub text: String,
     /// The system chronometer counts down to this instant (bridge time); `None` = no countdown.
     pub countdown_to: Option<DateTime<Utc>>,
+    /// The notification's action button ("Buka untuk mengambil foto"), only while the photo
+    /// proof can be taken; "" = none.
+    pub action: String,
 }
 
 /// The status notification. `guard_active == false` (the
@@ -448,6 +459,13 @@ pub fn notification_view(
         }
         (LockPhase::Free, None) => (loc.t(K::AppName).to_string(), String::new(), None),
     };
+    let proof_open = matches!(
+        snap.phase,
+        LockPhase::Locked {
+            proof_open: true,
+            ..
+        }
+    );
     NotificationView {
         title,
         text: if guard_active {
@@ -456,6 +474,120 @@ pub fn notification_view(
             loc.t(K::GuardInactive).into()
         },
         countdown_to,
+        action: if proof_open {
+            loc.t(K::NotifOpenProof).into()
+        } else {
+            String::new()
+        },
+    }
+}
+
+/// "Proof accepted" (Figma 11).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProofView {
+    /// "DZUHUR · 1 DESEMBER 2026".
+    pub overline: String,
+    /// "Dzuhur · 11:50 WIB": the prayer and the proof time.
+    pub when: String,
+    /// "✓ Tepat waktu   ·   ✓ Ashar tercatat Jamak".
+    pub statuses: String,
+    /// "Berikutnya: Maghrib 17:58" and "Kunci mulai 17:48 WIB." (or the no-lock text); "" when
+    /// there is no next prayer.
+    pub next: String,
+    pub next_lock: String,
+}
+
+/// `snap` is taken after the proof (the lock is over by then).
+pub fn proof_view(
+    key: PrayerKey,
+    at: DateTime<Utc>,
+    jamak: bool,
+    snap: &Snapshot,
+    now: DateTime<Utc>,
+    loc: Loc,
+) -> ProofView {
+    let tz = snap_tz(snap);
+    let name = loc.prayer(key.prayer);
+    let mut statuses = format!("✓ {}", loc.t(K::OnTime));
+    let partner = match key.prayer {
+        Prayer::Dzuhur => Some(Prayer::Ashar),
+        Prayer::Maghrib => Some(Prayer::Isya),
+        _ => None,
+    };
+    if let Some(p) = partner.filter(|_| jamak) {
+        let jamak = loc.f(K::ProofJamakRecorded, &[&loc.prayer(p)]);
+        statuses = format!("{statuses}   ·   ✓ {jamak}");
+    }
+    let (next, next_lock) = match &snap.countdown {
+        Some(c) => {
+            let at = loc.clock(c.prayer_at, tz);
+            let today = snap.today.as_ref().map(|d| d.date);
+            let time = if Some(c.next.date) == today {
+                at
+            } else {
+                loc.f(K::TomorrowAt, &[&at])
+            };
+            let lock = match c.until_lock {
+                Some(l) => loc.f(K::ProofNextLock, &[&clock_zone(loc, now + l, tz)]),
+                None => loc.t(K::NoLock).into(),
+            };
+            (
+                loc.f(K::ProofNext, &[&loc.prayer(c.next.prayer), &time]),
+                lock,
+            )
+        }
+        None => (String::new(), String::new()),
+    };
+    ProofView {
+        overline: format!("{name} · {}", date_long(key.date, loc)).to_uppercase(),
+        when: format!("{name} · {}", clock_zone(loc, at, tz)),
+        statuses,
+        next,
+        next_lock,
+    }
+}
+
+/// What Home says about the lock guard (Q7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Guard {
+    /// The Accessibility service is bound and running: "Penjaga aktif".
+    Active,
+    /// Switched on but not bound for less than the grace period (an app update or a rebind):
+    /// neither the label nor the warning.
+    Starting,
+    /// Switched off, or on but unbound for the whole grace period: the Figma 17 warning.
+    Off,
+}
+
+/// Debounces "switched on but not running" so a rebind does not flash the warning.
+#[derive(Debug, Default)]
+pub struct GuardWatch {
+    down_since: Option<DateTime<Utc>>,
+}
+
+impl GuardWatch {
+    pub fn update(
+        &mut self,
+        enabled: bool,
+        running: bool,
+        now: DateTime<Utc>,
+        grace: Duration,
+    ) -> Guard {
+        if running || !enabled {
+            self.down_since = None;
+            return if running { Guard::Active } else { Guard::Off };
+        }
+        // A clock set back restarts the wait rather than stretching it.
+        let since = match self.down_since {
+            Some(t) if t <= now => t,
+            _ => now,
+        };
+        self.down_since = Some(since);
+        if now - since >= grace {
+            Guard::Off
+        } else {
+            Guard::Starting
+        }
     }
 }
 
@@ -949,6 +1081,139 @@ mod tests {
             assert_eq!(n.countdown_to, None);
             let n = notification_view(&no_countdown, t, true, loc);
             assert_eq!((n.title.as_str(), n.text.as_str()), (fallback, ""));
+        }
+    }
+
+    /// Above an hour the lock line counts hours and minutes, never "293 menit".
+    #[test]
+    fn lock_line_minutes_and_hours() {
+        let mut e = phone_engine();
+        let lock = wib(1, 11, 35);
+        let mut line = |mins: i64, loc| {
+            let t = lock - Duration::minutes(mins);
+            home_view(&e.snapshot(t).unwrap(), t, false, SOON, &[], loc).lock_line
+        };
+        assert_eq!(line(59, Loc::ID), "Kunci mulai 11:35 · 59 menit lagi");
+        assert_eq!(line(60, Loc::ID), "Kunci mulai 11:35 · 1 jam lagi");
+        assert_eq!(line(61, Loc::ID), "Kunci mulai 11:35 · 1 jam 1 menit lagi");
+        assert_eq!(
+            line(293, Loc::ID),
+            "Kunci mulai 11:35 · 4 jam 53 menit lagi"
+        );
+        assert_eq!(line(59, Loc::EN), "Lock starts 11:35 · in 59 min");
+        assert_eq!(line(60, Loc::EN), "Lock starts 11:35 · in 1 h");
+        assert_eq!(line(61, Loc::EN), "Lock starts 11:35 · in 1 h 1 min");
+        assert_eq!(line(293, Loc::EN), "Lock starts 11:35 · in 4 h 53 min");
+    }
+
+    #[test]
+    fn notification_action_only_while_proof_is_possible() {
+        let mut e = phone_engine();
+        for (t, action) in [
+            (wib(1, 11, 21), ""),
+            (wib(1, 11, 40), ""),
+            (wib(1, 11, 50), "Buka untuk mengambil foto"),
+        ] {
+            let n = notification_view(&e.snapshot(t).unwrap(), t, true, Loc::ID);
+            assert_eq!(n.action, action, "{t}");
+        }
+        let t = wib(1, 11, 50);
+        let n = notification_view(&e.snapshot(t).unwrap(), t, false, Loc::EN);
+        assert_eq!(n.action, "Open to take the photo");
+    }
+
+    #[test]
+    fn proof_view_after_dzuhur_with_and_without_jamak() {
+        let mut e = phone_engine();
+        let at = wib(1, 11, 50);
+        e.submit_checked_photo(Ok(true), false, at).unwrap();
+        let key = PrayerKey {
+            date: at.date_naive(),
+            prayer: Prayer::Dzuhur,
+        };
+        let snap = e.snapshot(at).unwrap();
+        let v = proof_view(key, at, false, &snap, at, Loc::ID);
+        assert_eq!(
+            v,
+            ProofView {
+                overline: "DZUHUR · 1 DESEMBER 2026".into(),
+                when: "Dzuhur · 11:50 WIB".into(),
+                statuses: "✓ Tepat waktu".into(),
+                next: "Berikutnya: Ashar 15:10".into(),
+                next_lock: "Kunci mulai 15:00 WIB.".into(),
+            }
+        );
+        let v = proof_view(key, at, true, &snap, at, EN12);
+        assert_eq!(v.overline, "DHUHR · 1 DECEMBER 2026");
+        assert_eq!(v.when, "Dhuhr · 11:50 AM WIB");
+        assert_eq!(v.statuses, "✓ On time   ·   ✓ Asr recorded as Jamak");
+        assert_eq!(v.next, "Next: Asr 3:10 PM");
+        let mut no_lock = snap.clone();
+        no_lock.countdown.as_mut().unwrap().until_lock = None;
+        let v = proof_view(key, at, true, &no_lock, at, Loc::ID);
+        assert_eq!(
+            v.next_lock,
+            "Tidak dikunci (uzur, jamak, atau sudah dibuktikan)"
+        );
+        assert_eq!(
+            [
+                K::ProofTitle,
+                K::ProofUnlocked,
+                K::ProofHome,
+                K::ProofHistory,
+            ]
+            .map(|k| (Loc::ID.t(k), Loc::EN.t(k))),
+            [
+                ("Alhamdulillah", "Alhamdulillah"),
+                (
+                    "Kunci dibuka. Foto tersimpan hanya di HP ini.",
+                    "Lock lifted. The photo is stored on this phone only."
+                ),
+                ("Kembali ke beranda", "Back to Home"),
+                ("Buka riwayat sholat", "Open prayer history"),
+            ]
+        );
+    }
+
+    #[test]
+    fn guard_warns_only_after_the_grace() {
+        let grace = Duration::seconds(10);
+        let mut g = GuardWatch::default();
+        let t = wib(1, 9, 0);
+        assert_eq!(g.update(true, true, t, grace), Guard::Active);
+        // Unbound after an update: no warning for the grace period.
+        assert_eq!(g.update(true, false, t, grace), Guard::Starting);
+        let s9 = t + Duration::seconds(9);
+        assert_eq!(g.update(true, false, s9, grace), Guard::Starting);
+        assert_eq!(g.update(true, false, t + grace, grace), Guard::Off);
+        // Back again: the next unbind waits again.
+        assert_eq!(g.update(true, true, t + grace, grace), Guard::Active);
+        assert_eq!(g.update(true, false, t + grace, grace), Guard::Starting);
+        // Switched off: at once.
+        assert_eq!(g.update(false, false, t + grace, grace), Guard::Off);
+        // A clock set back restarts the wait.
+        let mut g = GuardWatch::default();
+        g.update(true, false, t, grace);
+        assert_eq!(
+            g.update(true, false, t - Duration::hours(1), grace),
+            Guard::Starting
+        );
+        assert_eq!(Loc::ID.t(K::GuardOn), "Penjaga aktif");
+    }
+
+    #[test]
+    fn new_screens_go_back() {
+        let h = Screen::Home;
+        assert_eq!(back_action(Screen::Proof, h), BackAction::GoTo(h));
+        assert_eq!(
+            back_action(Screen::Uzur, h),
+            BackAction::GoTo(Screen::Settings)
+        );
+        assert_eq!(back_action(Screen::Setup, h), BackAction::Default);
+        let mut e = phone_engine();
+        let locked = e.snapshot(wib(1, 11, 40)).unwrap();
+        for s in [Screen::Setup, Screen::Proof, Screen::Uzur] {
+            assert_eq!(screen_for(&locked.phase, s), Screen::Lock);
         }
     }
 

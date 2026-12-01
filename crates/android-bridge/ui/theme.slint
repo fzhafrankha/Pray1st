@@ -90,6 +90,10 @@ export global Size {
     out property <length> icon-focus: 48px;
     out property <length> icon-check-lg: 52px;
     out property <length> icon-pin-lg: 56px;
+    out property <length> icon-welcome: 72px;
+    out property <length> icon-shield-lg: 36px;
+    // "Proof accepted": height of the photo strip (Figma 11).
+    out property <length> receipt-height: 114px;
     out property <length> tab-pill-width: 64px;
     out property <length> tab-pill-height: 32px;
     out property <length> focus-ring: 2px;
@@ -115,10 +119,12 @@ export global Type {
     out property <string> serif-family: "Lora";
     out property <float> countdown-lg: 50 / 14;
     out property <float> countdown: 48 / 14;
+    out property <float> serif-xl: 34 / 14;
     out property <float> serif-lg: 33 / 14;
     out property <float> serif-md: 31 / 14;
     out property <float> header: 27 / 14;
     out property <float> prayer: 25 / 14;
+    out property <float> title-lg: 22 / 14;
     out property <float> headline: 21 / 14;
     out property <float> title: 17 / 14;
     out property <float> title-sm: 16 / 14;
@@ -136,6 +142,8 @@ export global Type {
     out property <float> overline-tracking: 0.11; // em
     // Natural line height of Inter (ascender + descender per em).
     out property <float> line-em: 1.21;
+    // Lora titles on the welcome screen (Figma 01: leading 1.18 over Lora's natural 1.28).
+    out property <float> lh-serif: 0.92;
 }
 
 export global Motion {
