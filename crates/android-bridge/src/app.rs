@@ -262,22 +262,29 @@ mod tests {
         assert_eq!(PROOF_ACCEPTED, "Alhamdulillah, tercatat tepat waktu.");
         let a = jakarta_app(&temp_dir("confirm"));
         assert_eq!(a.home_confirmation(wib(1, 11, 50)), "");
-        let id = a.begin_capture(wib(1, 11, 50));
         let p = a.files.join("pending.jpg");
         std::fs::write(&p, b"x").unwrap();
-        a.submit_photo(id, &p, false, wib(1, 11, 50));
-        // Rejected (not a JPEG): no confirmation.
-        assert_eq!(a.home_confirmation(wib(1, 11, 50)), "");
-        *lock(&a.accepted_at) = Some(wib(1, 11, 50));
+        let id = a.begin_capture(wib(1, 11, 50));
+        assert!(
+            a.submit_photo(id, &p, false, wib(1, 11, 50))
+                .unwrap()
+                .is_err()
+        );
+        assert_eq!(a.home_confirmation(wib(1, 11, 50)), ""); // rejected: nothing
+        std::fs::write(&p, prayer_core::testutil::textured_jpeg()).unwrap();
+        let id = a.begin_capture(wib(1, 11, 51));
+        assert!(
+            a.submit_photo(id, &p, false, wib(1, 11, 51))
+                .unwrap()
+                .is_ok()
+        );
+        let t = wib(1, 11, 51);
         let secs = a.cfg.ui.confirm_secs;
         assert_eq!(
-            a.home_confirmation(wib(1, 11, 50) + Duration::seconds(secs - 1)),
+            a.home_confirmation(t + Duration::seconds(secs - 1)),
             PROOF_ACCEPTED
         );
-        assert_eq!(
-            a.home_confirmation(wib(1, 11, 50) + Duration::seconds(secs)),
-            ""
-        );
+        assert_eq!(a.home_confirmation(t + Duration::seconds(secs)), "");
     }
 
     #[test]

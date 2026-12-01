@@ -118,8 +118,8 @@ pub struct HomeView {
     pub phase_line: String,
 }
 
-pub fn home_view(snap: &Snapshot, now: DateTime<Utc>) -> HomeView {
-    let _ = now; // countdown durations are already relative to `now`
+/// `_now` is unused: the snapshot's countdown durations are already relative to it.
+pub fn home_view(snap: &Snapshot, _now: DateTime<Utc>) -> HomeView {
     let phase_line = match &snap.phase {
         LockPhase::Free => "Tidak terkunci".to_string(),
         LockPhase::Locked { key, .. } => format!("Terkunci — {}", prayer_name(key.prayer)),
@@ -315,6 +315,7 @@ mod tests {
         let v = home_view(&e.snapshot(t).unwrap(), t);
         assert_eq!(v.times[1].1, "12:10"); // Riyadh clock, not WIB/UTC
         assert_eq!(v.source, "Aladhan");
+        assert_eq!(v.region, "SA (Asia/Riyadh)");
     }
 
     #[test]
@@ -332,5 +333,26 @@ mod tests {
         assert_eq!(v.region, "Menunggu lokasi…");
         assert_eq!(v.next_line, "Izinkan lokasi agar jadwal muncul.");
         assert!(v.times.is_empty());
+    }
+
+    #[test]
+    fn home_offline_source_and_missing_schedule() {
+        let mut e = Engine::new(
+            Config::embedded(),
+            Store::open_in_memory().unwrap(),
+            Box::new(FakeHttp::empty()),
+            DeviceIdentity {
+                id: "phone".into(),
+                kind: DeviceKind::Primary,
+            },
+        );
+        e.set_location(-6.2088, 106.8456, wib(1, 0, 0)).unwrap();
+        let t = wib(1, 11, 21);
+        let mut snap = e.snapshot(t).unwrap();
+        assert_eq!(home_view(&snap, t).source, "Hitungan offline");
+        snap.today = None;
+        let v = home_view(&snap, t);
+        assert!(v.times.is_empty() && v.source.is_empty() && v.next_line.is_empty());
+        assert!(!v.region.is_empty());
     }
 }
