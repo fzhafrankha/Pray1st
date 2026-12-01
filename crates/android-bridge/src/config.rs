@@ -1,4 +1,5 @@
 //! `AndroidConfig`: the Android shell's tuning surface, embedded from `config/android.toml`.
+use prayer_core::Config;
 use prayer_core::config::ConfigError;
 use serde::Deserialize;
 
@@ -6,6 +7,7 @@ use serde::Deserialize;
 pub struct AndroidConfig {
     pub ui: UiConfig,
     pub schedule: RefreshConfig,
+    pub location: LocationTuning,
     pub debug: DebugConfig,
 }
 
@@ -19,11 +21,26 @@ pub struct UiConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct RefreshConfig {
     pub retry_failed_after_mins: i64,
+    pub refresh_every_mins: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LocationTuning {
+    pub min_interval_mins: i64,
+    pub gps_timeout_secs: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct DebugConfig {
     pub jump_margin_secs: i64,
+}
+
+/// `(minTimeMs, minDistanceM)` for `LocationManager.requestLocationUpdates`.
+pub fn location_request(core: &Config, a: &AndroidConfig) -> (i64, i64) {
+    (
+        a.location.min_interval_mins * 60_000,
+        (core.location.significant_change_km * 1000.0).round() as i64,
+    )
 }
 
 impl AndroidConfig {
@@ -49,6 +66,21 @@ impl AndroidConfig {
                 "schedule.retry_failed_after_mins harus > 0".into(),
             ));
         }
+        if c.schedule.refresh_every_mins <= 0 {
+            return Err(ConfigError::Invalid(
+                "schedule.refresh_every_mins harus > 0".into(),
+            ));
+        }
+        if c.location.min_interval_mins <= 0 {
+            return Err(ConfigError::Invalid(
+                "location.min_interval_mins harus > 0".into(),
+            ));
+        }
+        if c.location.gps_timeout_secs <= 0 {
+            return Err(ConfigError::Invalid(
+                "location.gps_timeout_secs harus > 0".into(),
+            ));
+        }
         if c.debug.jump_margin_secs <= 0 {
             return Err(ConfigError::Invalid(
                 "debug.jump_margin_secs harus > 0".into(),
@@ -69,6 +101,26 @@ mod tests {
             AndroidConfig::embedded().schedule.retry_failed_after_mins,
             15
         );
+    }
+
+    #[test]
+    fn location_request_from_config() {
+        assert_eq!(
+            location_request(&Config::embedded(), &AndroidConfig::embedded()),
+            (15 * 60_000, 5_000)
+        );
+    }
+
+    #[test]
+    fn rejects_zero_location_and_refresh() {
+        for (from, to) in [
+            ("refresh_every_mins = 60", "refresh_every_mins = 0"),
+            ("min_interval_mins = 15", "min_interval_mins = 0"),
+            ("gps_timeout_secs = 90", "gps_timeout_secs = 0"),
+        ] {
+            let bad = include_str!("../config/android.toml").replace(from, to);
+            assert!(AndroidConfig::from_toml_str(&bad).is_err(), "{from}");
+        }
     }
 
     #[test]

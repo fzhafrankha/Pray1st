@@ -7,12 +7,12 @@ use std::time::Duration;
 use chrono::Utc;
 use jni::JNIEnv;
 use jni::objects::{JObject, JObjectArray, JString};
-use jni::sys::{jboolean, jdouble, jlong, jstring};
+use jni::sys::{jboolean, jdouble, jlong, jlongArray, jstring};
 use prayer_core::{Config, RegionChange, UreqHttp};
 
 use super::init_logging;
 use crate::app::{APP, App, app, lock_decision};
-use crate::config::AndroidConfig;
+use crate::config::{AndroidConfig, location_request};
 use crate::net::DeferredHttp;
 use crate::proof::SAVE_FAILED;
 
@@ -126,6 +126,52 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_onNetworkAvailable(
         if let Some(a) = app() {
             a.refresh_schedules(a.now());
         }
+    })
+}
+
+/// Periodic refresh tick (Kotlin handler): re-reads schedules, queueing fetches for anything
+/// missing or failed. Panic default: no-op (logged).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_refreshSchedules(
+    _env: JNIEnv,
+    _this: JObject,
+) {
+    guard("refreshSchedules", (), || {
+        if let Some(a) = app() {
+            a.refresh_schedules(a.now());
+        }
+    })
+}
+
+/// Period of the Kotlin refresh tick, ms. Panic default: 0 (Kotlin then does not schedule).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_refreshIntervalMs(
+    _env: JNIEnv,
+    _this: JObject,
+) -> jlong {
+    guard("refreshIntervalMs", 0, || {
+        AndroidConfig::embedded().schedule.refresh_every_mins * 60_000
+    })
+}
+
+/// `[minTimeMs, minDistanceM, gpsTimeoutMs]` for the Kotlin `Locator`.
+/// Panic default: null (Kotlin then does not register).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_locationRequest(
+    env: JNIEnv,
+    _this: JObject,
+) -> jlongArray {
+    guard("locationRequest", std::ptr::null_mut(), || {
+        let a = AndroidConfig::embedded();
+        let (time_ms, dist_m) = location_request(&Config::embedded(), &a);
+        let vals = [time_ms, dist_m, a.location.gps_timeout_secs * 1000];
+        let Ok(arr) = env.new_long_array(vals.len() as i32) else {
+            return std::ptr::null_mut();
+        };
+        if env.set_long_array_region(&arr, 0, &vals).is_err() {
+            return std::ptr::null_mut();
+        }
+        arr.into_raw()
     })
 }
 

@@ -12,6 +12,15 @@ object Native {
 
     external fun setLocation(lat: Double, lon: Double)
 
+    /** `[minTimeMs, minDistanceM, gpsTimeoutMs]` from config; null if the native side failed. */
+    external fun locationRequest(): LongArray?
+
+    /** Re-read schedules now (fetches whatever is missing or failed). */
+    external fun refreshSchedules()
+
+    /** Period of [refreshSchedules] ticks in ms; 0 if the native side failed. */
+    external fun refreshIntervalMs(): Long
+
     /** Default network came up: retry failed schedule fetches and refresh. */
     external fun onNetworkAvailable()
 

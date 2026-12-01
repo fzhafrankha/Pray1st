@@ -12,6 +12,14 @@ confirm_secs = 6
 # A schedule URL whose background fetch failed is not retried before this many minutes
 # (unless the network comes back).
 retry_failed_after_mins = 15
+# Periodic refresh while the process lives (also retries fetches that failed while online).
+refresh_every_mins = 60
+
+[location]
+# Minimum time between OS location updates (distance threshold = core significant_change_km).
+min_interval_mins = 15
+# No NETWORK/PASSIVE fix yet after this long: ask GPS for one single fix (never continuous).
+gps_timeout_secs = 90
 
 [debug]
 # Debug-build clock jumps land this far past (or before, for prelock) the target instant.

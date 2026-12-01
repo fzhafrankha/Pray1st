@@ -3,6 +3,10 @@
     <!-- Schedules from myquran/Aladhan; ConnectivityManager default-network callback (Net.kt). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Significant-change location via LocationManager (no Play Services). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- No CAMERA permission: declared but not granted, it makes ACTION_IMAGE_CAPTURE throw. -->
     <queries>
         <intent>
