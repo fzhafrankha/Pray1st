@@ -19,8 +19,18 @@ object RuntimeAllow {
     fun allowList(ownPkg: String, homePkgs: List<String>, imePkgs: List<String>): Array<String> =
         (listOf(ownPkg, SYSTEM_UI, SYSTEM_DIALOGS) + homePkgs + imePkgs).distinct().toTypedArray()
 
-    /** Windows drawn over the app underneath (keyboard, notification shade). */
-    fun overlays(imePkgs: List<String>): Set<String> = imePkgs.toSet() + SYSTEM_UI
+    /** Windows drawn over the app underneath (keyboard, shade, chooser, system dialogs). */
+    fun overlays(imePkgs: List<String>): Set<String> = imePkgs.toSet() + SYSTEM_UI + SYSTEM_DIALOGS
+
+    /**
+     * A locked verdict may come from a stale list (a launcher or keyboard added since the last
+     * push), so [refresh] once and ask again: an allowed app must never be locked.
+     */
+    fun lockedAfterRefresh(pkg: String, isLocked: (String) -> Boolean, refresh: () -> Unit): Boolean {
+        if (!isLocked(pkg)) return false
+        refresh()
+        return isLocked(pkg)
+    }
 
     fun imes(ctx: Context): List<String> =
         ctx.getSystemService(InputMethodManager::class.java).enabledInputMethodList.map { it.packageName }

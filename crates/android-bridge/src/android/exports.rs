@@ -35,7 +35,8 @@ fn jstrs(env: &mut JNIEnv, arr: &JObjectArray) -> Vec<String> {
     });
     (0..len)
         .filter_map(|i| match env.get_object_array_element(arr, i) {
-            Ok(o) => Some(jstr(env, &JString::from(o))),
+            // Freed per element: a long list must not exhaust the local reference table.
+            Ok(o) => Some(jstr(env, &env.auto_local(JString::from(o)))),
             Err(e) => {
                 log::warn!("jni array element {i} unreadable ({e}), skipped");
                 None

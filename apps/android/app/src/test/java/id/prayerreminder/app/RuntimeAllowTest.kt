@@ -1,6 +1,7 @@
 package id.prayerreminder.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -19,8 +20,30 @@ class RuntimeAllowTest {
         assertEquals(l.size, l.toSet().size)
     }
 
-    @Test fun overlaysAreImesAndSystemUi() {
-        assertEquals(setOf("ime", "com.android.systemui"), RuntimeAllow.overlays(listOf("ime")))
+    // Ruling T4c: system dialogs/chooser ("android") are overlays too.
+    @Test fun overlaysAreImesSystemUiAndSystemDialogs() {
+        assertEquals(setOf("ime", "com.android.systemui", "android"), RuntimeAllow.overlays(listOf("ime")))
+    }
+
+    // Ruling T4b: a "locked" verdict may come from a stale allow-list; refresh once and re-ask.
+    @Test fun lockedVerdictIsRecheckedAfterOneRefresh() {
+        var allowed = false
+        var refreshes = 0
+        val locked = RuntimeAllow.lockedAfterRefresh("new.launcher", { !allowed }, { refreshes++; allowed = true })
+        assertFalse(locked)
+        assertEquals(1, refreshes)
+    }
+
+    @Test fun stillLockedAfterRefreshStaysLocked() {
+        var refreshes = 0
+        assertTrue(RuntimeAllow.lockedAfterRefresh("com.android.chrome", { true }, { refreshes++ }))
+        assertEquals(1, refreshes)
+    }
+
+    @Test fun freeVerdictNeedsNoRefresh() {
+        var refreshes = 0
+        assertFalse(RuntimeAllow.lockedAfterRefresh("com.android.dialer", { false }, { refreshes++ }))
+        assertEquals(0, refreshes)
     }
 
     /** Ruling P5: the accessibility consent text is exact (unit tests run in the module dir). */

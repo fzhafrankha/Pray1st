@@ -1,23 +1,44 @@
 package id.prayerreminder.app
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.content.ContextCompat
 
 /**
  * The enforcer: on each foreground window change asks Rust whether the app is locked and, if
  * so, brings the lock screen (the NativeActivity) to the front. Reads no screen content.
  */
 class LockService : AccessibilityService() {
-    /** Last full-screen app; overlays (keyboard, shade) never replace it. */
+    /** Last full-screen app; overlays (keyboard, shade, system dialogs) never replace it. */
     private var lastPkg: String? = null
     private var overlays: Set<String> = emptySet()
 
+    /** Launchers/keyboards installed, removed or switched: the allow-list must follow. */
+    private val packagesChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            Log.i(TAG, "runtime refresh: ${intent.action}")
+            refresh()
+        }
+    }
+
     override fun onServiceConnected() {
         instance = this
-        RuntimeAllow.push(this)
-        overlays = RuntimeAllow.overlays(RuntimeAllow.imes(this))
+        refresh()
+        val pkgs = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+        }
+        // System broadcasts still reach a not-exported receiver.
+        val flags = ContextCompat.RECEIVER_NOT_EXPORTED
+        ContextCompat.registerReceiver(this, packagesChanged, pkgs, flags)
+        ContextCompat.registerReceiver(this, packagesChanged, IntentFilter(Intent.ACTION_INPUT_METHOD_CHANGED), flags)
         Log.i(TAG, "guard connected")
     }
 
@@ -27,12 +48,25 @@ class LockService : AccessibilityService() {
         if (pkg == packageName) return
         // A lock that starts while the shade/keyboard is up judges the app underneath.
         if (pkg !in overlays) lastPkg = pkg
-        if (Native.isAppLocked(pkg)) showLockScreen(pkg)
+        judge(pkg)
     }
 
     /** Re-judges the last app, e.g. when a lock window starts while it stays in front. */
     fun recheck() {
-        lastPkg?.let { if (Native.isAppLocked(it)) showLockScreen(it) }
+        lastPkg?.let { judge(it) }
+    }
+
+    private fun judge(pkg: String) {
+        val locked = RuntimeAllow.lockedAfterRefresh(pkg, Native::isAppLocked) {
+            Log.i(TAG, "runtime refresh")
+            refresh()
+        }
+        if (locked) showLockScreen(pkg)
+    }
+
+    private fun refresh() {
+        RuntimeAllow.push(this)
+        overlays = RuntimeAllow.overlays(RuntimeAllow.imes(this))
     }
 
     private fun showLockScreen(pkg: String) {
@@ -51,13 +85,20 @@ class LockService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
-        instance = null
+        stop()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        instance = null
+        stop()
         super.onDestroy()
+    }
+
+    /** Idempotent: onUnbind and onDestroy both run on a normal shutdown. */
+    private fun stop() {
+        if (instance !== this) return
+        instance = null
+        runCatching { unregisterReceiver(packagesChanged) }
     }
 
     companion object {
