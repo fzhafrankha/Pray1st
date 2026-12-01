@@ -5,6 +5,8 @@
 tick_ms = 1000
 # Journal thumbnail: longest side in pixels.
 thumb_px = 160
+# How long Home shows the "proof recorded" confirmation after an accepted proof.
+confirm_secs = 6
 
 [debug]
 # Debug-build clock jumps land this far past (or before, for prelock) the target instant.

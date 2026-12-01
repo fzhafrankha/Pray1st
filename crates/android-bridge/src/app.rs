@@ -4,9 +4,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use prayer_core::store::StoreError;
-use prayer_core::{
-    Config, DeviceIdentity, DeviceKind, Engine, HttpGet, LockPhase, PrayerKey, Snapshot, Store,
-};
+use prayer_core::{Config, DeviceIdentity, DeviceKind, Engine, HttpGet, PrayerKey, Store};
 
 use crate::clock::{Clock, DebugJump, debug_target};
 use crate::config::AndroidConfig;
@@ -35,6 +33,7 @@ pub struct App {
     engine: Mutex<Engine>,
     capture_started: Mutex<Option<DateTime<Utc>>>,
     outcome: Mutex<Option<ProofOutcome>>,
+    accepted_at: Mutex<Option<DateTime<Utc>>>,
 }
 
 /// A panic while holding a lock must not brick the app: recover the guard.
@@ -71,6 +70,7 @@ impl App {
             clock: Clock::new(),
             capture_started: Mutex::new(started),
             outcome: Mutex::new(None),
+            accepted_at: Mutex::new(None),
         })
     }
 
@@ -140,6 +140,7 @@ impl App {
                 let photo = proof::journal_paths(&journal, *k).0;
                 let p = prayer_name(k.prayer);
                 log::info!("proof ok key={}/{p} journal={}", k.date, photo.display());
+                *lock(&self.accepted_at) = Some(now);
                 ProofOutcome::Accepted(*k)
             }
             Err(m) => {
@@ -170,6 +171,15 @@ impl App {
                 CAMERA_TIMED_OUT.into()
             }
             None => String::new(),
+        }
+    }
+
+    /// Home confirmation for `confirm_secs` after an accepted proof ("" otherwise).
+    pub fn home_confirmation(&self, now: DateTime<Utc>) -> String {
+        let window = Duration::seconds(self.cfg.ui.confirm_secs);
+        match *lock(&self.accepted_at) {
+            Some(t) if now >= t && now - t < window => PROOF_ACCEPTED.into(),
+            _ => String::new(),
         }
     }
 
@@ -213,20 +223,10 @@ pub fn lock_decision(r: Option<Result<bool, StoreError>>) -> bool {
     }
 }
 
-/// Temporary home status (replaced by the real screens): `<Free|Locked <Sholat>> | <region|none>`.
-pub fn status_line(snap: &Snapshot) -> String {
-    let phase = match &snap.phase {
-        LockPhase::Free => "Free".to_string(),
-        LockPhase::Locked { key, .. } => format!("Locked {:?}", key.prayer),
-    };
-    let region = snap.region.as_ref().map_or("none".to_string(), |r| r.key());
-    format!("{phase} | {region}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testsupport::{jakarta_app, phone_engine, temp_dir};
+    use crate::testsupport::{jakarta_app, temp_dir};
     use prayer_core::testutil::{FakeHttp, wib};
 
     #[test]
@@ -257,17 +257,27 @@ mod tests {
     }
 
     #[test]
-    fn status_line_texts() {
-        let mut e = phone_engine();
-        assert_eq!(
-            status_line(&e.snapshot(wib(1, 11, 21)).unwrap()),
-            "Free | ID:1301"
-        );
-        assert_eq!(
-            status_line(&e.snapshot(wib(1, 11, 50)).unwrap()),
-            "Locked Dzuhur | ID:1301"
-        );
+    fn no_app_text_and_confirmation() {
         assert_eq!(NO_APP_TEXT, "Gagal membuka data aplikasi");
+        assert_eq!(PROOF_ACCEPTED, "Alhamdulillah, tercatat tepat waktu.");
+        let a = jakarta_app(&temp_dir("confirm"));
+        assert_eq!(a.home_confirmation(wib(1, 11, 50)), "");
+        let id = a.begin_capture(wib(1, 11, 50));
+        let p = a.files.join("pending.jpg");
+        std::fs::write(&p, b"x").unwrap();
+        a.submit_photo(id, &p, false, wib(1, 11, 50));
+        // Rejected (not a JPEG): no confirmation.
+        assert_eq!(a.home_confirmation(wib(1, 11, 50)), "");
+        *lock(&a.accepted_at) = Some(wib(1, 11, 50));
+        let secs = a.cfg.ui.confirm_secs;
+        assert_eq!(
+            a.home_confirmation(wib(1, 11, 50) + Duration::seconds(secs - 1)),
+            PROOF_ACCEPTED
+        );
+        assert_eq!(
+            a.home_confirmation(wib(1, 11, 50) + Duration::seconds(secs)),
+            ""
+        );
     }
 
     #[test]

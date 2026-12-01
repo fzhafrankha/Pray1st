@@ -1,0 +1,40 @@
+export struct PrayerRow { name: string, time: string, next: bool }
+
+export component HomeScreen inherits Rectangle {
+    in property <string> region;
+    in property <string> source;
+    in property <[PrayerRow]> times;
+    in property <string> next-line;
+    in property <string> lock-line;
+    in property <string> phase-line;
+    in property <string> confirmation;
+    background: #0f2a22;
+    VerticalLayout {
+        padding: 32px;
+        spacing: 12px;
+        Text { text: "Pengingat Sholat"; font-size: 28px; color: #e8d9a8; }
+        // Slint 1.19.1 on Android measures wrapped text as one line (see lock.slint): a stretch
+        // factor gives wrapping text room.
+        Text { text: root.region; font-size: 22px; color: white; wrap: word-wrap; vertical-stretch: 0.3; }
+        Text { text: root.source; font-size: 16px; color: #a8c4b8; wrap: word-wrap; vertical-stretch: 0.1; }
+        for row in root.times: HorizontalLayout {
+            Text {
+                text: row.name;
+                font-size: 22px;
+                font-weight: row.next ? 800 : 400;
+                color: row.next ? #e8d9a8 : white;
+            }
+            Text {
+                text: row.time;
+                font-size: 22px;
+                font-weight: row.next ? 800 : 400;
+                color: row.next ? #e8d9a8 : white;
+                horizontal-alignment: right;
+            }
+        }
+        Text { text: root.next-line; font-size: 20px; color: white; wrap: word-wrap; vertical-stretch: 0.3; }
+        Text { text: root.lock-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; vertical-stretch: 0.3; }
+        Text { text: root.phase-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; vertical-stretch: 0.1; }
+        Text { text: root.confirmation; font-size: 18px; color: #f2c48d; wrap: word-wrap; vertical-stretch: 1; vertical-alignment: top; }
+    }
+}

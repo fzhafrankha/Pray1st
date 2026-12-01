@@ -1,6 +1,7 @@
 //! Screen routing and the lock-screen view model (pure, host-testable).
 use chrono::{DateTime, Duration, Utc};
 use chrono_tz::Tz;
+use prayer_core::model::Source;
 use prayer_core::{LockPhase, Prayer, Snapshot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,11 +107,105 @@ pub fn lock_view(snap: &Snapshot, now: DateTime<Utc>) -> Option<LockView> {
     })
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct HomeView {
+    pub region: String,
+    pub source: String,
+    /// (name, "HH:MM", is the next prayer)
+    pub times: Vec<(String, String, bool)>,
+    pub next_line: String,
+    pub lock_line: String,
+    pub phase_line: String,
+}
+
+pub fn home_view(snap: &Snapshot, now: DateTime<Utc>) -> HomeView {
+    let _ = now; // countdown durations are already relative to `now`
+    let phase_line = match &snap.phase {
+        LockPhase::Free => "Tidak terkunci".to_string(),
+        LockPhase::Locked { key, .. } => format!("Terkunci — {}", prayer_name(key.prayer)),
+    };
+    let Some(region) = &snap.region else {
+        return HomeView {
+            region: "Menunggu lokasi…".into(),
+            source: String::new(),
+            times: Vec::new(),
+            next_line: "Izinkan lokasi agar jadwal muncul.".into(),
+            lock_line: String::new(),
+            phase_line,
+        };
+    };
+    let region_text = match &region.kabkota {
+        Some(k) => k.lokasi.clone(),
+        None => format!("{} ({})", region.country, region.tz),
+    };
+    let Some(day) = &snap.today else {
+        return HomeView {
+            region: region_text,
+            source: String::new(),
+            times: Vec::new(),
+            next_line: String::new(),
+            lock_line: String::new(),
+            phase_line,
+        };
+    };
+    let source = match day.source {
+        Source::MyQuran => "Kemenag (myquran)",
+        Source::Aladhan => "Aladhan",
+        Source::Offline => "Hitungan offline",
+    };
+    let next = snap
+        .countdown
+        .as_ref()
+        .filter(|c| c.next.date == day.date)
+        .map(|c| c.next.prayer);
+    let times = Prayer::ALL
+        .iter()
+        .map(|&p| {
+            (
+                prayer_name(p).to_string(),
+                hhmm(day.time(p), day.tz),
+                next == Some(p),
+            )
+        })
+        .collect();
+    let (next_line, lock_line) = match &snap.countdown {
+        None => (String::new(), String::new()),
+        Some(c) => {
+            let next_line = format!(
+                "{} {} — dalam {}",
+                prayer_name(c.next.prayer),
+                hhmm(c.prayer_at, day.tz),
+                hms(c.until_prayer)
+            );
+            let lock_line = match (&snap.phase, c.until_lock) {
+                (LockPhase::Locked { .. }, _) => String::new(),
+                (_, Some(l)) => format!(
+                    "Kunci mulai — dalam {} ({} mnt sebelum)",
+                    hms(l),
+                    (c.until_prayer - l).num_minutes()
+                ),
+                (_, None) => "Tidak dikunci (uzur, jamak, atau sudah dibuktikan)".into(),
+            };
+            (next_line, lock_line)
+        }
+    };
+    HomeView {
+        region: region_text,
+        source: source.into(),
+        times,
+        next_line,
+        lock_line,
+        phase_line,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testsupport::phone_engine;
-    use prayer_core::testutil::wib;
+    use crate::testsupport::{phone_engine, phone_engine_with_makkah};
+    use chrono::TimeZone;
+    use prayer_core::testutil::{FakeHttp, wib};
+    use prayer_core::{Config, DeviceIdentity, DeviceKind, Engine, Store};
 
     #[test]
     fn lock_view_before_prayer_time() {
@@ -178,5 +273,64 @@ mod tests {
     fn lock_screen_labels() {
         let slint = include_str!("../ui/lock.slint");
         assert!(slint.contains("\"Foto bukti sholat\""));
+    }
+
+    #[test]
+    fn home_before_dzuhur() {
+        let mut e = phone_engine();
+        let t = wib(1, 11, 21);
+        let v = home_view(&e.snapshot(t).unwrap(), t);
+        assert_eq!(v.region, "KOTA JAKARTA");
+        assert_eq!(v.source, "Kemenag (myquran)");
+        assert_eq!(v.next_line, "Dzuhur 11:45 — dalam 00:24:00");
+        assert_eq!(v.lock_line, "Kunci mulai — dalam 00:14:00 (10 mnt sebelum)");
+        assert_eq!(v.phase_line, "Tidak terkunci");
+        assert_eq!(v.times[1], ("Dzuhur".into(), "11:45".into(), true));
+    }
+
+    #[test]
+    fn home_while_locked() {
+        let mut e = phone_engine();
+        let t = wib(1, 11, 40);
+        let v = home_view(&e.snapshot(t).unwrap(), t);
+        assert_eq!(v.phase_line, "Terkunci — Dzuhur");
+        assert_eq!(v.lock_line, "");
+    }
+
+    #[test]
+    fn home_uzur_says_no_lock() {
+        let mut e = phone_engine();
+        e.set_uzur(true, wib(1, 9, 0)).unwrap();
+        let t = wib(1, 11, 21);
+        assert_eq!(
+            home_view(&e.snapshot(t).unwrap(), t).lock_line,
+            "Tidak dikunci (uzur, jamak, atau sudah dibuktikan)"
+        );
+    }
+
+    #[test]
+    fn home_times_use_region_tz() {
+        let mut e = phone_engine_with_makkah();
+        let t = chrono::Utc.with_ymd_and_hms(2026, 12, 1, 6, 0, 0).unwrap();
+        let v = home_view(&e.snapshot(t).unwrap(), t);
+        assert_eq!(v.times[1].1, "12:10"); // Riyadh clock, not WIB/UTC
+        assert_eq!(v.source, "Aladhan");
+    }
+
+    #[test]
+    fn home_without_location() {
+        let mut e = Engine::new(
+            Config::embedded(),
+            Store::open_in_memory().unwrap(),
+            Box::new(FakeHttp::empty()),
+            DeviceIdentity {
+                id: "phone".into(),
+                kind: DeviceKind::Primary,
+            },
+        );
+        let v = home_view(&e.snapshot(wib(1, 9, 0)).unwrap(), wib(1, 9, 0));
+        assert_eq!(v.region, "Menunggu lokasi…");
+        assert_eq!(v.next_line, "Izinkan lokasi agar jadwal muncul.");
+        assert!(v.times.is_empty());
     }
 }

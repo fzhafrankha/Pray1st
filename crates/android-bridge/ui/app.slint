@@ -1,11 +1,20 @@
 import { Palette } from "std-widgets.slint";
 import { LockScreen } from "lock.slint";
+import { HomeScreen, PrayerRow } from "home.slint";
+
+export { PrayerRow }
 
 export enum Screen { home, lock, settings, history, onboarding }
 
 export component AppWindow inherits Window {
     in property <Screen> screen;
-    in property <string> status;
+    in property <string> region;
+    in property <string> source;
+    in property <[PrayerRow]> times;
+    in property <string> next-line;
+    in property <string> lock-line;
+    in property <string> phase-line;
+    in property <string> confirmation;
     in property <string> lock-title;
     in property <string> lock-subtitle;
     in property <string> message;
@@ -13,6 +22,7 @@ export component AppWindow inherits Window {
     in property <bool> proof-enabled;
     in-out property <bool> jamak;
     callback take-photo(bool);
+    callback navigate(Screen);
     // true = Back handled; false lets NativeActivity close.
     callback back-pressed() -> bool;
     background: #0f2a22;
@@ -35,12 +45,14 @@ export component AppWindow inherits Window {
             jamak <=> root.jamak;
             take-photo(j) => { root.take-photo(j); }
         }
-        if root.screen != Screen.lock: VerticalLayout {
-            padding: 32px;
-            spacing: 16px;
-            Text { text: "Pengingat Sholat"; font-size: 28px; color: #e8d9a8; }
-            Text { text: root.status; font-size: 18px; color: white; wrap: word-wrap; }
-            Rectangle { }
+        if root.screen != Screen.lock: HomeScreen {
+            region: root.region;
+            source: root.source;
+            times: root.times;
+            next-line: root.next-line;
+            lock-line: root.lock-line;
+            phase-line: root.phase-line;
+            confirmation: root.confirmation;
         }
     }
 }

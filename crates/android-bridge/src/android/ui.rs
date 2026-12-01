@@ -6,8 +6,8 @@ use std::time::Duration;
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use super::shell;
-use crate::app::{App, NO_APP_TEXT, app, status_line};
-use crate::view::{self, BackAction, back_action, lock_view, screen_for};
+use crate::app::{App, NO_APP_TEXT, app};
+use crate::view::{self, BackAction, back_action, home_view, lock_view, screen_for};
 
 slint::include_modules!();
 
@@ -39,7 +39,23 @@ fn refresh(ui: &AppWindow, a: &App, requested: view::Screen) {
         Ok(s) => s,
         Err(e) => return log::error!("snapshot failed: {e}"),
     };
-    ui.set_status(status_line(&snap).into());
+    let h = home_view(&snap, now);
+    ui.set_region(h.region.into());
+    ui.set_source(h.source.into());
+    let rows: Vec<PrayerRow> = h
+        .times
+        .into_iter()
+        .map(|(name, time, next)| PrayerRow {
+            name: name.into(),
+            time: time.into(),
+            next,
+        })
+        .collect();
+    ui.set_times(slint::ModelRc::new(slint::VecModel::from(rows)));
+    ui.set_next_line(h.next_line.into());
+    ui.set_lock_line(h.lock_line.into());
+    ui.set_phase_line(h.phase_line.into());
+    ui.set_confirmation(a.home_confirmation(now).into());
     ui.set_screen(to_slint(screen_for(&snap.phase, requested)));
     match lock_view(&snap, now) {
         Some(v) => {
@@ -68,11 +84,12 @@ fn android_main(android: slint::android::AndroidApp) {
     };
     let timer = Timer::default();
     match app() {
-        None => ui.set_status(NO_APP_TEXT.into()),
+        None => ui.set_region(NO_APP_TEXT.into()),
         Some(a) => {
             let requested = Rc::new(Cell::new(view::Screen::Home));
             refresh(&ui, a, requested.get());
             let (weak, req) = (ui.as_weak(), requested.clone());
+            let (nav_weak, nav_req) = (ui.as_weak(), requested.clone());
             timer.start(
                 TimerMode::Repeated,
                 Duration::from_millis(a.cfg.ui.tick_ms),
@@ -82,6 +99,12 @@ fn android_main(android: slint::android::AndroidApp) {
                     }
                 },
             );
+            ui.on_navigate(move |s| {
+                nav_req.set(from_slint(s));
+                if let Some(ui) = nav_weak.upgrade() {
+                    refresh(&ui, a, nav_req.get());
+                }
+            });
             ui.on_take_photo(move |jamak| {
                 let id = a.begin_capture(a.now());
                 if let Err(e) = shell::start_capture(&android, jamak, id) {
