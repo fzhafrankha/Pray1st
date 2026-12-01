@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed icon (Android 13+): the same Figma clock in one colour; the system tints it. -->
+<!-- Themed icon (Android 13+): the Figma app-logo mark in one colour; the system tints it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="18" android:translateY="18">
-        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5.1"
-            android:strokeLineCap="round" android:strokeLineJoin="round"
-            android:pathData="M36,21V36L45,42M63,36C63,39.5457 62.3016,43.0567 60.9447,46.3325C59.5879,49.6082 57.5991,52.5847 55.0919,55.0919C52.5847,57.5991 49.6082,59.5879 46.3325,60.9447C43.0567,62.3016 39.5457,63 36,63C32.4543,63 28.9433,62.3016 25.6675,60.9447C22.3918,59.5879 19.4153,57.5991 16.9081,55.0919C14.4009,52.5847 12.4121,49.6082 11.0553,46.3325C9.69838,43.0567 9,39.5457 9,36C9,32.4543 9.69838,28.9433 11.0553,25.6675C12.4121,22.3918 14.4009,19.4153 16.9081,16.9081C19.4153,14.4009 22.3918,12.4121 25.6675,11.0553C28.9433,9.69838 32.4543,9 36,9C39.5457,9 43.0567,9.69838 46.3325,11.0553C49.6082,12.4121 52.5847,14.4009 55.0919,16.9081C57.5991,19.4153 59.5879,22.3918 60.9447,25.6675C62.3016,28.9433 63,32.4543 63,36Z" />
+    <group android:scaleX="0.19" android:scaleY="0.19" android:translateX="23.6" android:translateY="24.36">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="22"
+            android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M68,276V199C68,164 89,148 116,135C139,124 154,113 160,98C166,113 181,124 204,135C231,148 252,164 252,199V276H68Z" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="22"
+            android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M160,177V215L192,234" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M172,31C156,25 140,37 140,51C140,66 156,76 170,69C176,66 180,61 181,56C172,62 160,58 156,49C153,42 159,33 172,31Z" />
     </group>
 </vector>

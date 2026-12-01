@@ -84,3 +84,7 @@ Q1–Q7 sudah diputuskan pengguna dan dibangun (lihat §1 dan §4). Keputusan te
 ## Ikon aplikasi dan notifikasi (2026-12-01)
 
 Pengguna: "ganti icon sama yang ada di figma". Figma tidak punya aset ikon aplikasi; tanda identitasnya adalah jam (`clock`, 72 px di frame 01, "◷" di kepala notifikasi frame 18). Ikon launcher adaptif = path jam Figma (stroke 5.1, `#135C4B`) di atas tonal `#E8EFE6`, plus versi monokrom; ikon status bar = path `icons/clock.svg` (stroke 1.7) putih. Menggantikan ikon "Garis hari" (draf di `docs/design/icon/` tinggal sebagai arsip). Dicek di emulator API 35: laci aplikasi dan notifikasi.
+
+### Diganti: logo aplikasi resmi (node 12:20)
+
+Pengguna menunjuk node 12:20 "Pengingat Sholat · App logo" (mihrab, bulan sabit, dan jarum jam, krem `#F8F7F2` di atas `#135C4B`). SVG asli disimpan di `docs/design/icon/figma-app-logo-glyph.svg`; ikon launcher adaptif, monokrom, dan ikon status bar memakai path itu apa adanya (skala 0.19 agar seluruh tanda masuk lingkaran aman 66 dp). Menggantikan ikon jam di atas. Dicek di emulator API 35: laci aplikasi dan notifikasi.

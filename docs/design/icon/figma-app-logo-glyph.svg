@@ -1,0 +1,7 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="320" height="320" viewBox="0 0 320 320" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Islamic logo geometry">
+<path id="arch" d="M68 276V199C68 164 89 148 116 135C139 124 154 113 160 98C166 113 181 124 204 135C231 148 252 164 252 199V276H68Z" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" stroke="#F8F7F2"/>
+<path id="clock-hands" d="M160 177V215L192 234" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" stroke="#F8F7F2"/>
+<path id="crescent" d="M172 31C156 25 140 37 140 51C140 66 156 76 170 69C176 66 180 61 181 56C172 62 160 58 156 49C153 42 159 33 172 31Z" fill="#F8F7F2"/>
+</g>
+</svg>
