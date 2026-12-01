@@ -31,6 +31,7 @@ android {
 
 dependencies {
     implementation("androidx.core:core:1.13.1")
+    testImplementation("junit:junit:4.13.2")
 }
 
 // Single build entry: the Rust bridge is (re)built by cargo-ndk before every Android build.

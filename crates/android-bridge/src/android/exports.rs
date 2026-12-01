@@ -4,7 +4,7 @@ use std::path::Path;
 
 use chrono::Utc;
 use jni::JNIEnv;
-use jni::objects::{JObject, JString};
+use jni::objects::{JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jdouble, jlong, jstring};
 use prayer_core::RegionChange;
 
@@ -25,6 +25,23 @@ fn jstr(env: &mut JNIEnv, s: &JString) -> String {
         log::warn!("jni string unreadable ({e}), using \"\"");
         String::new()
     })
+}
+
+/// Reads a `String[]`; unreadable elements are skipped (logged).
+fn jstrs(env: &mut JNIEnv, arr: &JObjectArray) -> Vec<String> {
+    let len = env.get_array_length(arr).unwrap_or_else(|e| {
+        log::warn!("jni array unreadable ({e}), using []");
+        0
+    });
+    (0..len)
+        .filter_map(|i| match env.get_object_array_element(arr, i) {
+            Ok(o) => Some(jstr(env, &JString::from(o))),
+            Err(e) => {
+                log::warn!("jni array element {i} unreadable ({e}), skipped");
+                None
+            }
+        })
+        .collect()
 }
 
 /// `s` as a Java string; null only if the JVM cannot allocate even "".
@@ -159,5 +176,41 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_captureCancelled(
         if let Some(a) = app() {
             a.cancel_capture(id);
         }
+    })
+}
+
+/// Launchers, IMEs, SystemUI, own package (Kotlin `RuntimeAllow`) → never locked.
+/// Panic default: no-op (logged).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_setRuntimeAllowed(
+    mut env: JNIEnv,
+    _this: JObject,
+    pkgs: JObjectArray,
+) {
+    guard("setRuntimeAllowed", (), || {
+        let pkgs = jstrs(&mut env, &pkgs);
+        let Some(a) = app() else {
+            return log::error!("runtime allowed dropped: no engine");
+        };
+        log::info!("runtime allowed: {} pkgs [{}]", pkgs.len(), pkgs.join(", "));
+        a.engine().set_runtime_allowed(pkgs);
+    })
+}
+
+/// Camera apps that answer ACTION_IMAGE_CAPTURE → open during the photo capture grace.
+/// Panic default: no-op (logged).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_setRuntimeCameraApps(
+    mut env: JNIEnv,
+    _this: JObject,
+    pkgs: JObjectArray,
+) {
+    guard("setRuntimeCameraApps", (), || {
+        let pkgs = jstrs(&mut env, &pkgs);
+        let Some(a) = app() else {
+            return log::error!("runtime camera dropped: no engine");
+        };
+        log::info!("runtime camera: [{}]", pkgs.join(", "));
+        a.engine().set_runtime_camera_apps(pkgs);
     })
 }

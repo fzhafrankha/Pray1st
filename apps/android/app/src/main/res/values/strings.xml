@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Pengingat Sholat</string>
+    <string name="a11y_desc">Mengunci aplikasi yang kamu pilih saat waktu sholat. Tidak membaca isi layar, ketikan, atau pesan.</string>
 </resources>

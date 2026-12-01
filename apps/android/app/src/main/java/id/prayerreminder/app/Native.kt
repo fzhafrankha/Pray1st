@@ -21,4 +21,10 @@ object Native {
     external fun submitPhoto(captureId: Long, path: String, jamak: Boolean): String
 
     external fun captureCancelled(captureId: Long)
+
+    /** Packages never locked on this device (launchers, keyboards, SystemUI, own app). */
+    external fun setRuntimeAllowed(pkgs: Array<String>)
+
+    /** Camera apps opened during the photo capture grace. */
+    external fun setRuntimeCameraApps(pkgs: Array<String>)
 }

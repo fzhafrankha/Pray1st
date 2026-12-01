@@ -1,0 +1,4 @@
+<resources>
+    <!-- Lock latency vs. event coalescing; Android reads it only from accessibility_config.xml. -->
+    <integer name="a11y_notification_timeout_ms">100</integer>
+</resources>
