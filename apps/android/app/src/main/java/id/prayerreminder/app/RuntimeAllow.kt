@@ -2,6 +2,7 @@ package id.prayerreminder.app
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.provider.ContactsContract
 import android.provider.MediaStore
@@ -66,14 +67,21 @@ object RuntimeAllow {
 
     /**
      * Real launchers from HOME resolvers `(package, priority)`: Settings' FallbackHome answers
-     * HOME with a negative priority (-1000) and must not make Settings allowed.
+     * HOME with a negative priority (-1000) and must not make Settings allowed. The default
+     * HOME ([current], `resolveActivity`) is always added unless it is FallbackHome, and with no
+     * real launcher left every resolver counts: the user is never left without a Home.
      */
-    fun launchers(homes: List<Pair<String, Int>>): List<String> = homes.filter { it.second >= 0 }.map { it.first }
+    fun launchers(homes: List<Pair<String, Int>>, current: Pair<String, Int>? = null): List<String> {
+        val real = homes.filter { it.second >= 0 }.ifEmpty { homes }.map { it.first }
+        return (real + listOfNotNull(current?.takeIf { it.second >= 0 }?.first)).distinct()
+    }
 
     fun collect(ctx: Context): Array<String> {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val homes = ctx.packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName to it.priority }
-        return allowList(ctx.packageName, launchers(homes), phoneApps(ctx))
+        val pm = ctx.packageManager
+        val homes = pm.queryIntentActivities(home, 0).map { it.activityInfo.packageName to it.priority }
+        val current = pm.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.let { it.activityInfo.packageName to it.priority }
+        return allowList(ctx.packageName, launchers(homes, current), phoneApps(ctx))
     }
 
     fun cameras(ctx: Context): Array<String> =

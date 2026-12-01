@@ -21,6 +21,18 @@ class RuntimeAllowTest {
         assertEquals(listOf("com.miui.home", "com.oem.launcher"), RuntimeAllow.launchers(homes))
     }
 
+    // Device-fix review I1: the default HOME is always allowed (unless FallbackHome), and with no
+    // real launcher left every HOME resolver is: the user is never trapped without a Home.
+    @Test fun defaultHomeAlwaysAllowedAndNeverEmpty() {
+        val homes = listOf("com.miui.home" to 0, "com.android.settings" to -1000)
+        assertEquals(listOf("com.miui.home", "com.oem.default"),
+            RuntimeAllow.launchers(homes, "com.oem.default" to 0))
+        assertEquals(listOf("com.miui.home"), RuntimeAllow.launchers(homes, "com.android.settings" to -1000))
+        assertEquals(listOf("com.android.settings"), RuntimeAllow.launchers(listOf("com.android.settings" to -1000)))
+        assertEquals(listOf("com.android.settings"),
+            RuntimeAllow.launchers(listOf("com.android.settings" to -1000), "com.android.settings" to -1000))
+    }
+
     @Test fun allowListHasNoDuplicates() {
         val l = RuntimeAllow.allowList("p", listOf("x", "x"), listOf("x"))
         assertEquals(l.size, l.toSet().size)
@@ -93,7 +105,11 @@ class RuntimeAllowTest {
 
     /** Ruling P5: the accessibility consent text is exact (unit tests run in the module dir). */
     @Test fun a11yDescriptionIsExact() {
-        val xml = File("src/main/res/values/strings.xml").readText()
+        val en = File("src/main/res/values/strings.xml").readText()
+        assertTrue(en.contains("<string name=\"a11y_desc\">Locks the apps you choose at prayer time. " +
+            "Sees which app and window is on screen, and can close floating windows of a locked app. " +
+            "Does not read screen content, typing or messages. Accessibility data is sent nowhere.</string>"))
+        val xml = File("src/main/res/values-in/strings.xml").readText()
         assertTrue(xml.contains("<string name=\"a11y_desc\">Mengunci aplikasi yang kamu pilih saat " +
             "waktu sholat. Melihat aplikasi dan jendela mana yang tampil di layar, dan bisa menutup " +
             "jendela mengambang aplikasi yang terkunci. Tidak membaca isi layar, ketikan, atau pesan. " +
