@@ -3,6 +3,7 @@
 pub mod app;
 pub mod clock;
 pub mod config;
+pub mod history;
 pub mod net;
 pub mod proof;
 pub mod settings_view;

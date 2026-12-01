@@ -9,6 +9,8 @@ thumb_px = 160
 confirm_secs = 6
 # Settings screen: one -/+ press changes a prayer's lock lead time by this many minutes.
 lead_step_minutes = 5
+# History screen: how many days (newest first) are listed.
+history_days = 30
 
 [schedule]
 # A schedule URL whose background fetch failed is not retried before this many minutes

@@ -7,6 +7,7 @@ use slint::{ComponentHandle, Timer, TimerMode};
 
 use super::shell;
 use crate::app::{App, NO_APP_TEXT, app};
+use crate::history;
 use crate::settings_view::{self, OWN_PACKAGE};
 use crate::view::{self, BackAction, back_action, home_view, lock_view, screen_for};
 
@@ -64,6 +65,51 @@ fn finish_change(
         Err(e) => ui.set_settings_message(settings_view::settings_message(&e).into()),
     }
     sync_settings(ui, a, installed);
+}
+
+/// Builds the history model on entering the screen (thumbnails are decoded from disk).
+fn sync_history(ui: &AppWindow, a: &App) {
+    let dir = a.files.join("journal");
+    match history::load_history(&mut a.engine(), a.now(), a.cfg.ui.history_days, &dir) {
+        Ok(days) => {
+            ui.set_history_message(
+                if days.is_empty() {
+                    history::NO_HISTORY
+                } else {
+                    ""
+                }
+                .into(),
+            );
+            let rows: Vec<HistoryDayUi> = days
+                .into_iter()
+                .map(|d| {
+                    let cells: Vec<HistoryCellUi> = d
+                        .cells
+                        .into_iter()
+                        .map(|c| {
+                            let thumb = c.thumb.and_then(|p| slint::Image::load_from_path(&p).ok());
+                            HistoryCellUi {
+                                prayer: c.prayer.into(),
+                                status: c.status.into(),
+                                has_thumb: thumb.is_some(),
+                                thumb: thumb.unwrap_or_default(),
+                            }
+                        })
+                        .collect();
+                    HistoryDayUi {
+                        date: d.date.into(),
+                        cells: slint::ModelRc::new(slint::VecModel::from(cells)),
+                    }
+                })
+                .collect();
+            ui.set_history(slint::ModelRc::new(slint::VecModel::from(rows)));
+        }
+        Err(e) => {
+            log::error!("history load failed: {e}");
+            ui.set_history(Default::default());
+            ui.set_history_message(history::LOAD_FAILED.into());
+        }
+    }
 }
 
 fn to_slint(s: view::Screen) -> Screen {
@@ -167,6 +213,9 @@ fn android_main(android: slint::android::AndroidApp) {
                             Err(_) => ui.set_settings_message(settings_view::LOAD_FAILED.into()),
                         }
                         sync_settings(&ui, a, &nav_apps.borrow());
+                    }
+                    if s == Screen::History {
+                        sync_history(&ui, a);
                     }
                     refresh(&ui, a, nav_req.get());
                 }
