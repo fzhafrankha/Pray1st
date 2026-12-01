@@ -152,7 +152,7 @@ mod tests {
             ("com.android.settings", "Setelan"),
             ("com.google.android.apps.maps", "maps"),
             ("com.google.android.apps.nexuslauncher", "Pixel Launcher"),
-            ("id.pray1st.app", "Pengingat Sholat"),
+            ("id.pray1st.app", "Pray1st"),
         ]
         .map(|(p, l)| (p.to_string(), l.to_string()));
         let rows = app_rows(&e, &installed, "id.pray1st.app", Loc::ID).unwrap();

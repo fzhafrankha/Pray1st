@@ -14,7 +14,7 @@ import java.time.Instant
  * pierces Doze.
  */
 object Alarms {
-    private const val TAG = "PrayerKt"
+    private const val TAG = "Pray1stKt"
 
     fun canBeExact(ctx: Context): Boolean =
         AlarmManagerCompat.canScheduleExactAlarms(ctx.getSystemService(AlarmManager::class.java))

@@ -1061,7 +1061,7 @@ mod tests {
                     "Tidak dikunci (uzur, jamak, atau sudah dibuktikan)",
                 ),
                 ("Menunggu lokasi", "Izinkan lokasi agar jadwal muncul"),
-                "Pengingat Sholat",
+                "Pray1st",
             ),
             (
                 Loc::EN,
@@ -1070,7 +1070,7 @@ mod tests {
                     "Waiting for location",
                     "Allow location so the schedule appears",
                 ),
-                "Prayer Reminder",
+                "Pray1st",
             ),
         ] {
             let n = notification_view(&uzur, t, true, loc);

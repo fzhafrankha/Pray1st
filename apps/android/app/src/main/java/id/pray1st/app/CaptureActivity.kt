@@ -79,6 +79,6 @@ class CaptureActivity : Activity() {
         const val EXTRA_CAPTURE_ID = "capture_id"
         const val EXTRA_FROM_NOTIFICATION = "from_notification"
         private const val REQUEST_CAPTURE = 1
-        private const val TAG = "PrayerKt"
+        private const val TAG = "Pray1stKt"
     }
 }

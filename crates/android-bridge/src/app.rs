@@ -586,10 +586,10 @@ mod tests {
             "Penjaga kunci mati — buka aplikasi untuk mengaktifkan"
         );
         let none = ServiceState::fallback(wib(1, 12, 0), Loc::ID).lines();
-        assert_eq!(none[..3], ["Pengingat Sholat", "", "-1"]);
+        assert_eq!(none[..3], ["Pray1st", "", "-1"]);
         assert_eq!(none[4], "");
         let none = ServiceState::fallback(wib(1, 12, 0), Loc::EN).lines();
-        assert_eq!(none[..3], ["Prayer Reminder", "", "-1"]);
+        assert_eq!(none[..3], ["Pray1st", "", "-1"]);
     }
 
     #[test]

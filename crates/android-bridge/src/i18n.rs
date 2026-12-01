@@ -123,7 +123,7 @@ catalog! {
     Ashar => "Ashar", "Asr";
     Maghrib => "Maghrib", "Maghrib";
     Isya => "Isya", "Isha";
-    AppName => "Pengingat Sholat", "Prayer Reminder";
+    AppName => "Pray1st", "Pray1st";
     NotificationChannel => "Pengingat sholat", "Prayer reminders";
     // Lock screen.
     LockBefore => "Menjelang {}", "{} is near";
@@ -233,7 +233,7 @@ catalog! {
     FixedLocked => "Terkunci", "Locked";
     FixedAllowed => "Tetap boleh", "Stays allowed";
     SystemTitle => "Sistem tetap bisa dipakai", "The system stays usable";
-    SystemBody => "Home, keyboard, menu daya, Kontak, dan Pengingat Sholat tidak pernah dikunci.", "Home, keyboard, power menu, Contacts and Prayer Reminder are never locked.";
+    SystemBody => "Home, keyboard, menu daya, Kontak, dan Pray1st tidak pernah dikunci.", "Home, keyboard, power menu, Contacts and Pray1st are never locked.";
     Permissions => "Izin aplikasi", "App permissions";
     PermsTitle => "Siapkan pengingatmu", "Set up your reminder";
     PermsIntro => "Aktifkan izin penting agar jadwal dan kunci dapat bekerja.", "Turn on the key permissions so the schedule and the lock can work.";
@@ -340,8 +340,8 @@ catalog! {
     SetupStep => "Mulai · {} dari {}", "Setup · {} of {}";
     DisclosureHeadline => "Kamu tetap memegang kendali.", "You stay in control.";
     // The three parts of A11yBody (the prominent disclosure), shown as paragraphs.
-    DisclosureUse => "Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi dan jendela mana yang sedang tampil di layar (termasuk jendela mengambang dan layar terpisah), supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat.",
-        "Prayer Reminder uses the Accessibility service for one thing only: knowing which app and window is on screen (including floating windows and split screen), so the apps you lock can be closed at prayer time.";
+    DisclosureUse => "Pray1st memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi dan jendela mana yang sedang tampil di layar (termasuk jendela mengambang dan layar terpisah), supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat.",
+        "Pray1st uses the Accessibility service for one thing only: knowing which app and window is on screen (including floating windows and split screen), so the apps you lock can be closed at prayer time.";
     DisclosureNoRead => "Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan data aksesibilitas tidak dikirim ke mana pun.",
         "This app does not read your screen content, typing or messages, and accessibility data is sent nowhere.";
     DisclosureRestricted => "Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu titik tiga di pojok kanan atas › Izinkan setelan terbatas, lalu kembali ke sini.",
@@ -353,8 +353,8 @@ catalog! {
     ExtraDone => "Buka jadwal sholat", "Open prayer times";
     ExtraFootnote => "Admin perangkat bisa diaktifkan nanti", "Device admin can be turned on later";
     A11yTitle => "Izin Aksesibilitas", "Accessibility permission";
-    A11yBody => "Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi dan jendela mana yang sedang tampil di layar (termasuk jendela mengambang dan layar terpisah), supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan data aksesibilitas tidak dikirim ke mana pun. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu titik tiga di pojok kanan atas › Izinkan setelan terbatas, lalu kembali ke sini.",
-        "Prayer Reminder uses the Accessibility service for one thing only: knowing which app and window is on screen (including floating windows and split screen), so the apps you lock can be closed at prayer time. This app does not read your screen content, typing or messages, and accessibility data is sent nowhere. If the switch is greyed out (Android 13 and later): open App info › three-dot menu at the top right › Allow restricted settings, then come back here.";
+    A11yBody => "Pray1st memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi dan jendela mana yang sedang tampil di layar (termasuk jendela mengambang dan layar terpisah), supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan data aksesibilitas tidak dikirim ke mana pun. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu titik tiga di pojok kanan atas › Izinkan setelan terbatas, lalu kembali ke sini.",
+        "Pray1st uses the Accessibility service for one thing only: knowing which app and window is on screen (including floating windows and split screen), so the apps you lock can be closed at prayer time. This app does not read your screen content, typing or messages, and accessibility data is sent nowhere. If the switch is greyed out (Android 13 and later): open App info › three-dot menu at the top right › Allow restricted settings, then come back here.";
     A11yButton => "Saya mengerti, buka Pengaturan Aksesibilitas", "I understand, open Accessibility settings";
     NotifTitle => "Notifikasi", "Notifications";
     NotifBody => "Untuk hitung mundur ke sholat dan ke mulai kunci.", "For the countdown to the prayer and to the lock start.";
@@ -565,7 +565,8 @@ mod tests {
         );
         assert_eq!(kotlin_text(Loc::EN, "channel"), Some("Prayer reminders"));
         assert_eq!(kotlin_text(Loc::ID, "channel"), Some("Pengingat sholat"));
-        assert_eq!(kotlin_text(Loc::EN, "app_name"), Some("Prayer Reminder"));
+        assert_eq!(kotlin_text(Loc::EN, "app_name"), Some("Pray1st"));
+        assert_eq!(kotlin_text(Loc::ID, "app_name"), Some("Pray1st"));
         assert_eq!(kotlin_text(Loc::ID, "location"), None);
     }
 }

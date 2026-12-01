@@ -272,7 +272,7 @@ class LockService : AccessibilityService() {
         @Volatile
         var instance: LockService? = null
 
-        private const val TAG = "PrayerKt"
+        private const val TAG = "Pray1stKt"
 
         // Platform calibration, not a user tunable: a slow drag lets the PiP dismiss target
         // (bottom centre of the screen) catch the window before the finger lifts.

@@ -27,6 +27,6 @@ class DebugReceiver : BroadcastReceiver() {
     }
 
     private companion object {
-        const val TAG = "PrayerKt"
+        const val TAG = "Pray1stKt"
     }
 }

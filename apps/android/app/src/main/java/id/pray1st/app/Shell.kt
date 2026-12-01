@@ -21,7 +21,7 @@ import java.util.Locale
 
 /** Static entry points the Rust UI (android_main thread) calls via JNI. */
 object Shell {
-    private const val TAG = "PrayerKt"
+    private const val TAG = "Pray1stKt"
     private const val PERMISSION_REQUEST = 1
 
     /** MIUI `OP_BACKGROUND_START_ACTIVITY` (platform constant of HyperOS/MIUI). */

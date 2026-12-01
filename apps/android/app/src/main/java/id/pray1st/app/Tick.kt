@@ -26,7 +26,7 @@ import java.util.concurrent.Executors
 object Tick {
     const val CHANNEL_ID = "prayer"
     private const val NOTIFICATION_ID = 1
-    private const val TAG = "PrayerKt"
+    private const val TAG = "Pray1stKt"
 
     /** One worker: ticks never overlap and never block the main thread (DB, package queries). */
     private val worker = Executors.newSingleThreadExecutor()
@@ -97,7 +97,7 @@ object Tick {
             .setColor(ctx.getColor(R.color.action))
             .setContentIntent(tap)
             .setOnlyAlertOnce(true)
-            // Header "Pengingat Sholat · sekarang": the post time, not the countdown target.
+            // Header "Pray1st · sekarang": the post time, not the countdown target.
             .setShowWhen(true)
             .apply {
                 if (action.isNotEmpty()) {
