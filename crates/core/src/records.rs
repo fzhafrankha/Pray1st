@@ -37,7 +37,19 @@ pub struct Settings {
     /// Index = order of `Prayer::ALL`.
     pub lead_minutes: [u32; 5],
     pub uzur: bool,
+    /// Absent in settings stored before languages existed.
+    #[serde(default)]
+    pub language: Language,
     pub updated_at: DateTime<Utc>,
+}
+
+/// UI language choice; `System` follows the device language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Language {
+    #[default]
+    System,
+    Indonesian,
+    English,
 }
 
 /// Best status wins: `TepatWaktu > Jamak > Uzur > Terlewat`.

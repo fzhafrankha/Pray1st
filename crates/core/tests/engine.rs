@@ -3,8 +3,8 @@ mod common;
 use common::*;
 use prayer_core::testutil::{FakeHttp, black_jpeg, textured_jpeg, wib};
 use prayer_core::{
-    Config, DeviceIdentity, DeviceKind, Engine, LocationError, LockPhase, Prayer, RegionChange,
-    SettingsError, Status, Store, UnlockError,
+    AppRule, Config, DeviceIdentity, DeviceKind, Engine, LocationError, LockPhase, Prayer,
+    RegionChange, SettingsError, Status, Store, UnlockError,
 };
 
 #[test]
@@ -374,4 +374,159 @@ fn late_dzuhur_proof_moves_lock_to_ashar() {
         e.snapshot(t).unwrap().phase,
         LockPhase::Locked { key: k, proof_open: false, .. } if k == key(1, Prayer::Ashar)
     ));
+}
+
+#[test]
+fn runtime_allowed_apps_never_lock() {
+    let mut e = phone_engine_jakarta();
+    let t = wib(1, 11, 50);
+    assert!(
+        e.is_app_locked("com.google.android.apps.nexuslauncher", t)
+            .unwrap()
+    );
+    e.set_runtime_allowed(vec![
+        "com.google.android.apps.nexuslauncher".into(),
+        "com.google.android.inputmethod.latin".into(),
+    ]);
+    assert!(
+        !e.is_app_locked("com.google.android.apps.nexuslauncher", t)
+            .unwrap()
+    );
+    assert!(
+        !e.is_app_locked("com.google.android.inputmethod.latin", t)
+            .unwrap()
+    );
+    assert!(e.is_app_locked("com.instagram.android", t).unwrap());
+    assert_eq!(
+        e.app_rule("com.google.android.apps.nexuslauncher"),
+        AppRule::AlwaysAllowed
+    );
+}
+
+#[test]
+fn runtime_allowed_cannot_open_never_allowed() {
+    let mut e = phone_engine_jakarta();
+    e.set_runtime_allowed(vec!["com.android.settings".into()]); // FallbackHome ada di paket Settings
+    assert!(
+        e.is_app_locked("com.android.settings", wib(1, 11, 50))
+            .unwrap()
+    );
+    assert_eq!(e.app_rule("com.android.settings"), AppRule::NeverAllowed);
+}
+
+#[test]
+fn set_runtime_allowed_replaces_previous_list() {
+    let mut e = phone_engine_jakarta();
+    e.set_runtime_allowed(vec!["a.launcher".into()]);
+    e.set_runtime_allowed(vec!["b.launcher".into()]);
+    assert!(e.is_app_locked("a.launcher", wib(1, 11, 50)).unwrap());
+    assert!(!e.is_app_locked("b.launcher", wib(1, 11, 50)).unwrap());
+}
+
+#[test]
+fn runtime_camera_gets_capture_grace() {
+    let mut e = phone_engine_jakarta();
+    e.set_runtime_camera_apps(vec!["com.vivo.camera".into()]);
+    e.begin_photo_capture(wib(1, 11, 50));
+    // Grace is 120 s (apps.photo_capture_grace_secs in config/default.toml): 11:51 in, 11:53 out.
+    assert!(!e.is_app_locked("com.vivo.camera", wib(1, 11, 51)).unwrap());
+    assert!(e.is_app_locked("com.vivo.camera", wib(1, 11, 53)).unwrap());
+}
+
+#[test]
+fn camera_grace_does_not_unlock_never_allowed_or_other_apps() {
+    let mut e = phone_engine_jakarta();
+    e.set_runtime_camera_apps(vec!["com.android.settings".into()]);
+    e.begin_photo_capture(wib(1, 11, 50));
+    assert!(
+        e.is_app_locked("com.android.settings", wib(1, 11, 51))
+            .unwrap()
+    );
+    assert!(
+        e.is_app_locked("com.instagram.android", wib(1, 11, 51))
+            .unwrap()
+    );
+}
+
+#[test]
+fn app_rule_for_config_lists() {
+    let e = phone_engine_jakarta();
+    assert_eq!(e.app_rule("com.whatsapp"), AppRule::AlwaysAllowed);
+    assert_eq!(e.app_rule("com.android.settings"), AppRule::NeverAllowed);
+    assert_eq!(e.app_rule("com.instagram.android"), AppRule::UserChoice);
+}
+
+#[test]
+fn settings_getter_defaults_then_stored() {
+    let mut e = phone_engine_jakarta();
+    assert_eq!(e.settings().unwrap().lead_minutes, [10; 5]);
+    e.set_lead_minutes(Prayer::Ashar, 20, wib(1, 9, 0)).unwrap();
+    assert_eq!(e.settings().unwrap().lead_minutes, [10, 10, 20, 10, 10]);
+}
+
+/// R1: the UI language is a stored setting, default "follow system", changeable even while locked.
+#[test]
+fn language_setting_defaults_to_system_and_persists() {
+    let mut e = phone_engine_jakarta();
+    assert_eq!(
+        e.settings().unwrap().language,
+        prayer_core::Language::System
+    );
+    e.set_language(prayer_core::Language::English, wib(1, 11, 40))
+        .unwrap();
+    assert_eq!(
+        e.settings().unwrap().language,
+        prayer_core::Language::English
+    );
+    assert_eq!(e.settings().unwrap().lead_minutes, [10; 5]);
+}
+
+/// The photo check can run before taking a lock on the Engine; the window rules still apply.
+#[test]
+fn checked_photo_records_with_precomputed_result() {
+    let mut e = phone_engine_jakarta();
+    e.snapshot(wib(1, 11, 36)).unwrap();
+    assert!(matches!(
+        e.submit_checked_photo(Ok(true), false, wib(1, 11, 40)),
+        Err(UnlockError::ProofNotOpen)
+    ));
+    assert!(matches!(
+        e.submit_checked_photo(Ok(false), false, wib(1, 11, 50)),
+        Err(UnlockError::PhotoRejected)
+    ));
+    e.submit_checked_photo(Ok(true), false, wib(1, 11, 50))
+        .unwrap();
+    assert!(matches!(
+        e.snapshot(wib(1, 11, 51)).unwrap().phase,
+        LockPhase::Free
+    ));
+}
+
+#[test]
+fn prayer_started_before_first_install_never_locks() {
+    // Installed (first located) at 11:40, inside Dzuhur's window (lock 11:35, prayer 11:45).
+    let mut e = phone_engine_jakarta_located_at(wib(1, 11, 40));
+    assert!(matches!(
+        e.snapshot(wib(1, 11, 50)).unwrap().phase,
+        LockPhase::Free
+    ));
+    assert!(
+        !e.is_app_locked("com.instagram.android", wib(1, 11, 50))
+            .unwrap()
+    );
+    assert!(matches!(
+        e.submit_photo(&textured_jpeg(), false, wib(1, 11, 50)),
+        Err(UnlockError::NotLocked)
+    ));
+    let c = e.snapshot(wib(1, 11, 50)).unwrap().countdown.unwrap();
+    assert_eq!(c.next.prayer, Prayer::Ashar);
+    // The next prayer locks normally.
+    assert!(matches!(
+        e.snapshot(wib(1, 15, 1)).unwrap().phase,
+        LockPhase::Locked { key: k, .. } if k == key(1, Prayer::Ashar)
+    ));
+    assert!(
+        e.is_app_locked("com.instagram.android", wib(1, 15, 1))
+            .unwrap()
+    );
 }

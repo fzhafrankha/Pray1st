@@ -1,0 +1,33 @@
+# Android shell tuning surface (core tunables stay in crates/core/config/default.toml).
+
+[ui]
+# Slint screen refresh period.
+tick_ms = 1000
+# Journal thumbnail: longest side in pixels.
+thumb_px = 160
+# How long Home shows the "proof recorded" confirmation after an accepted proof.
+confirm_secs = 6
+# Settings screen: one -/+ press changes a prayer's lock lead time by this many minutes.
+lead_step_minutes = 5
+# History screen: how many days (newest first) are listed.
+history_days = 30
+
+[schedule]
+# A schedule URL whose background fetch failed is not retried before this many minutes
+# (unless the network comes back).
+retry_failed_after_mins = 15
+# Schedule refresh period: alarm wake-ups (status tick) and the in-process tick; also
+# retries fetches that failed while online.
+refresh_interval_mins = 60
+
+[location]
+# Minimum time between OS location updates (distance threshold = core significant_change_km).
+min_interval_mins = 15
+# No NETWORK/PASSIVE fix yet after this long: ask GPS for one single fix (never continuous).
+gps_timeout_secs = 90
+# The GPS one-shot is abandoned (radio off) if it has no fix after this long.
+gps_one_shot_secs = 30
+
+[debug]
+# Debug-build clock jumps land this far past (or before, for prelock) the target instant.
+jump_margin_secs = 30

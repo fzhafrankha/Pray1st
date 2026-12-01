@@ -1,0 +1,112 @@
+import { Palette } from "std-widgets.slint";
+import { LockScreen } from "lock.slint";
+import { HomeScreen, PrayerRow } from "home.slint";
+import { SettingsScreen, AppRowUi } from "settings.slint";
+import { HistoryScreen, HistoryDayUi, HistoryCellUi } from "history.slint";
+import { OnboardingScreen, StepUi } from "onboarding.slint";
+import { Tr } from "tr.slint";
+
+export { PrayerRow, AppRowUi, HistoryDayUi, HistoryCellUi, StepUi, Tr }
+
+export enum Screen { home, lock, settings, history, onboarding }
+
+export component AppWindow inherits Window {
+    in property <Screen> screen;
+    in property <string> region;
+    in property <string> source;
+    in property <[PrayerRow]> times;
+    in property <string> next-line;
+    in property <string> lock-line;
+    in property <string> phase-line;
+    in property <string> confirmation;
+    in property <string> lock-title;
+    in property <string> lock-subtitle;
+    in property <string> message;
+    in property <string> jamak-label;
+    in property <bool> proof-enabled;
+    in-out property <bool> jamak;
+    in property <[string]> lead-names;
+    in property <[string]> lead-values;
+    in property <bool> uzur;
+    in property <bool> editable;
+    in property <[AppRowUi]> apps;
+    in property <string> settings-message;
+    in property <int> language;
+    in property <[HistoryDayUi]> history;
+    in property <string> history-message;
+    // Re-read every tick while Home or onboarding is open (no permission-result callback).
+    in property <[StepUi]> steps;
+    in property <bool> needs-setup;
+    callback request(string);
+    callback lead-step(int, int);
+    callback set-uzur(bool);
+    callback set-app-locked(string, bool);
+    callback set-language(int);
+    callback take-photo(bool);
+    callback navigate(Screen);
+    // true = Back handled; false lets NativeActivity close.
+    callback back-pressed() -> bool;
+    background: #0f2a22;
+    // Widgets (button, checkbox) must be legible on the dark background.
+    init => { Palette.color-scheme = ColorScheme.dark; }
+    // Content stays clear of the status bar, navigation bar and cutouts (Android safe area).
+    FocusScope {
+        x: root.safe-area-insets.left;
+        y: root.safe-area-insets.top;
+        width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
+        height: root.height - root.safe-area-insets.top - root.safe-area-insets.bottom;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == Key.Back) {
+                return root.back-pressed() ? EventResult.accept : EventResult.reject;
+            }
+            EventResult.reject
+        }
+        if root.screen == Screen.lock: LockScreen {
+            title: root.lock-title;
+            subtitle: root.lock-subtitle;
+            message: root.message;
+            jamak-label: root.jamak-label;
+            proof-enabled: root.proof-enabled;
+            jamak <=> root.jamak;
+            take-photo(j) => { root.take-photo(j); }
+        }
+        if root.screen == Screen.settings: SettingsScreen {
+            lead-names: root.lead-names;
+            lead-values: root.lead-values;
+            uzur: root.uzur;
+            editable: root.editable;
+            apps: root.apps;
+            settings-message: root.settings-message;
+            language: root.language;
+            lead-step(i, d) => { root.lead-step(i, d); }
+            set-uzur(on) => { root.set-uzur(on); }
+            set-app-locked(pkg, on) => { root.set-app-locked(pkg, on); }
+            set-language(i) => { root.set-language(i); }
+            back => { root.navigate(Screen.home); }
+        }
+        if root.screen == Screen.history: HistoryScreen {
+            history: root.history;
+            history-message: root.history-message;
+            back => { root.navigate(Screen.home); }
+        }
+        if root.screen == Screen.onboarding: OnboardingScreen {
+            steps: root.steps;
+            request(key) => { root.request(key); }
+            back => { root.navigate(Screen.home); }
+        }
+        if root.screen == Screen.home: HomeScreen {
+            region: root.region;
+            source: root.source;
+            times: root.times;
+            next-line: root.next-line;
+            lock-line: root.lock-line;
+            phase-line: root.phase-line;
+            confirmation: root.confirmation;
+            needs-setup: root.needs-setup;
+            open-onboarding => { root.navigate(Screen.onboarding); }
+            open-settings => { root.navigate(Screen.settings); }
+            open-history => { root.navigate(Screen.history); }
+        }
+    }
+}

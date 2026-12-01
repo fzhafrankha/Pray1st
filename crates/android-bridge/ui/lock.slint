@@ -1,0 +1,57 @@
+import { Tr } from "tr.slint";
+import { Button, CheckBox } from "std-widgets.slint";
+
+// Lock screen: shown for the whole lock window; the only way out is the photo proof.
+export component LockScreen inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> message;
+    in property <string> jamak-label;
+    in property <bool> proof-enabled;
+    in-out property <bool> jamak;
+    callback take-photo(bool);
+    background: #0f2a22;
+    VerticalLayout {
+        padding: 32px;
+        spacing: 24px;
+        // Slint 1.19.1 on Android measures wrapped text as one line, so every wrapping Text
+        // stretches into free space: the title grows upward, subtitle and message downward.
+        Text {
+            text: root.title;
+            font-size: 34px;
+            color: #e8d9a8;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            vertical-alignment: bottom;
+            vertical-stretch: 1;
+        }
+        Text {
+            text: root.subtitle;
+            font-size: 20px;
+            color: white;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            vertical-alignment: top;
+            // A small share: room for two more lines without a large gap above the button.
+            vertical-stretch: 0.15;
+        }
+        Button {
+            text: Tr.take-photo;
+            enabled: root.proof-enabled;
+            clicked => { root.take-photo(root.jamak); }
+        }
+        if root.jamak-label != "": CheckBox {
+            text: root.jamak-label;
+            checked <=> root.jamak;
+        }
+        Text {
+            text: root.message;
+            font-size: 18px;
+            color: #f2c48d;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            vertical-alignment: top;
+            vertical-stretch: 1;
+        }
+    }
+}

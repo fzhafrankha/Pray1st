@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug-only hook: set location / jump the bridge clock via adb broadcast. -->
+        <!-- DUMP: only shell/adb (and system) may send to it. -->
+        <receiver android:name=".DebugReceiver" android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the camera's output file is shareable; the journal never leaves the app. -->
+<paths>
+    <files-path name="capture" path="capture/" />
+</paths>

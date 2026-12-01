@@ -54,6 +54,9 @@ Satu pengguna bisa punya beberapa perangkat (HP + laptop) yang saling sinkron.
 | Distribusi Android | Rilis pertama **APK langsung** (sideload); Play Store menyusul |
 | Lokasi laptop | Layanan lokasi OS (Wi-Fi) → lokasi terakhir HP via sinkron → IP |
 | Akun & penautan | Akun pakai **email di perangkat utama (HP)**; perangkat lain **ditautkan ke HP lewat QR dinamis** seperti "Perangkat tertaut" WhatsApp |
+| Bahasa | **Bahasa Indonesia + English**, dipilih di Pengaturan: "Ikuti sistem" (bawaan: Indonesia bila bahasa sistem id/in, selain itu English) / Bahasa Indonesia / English; berlaku langsung ke semua layar, notifikasi, dan dialog |
+| Format jam | Mengikuti setelan 12/24 jam sistem (24 jam "HH:mm", 12 jam "h:mm AM/PM"); tanpa setelan sendiri di aplikasi |
+| Izin pertama kali | Saat pertama dibuka, aplikasi meminta izin satu per satu seperti aplikasi lain: dialog sistem notifikasi dan lokasi, lalu pop-up Lanjut/Nanti untuk lokasi sepanjang waktu, Aksesibilitas (dengan teks pengungkapan penuh), izin pop-up Xiaomi, baterai, alarm tepat (API 31–32). "Nanti" melewati langkah itu untuk sesi ini; pembukaan berikutnya menanyakan lagi izin wajib (notifikasi, lokasi, Aksesibilitas, pop-up Xiaomi), dan izin opsional (baterai, lokasi sepanjang waktu, alarm tepat) ditanyakan di setiap pembukaan, walau izin wajib sudah lengkap, sampai ditolak dua kali. Pop-up Aksesibilitas di Android 13+ punya tombol ketiga "Buka Info aplikasi" untuk setelan terbatas. Layar Izin aplikasi tetap jadi jalan manual |
 
 ## 6. Desain
 
@@ -115,6 +118,7 @@ Konfigurasi (bukan literal di kode): URL API, peta negara → metode (default ID
   - Tumpang tindih (keputusan saya, direvisi saat implementasi): jendela tidak dipotong. Bila kunci sholat berikutnya mulai sebelum waktu sholat sekarang habis, kunci tetap menyambung dan yang diminta buktinya adalah sholat yang paling awal belum dibuktikan; sholat itu tetap bisa dibuktikan sampai waktunya habis. (Versi awal — menutup jendela lama sebagai "terlewat" — bisa membuat Maghrib tidak bisa dibuktikan bila jeda Maghrib–Isya pendek.)
 - Tombol/foto bukti baru aktif **setelah waktu sholat masuk** (sholat belum sah sebelum waktunya), walau kunci sudah mulai X menit sebelumnya.
 - **Jamak**: saat buka kunci Dzuhur atau Maghrib ada centang "sekalian jamak" → jendela Ashar/Isya hari itu tidak mengunci, tercatat "jamak".
+- **Sholat yang mulai sebelum aplikasi dipasang** (keputusan pengguna): jendela yang mulai sebelum saat pertama aplikasi mendapat lokasi (awal riwayat) tidak mengunci dan tidak diminta buktinya; kunci pertama adalah sholat berikutnya. Dengan begitu pemasangan di tengah jendela tidak langsung mengunci dan menutupi onboarding.
 - **Mode uzur** (haid/nifas): saklar di pengaturan, aktif sampai dimatikan; selama aktif tidak ada kunci, riwayat tercatat "uzur". Tidak bisa dinyalakan selama jendela kunci aktif.
 
 **Daftar aplikasi** (per perangkat):
@@ -145,7 +149,7 @@ Konfigurasi (bukan literal di kode): URL API, peta negara → metode (default ID
 | Linux X11 | `_NET_ACTIVE_WINDOW` | Seperti Windows |
 | Linux Wayland | Tidak bisa tahu jendela aktif | **Jendela layar penuh yang menutupi semua** selama kunci (keputusan saya: versi terbatas, masih bisa dipindah; WA Desktop ikut tertutup — WA tetap ada di HP) |
 
-**Bagian Android yang wajib Kotlin** (shim tipis, logika tetap di Rust): AccessibilityService, Foreground Service (timer + notifikasi countdown), BroadcastReceiver saat boot, pemanggilan kamera (Intent `ACTION_IMAGE_CAPTURE` ke file privat via FileProvider), izin lokasi, Device Admin (mempersulit uninstall).
+**Bagian Android yang wajib Kotlin** (shim tipis, logika tetap di Rust): AccessibilityService (juga menjaga proses tetap hidup), tick dalam proses yang dipicu alarm tepat (bukan Foreground Service, agar tidak ada tombol "Stop" di daftar aplikasi aktif Android 13+), notifikasi countdown biasa yang bisa diusap, BroadcastReceiver saat boot, pemanggilan kamera (Intent `ACTION_IMAGE_CAPTURE` ke file privat via FileProvider), izin lokasi, Device Admin (mempersulit uninstall).
 
 Batasan jujur: di Android pengguna selalu bisa mematikan izin Accessibility atau uninstall; Device Admin hanya mempersulit. Di Wayland, penguncian berupa tirai layar penuh, bukan penutupan aplikasi.
 
@@ -160,7 +164,7 @@ Batasan jujur: di Android pengguna selalu bisa mematikan izin Accessibility atau
 ### 6.6 Countdown
 
 - Layar utama: hitung mundur ke sholat berikutnya + ke mulai kunci.
-- Android: di notifikasi Foreground Service. Desktop: di tray.
+- Android: di notifikasi countdown (bisa diusap, diperbarui tiap tick alarm; bukan Foreground Service). Desktop: di tray.
 
 ```
 Dzuhur  11:52   — dalam 00:23:14

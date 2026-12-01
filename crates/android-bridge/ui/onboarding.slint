@@ -1,0 +1,44 @@
+import { Tr } from "tr.slint";
+import { Button, ScrollView } from "std-widgets.slint";
+
+export struct StepUi { key: string, title: string, body: string, done: bool, button: string }
+
+// Permission onboarding: one row per permission, each explanation above its button (the
+// accessibility row is the prominent disclosure shown before the system settings open).
+export component OnboardingScreen inherits Rectangle {
+    in property <[StepUi]> steps;
+    callback request(string);
+    callback back();
+    background: #0f2a22;
+    ScrollView {
+        VerticalLayout {
+            padding: 24px;
+            spacing: 18px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 12px;
+                Button { text: Tr.back; clicked => { root.back(); } }
+                Text { text: Tr.permissions; font-size: 26px; color: #e8d9a8; vertical-alignment: center; }
+            }
+            for step in root.steps: VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: step.title; font-size: 20px; color: white; horizontal-stretch: 1; overflow: elide; }
+                    if step.done: Text { text: Tr.done; font-size: 16px; color: #8fd19e; vertical-alignment: center; }
+                }
+                // Wraps correctly here (device-checked), unlike lock.slint's layout.
+                Text {
+                    text: step.body;
+                    font-size: 16px;
+                    color: #a8c4b8;
+                    wrap: word-wrap;
+                }
+                if !step.done: Button { text: step.button; clicked => { root.request(step.key); } }
+                // Android 13+ greys out the accessibility switch of a sideloaded APK until
+                // "Allow restricted settings" is chosen in App info.
+                if !step.done && step.key == "accessibility": Button { text: Tr.open-app-info; clicked => { root.request("app_info"); } }
+            }
+        }
+    }
+}

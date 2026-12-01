@@ -1,0 +1,353 @@
+//! The Rust string catalog (Indonesian + English) and the one clock-time formatter (R1, R2).
+//! Every user-facing text the bridge produces (view models, notification, proof messages,
+//! Slint labels, Kotlin dialogs and the notification channel) comes from [`K`].
+use std::fmt::Display;
+use std::sync::Mutex;
+
+use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
+use prayer_core::{Language, Prayer};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lang {
+    Id,
+    En,
+}
+
+/// Language and clock format of what is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Loc {
+    pub lang: Lang,
+    /// Android `DateFormat.is24HourFormat`: "HH:mm", else "h:mm AM".
+    pub h24: bool,
+}
+
+/// What Kotlin last reported about the device (`Native.setDevice`): system language, 24-hour.
+static DEVICE: Mutex<(Lang, bool)> = Mutex::new((Lang::Id, true));
+
+/// `in` is the legacy Java code for Indonesian.
+pub fn system_lang(code: &str) -> Lang {
+    match code {
+        "id" | "in" => Lang::Id,
+        _ => Lang::En,
+    }
+}
+
+pub fn set_device(system_language: &str, h24: bool) {
+    *DEVICE.lock().unwrap_or_else(|p| p.into_inner()) = (system_lang(system_language), h24);
+}
+
+/// The language choice applied to the device state.
+pub fn device_loc(choice: Language) -> Loc {
+    let (sys, h24) = *DEVICE.lock().unwrap_or_else(|p| p.into_inner());
+    resolve(choice, sys, h24)
+}
+
+pub fn resolve(choice: Language, system: Lang, h24: bool) -> Loc {
+    let lang = match choice {
+        Language::System => system,
+        Language::Indonesian => Lang::Id,
+        Language::English => Lang::En,
+    };
+    Loc { lang, h24 }
+}
+
+impl Loc {
+    pub const ID: Loc = Loc {
+        lang: Lang::Id,
+        h24: true,
+    };
+    pub const EN: Loc = Loc {
+        lang: Lang::En,
+        h24: true,
+    };
+
+    pub fn t(self, k: K) -> &'static str {
+        text(self.lang, k)
+    }
+
+    /// `k` with each `{}` replaced by the next argument.
+    pub fn f(self, k: K, args: &[&dyn Display]) -> String {
+        let mut out = String::new();
+        let mut args = args.iter();
+        let mut parts = self.t(k).split("{}");
+        out.push_str(parts.next().unwrap_or_default());
+        for p in parts {
+            if let Some(a) = args.next() {
+                out.push_str(&a.to_string());
+            }
+            out.push_str(p);
+        }
+        out
+    }
+
+    /// The single clock-time format: "16:05" (24-hour) or "4:05 PM" (12-hour, both languages).
+    pub fn clock(self, t: DateTime<Utc>, tz: Tz) -> String {
+        let pattern = if self.h24 { "%H:%M" } else { "%-I:%M %p" };
+        t.with_timezone(&tz).format(pattern).to_string()
+    }
+
+    pub fn prayer(self, p: Prayer) -> &'static str {
+        self.t(match p {
+            Prayer::Subuh => K::Subuh,
+            Prayer::Dzuhur => K::Dzuhur,
+            Prayer::Ashar => K::Ashar,
+            Prayer::Maghrib => K::Maghrib,
+            Prayer::Isya => K::Isya,
+        })
+    }
+}
+
+macro_rules! catalog {
+    ($($key:ident => $id:expr, $en:expr;)*) => {
+        /// Catalog keys.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum K { $($key),* }
+
+        impl K {
+            pub const ALL: &'static [K] = &[$(K::$key),*];
+        }
+
+        fn text(lang: Lang, k: K) -> &'static str {
+            match (lang, k) {
+                $((Lang::Id, K::$key) => $id, (Lang::En, K::$key) => $en,)*
+            }
+        }
+    };
+}
+
+catalog! {
+    // Prayer names.
+    Subuh => "Subuh", "Fajr";
+    Dzuhur => "Dzuhur", "Dhuhr";
+    Ashar => "Ashar", "Asr";
+    Maghrib => "Maghrib", "Maghrib";
+    Isya => "Isya", "Isha";
+    AppName => "Pengingat Sholat", "Prayer Reminder";
+    NotificationChannel => "Pengingat sholat", "Prayer reminders";
+    // Lock screen.
+    LockBefore => "Menjelang {}", "{} is near";
+    LockAfter => "Waktunya {}", "Time for {}";
+    LockSubBefore => "masuk {} — dalam {}", "starts {} — in {}";
+    LockSubAfter => "masuk {} ({} mnt lalu)", "started {} ({} min ago)";
+    JamakWith => "Sekalian jamak {}", "Also pray {} (jamak)";
+    TakePhoto => "Foto bukti sholat", "Prayer photo proof";
+    // Home.
+    PhaseFree => "Tidak terkunci", "Not locked";
+    PhaseLocked => "Terkunci — {}", "Locked — {}";
+    WaitingLocation => "Menunggu lokasi…", "Waiting for location…";
+    AllowLocation => "Izinkan lokasi agar jadwal muncul.", "Allow location so the schedule appears.";
+    SourceMyQuran => "Kemenag (myquran)", "Kemenag (myquran)";
+    SourceAladhan => "Aladhan", "Aladhan";
+    SourceOffline => "Hitungan offline", "Offline calculation";
+    NextLine => "{} {} — dalam {}", "{} {} — in {}";
+    LockLine => "Kunci mulai — dalam {} ({} mnt sebelum)", "Lock starts — in {} ({} min before)";
+    NoLock => "Tidak dikunci (uzur, jamak, atau sudah dibuktikan)", "No lock (uzur, jamak, or already proven)";
+    NeedsSetup => "Izin belum lengkap — Atur", "Permissions incomplete — Set up";
+    History => "Riwayat", "History";
+    Settings => "Pengaturan", "Settings";
+    Permissions => "Izin aplikasi", "App permissions";
+    Back => "Kembali", "Back";
+    // Notification.
+    NotifWaitingTitle => "Menunggu lokasi", "Waiting for location";
+    NotifWaitingText => "Izinkan lokasi agar jadwal muncul", "Allow location so the schedule appears";
+    NotifLockActive => "Kunci aktif — {} {}", "Lock active — {} {}";
+    NotifProofLater => "Foto bukti bisa diambil saat waktu masuk", "The photo proof can be taken once the prayer time begins";
+    NotifTapProof => "Ketuk untuk foto bukti sholat", "Tap to take the prayer photo proof";
+    NotifLockStarts => "Kunci mulai {} ({} mnt sebelum)", "Lock starts {} ({} min before)";
+    GuardInactive => "Penjaga kunci mati — buka aplikasi untuk mengaktifkan", "Lock guard is off — open the app to turn it on";
+    // Proof.
+    ProofAccepted => "Alhamdulillah, tercatat tepat waktu.", "Alhamdulillah, recorded on time.";
+    ProofCancelled => "Foto dibatalkan. Ketuk “Foto bukti sholat” bila sudah siap.", "Photo cancelled. Tap “Prayer photo proof” when you are ready.";
+    CameraTimedOut => "Kamera belum kembali. Ketuk “Foto bukti sholat” untuk mencoba lagi.", "The camera has not come back. Tap “Prayer photo proof” to try again.";
+    NoApp => "Gagal membuka data aplikasi", "Could not open the app data";
+    MissingPhoto => "Foto tidak ditemukan. Coba foto lagi.", "Photo not found. Try again.";
+    SaveFailed => "Gagal menyimpan bukti. Coba lagi.", "Could not save the proof. Try again.";
+    NotLocked => "Tidak ada kunci yang aktif.", "No lock is active.";
+    ProofNotOpen => "Waktu sholat belum masuk. Foto bisa diambil setelah waktunya tiba.", "The prayer time has not begun yet. The photo can be taken once it has.";
+    WrongDevice => "Perangkat ini tidak bisa membuka kunci dengan foto.", "This device cannot unlock with a photo.";
+    JamakNotAllowed => "Jamak hanya bisa dari Dzuhur atau Maghrib.", "Jamak is only possible from Dhuhr or Maghrib.";
+    PhotoRejected => "Foto terlalu gelap atau polos. Coba foto lagi di tempat yang lebih terang.", "The photo is too dark or plain. Try again somewhere brighter.";
+    PhotoUnreadable => "Foto tidak bisa dibaca. Coba foto lagi.", "The photo could not be read. Try again.";
+    // Settings.
+    AlwaysAllowed => "Selalu boleh", "Always allowed";
+    NeverAllowed => "Selalu dikunci saat waktu sholat", "Always locked at prayer time";
+    AppLocked => "Dikunci saat waktu sholat", "Locked at prayer time";
+    AppAllowed => "Boleh dipakai", "Allowed";
+    SettingsLoadFailed => "Gagal memuat pengaturan.", "Could not load the settings.";
+    SettingsLocked => "Pengaturan tidak bisa diubah selama waktu kunci.", "Settings cannot be changed during a lock.";
+    SettingsNotAllowed => "Aplikasi ini selalu dikunci saat waktu sholat.", "This app is always locked at prayer time.";
+    SettingsStoreFailed => "Gagal menyimpan pengaturan. Coba lagi.", "Could not save the settings. Try again.";
+    Minutes => "{} mnt", "{} min";
+    LeadHeader => "Menit kunci sebelum sholat", "Lock minutes before prayer";
+    UzurMode => "Mode uzur", "Uzur mode";
+    LockedApps => "Aplikasi yang dikunci", "Locked apps";
+    LanguageHeader => "Bahasa / Language", "Bahasa / Language";
+    LanguageSystem => "Ikuti sistem", "Follow system";
+    LanguageId => "Bahasa Indonesia", "Bahasa Indonesia";
+    LanguageEn => "English", "English";
+    // History.
+    NoHistory => "Belum ada riwayat", "No history yet";
+    HistoryLoadFailed => "Gagal memuat riwayat.", "Could not load the history.";
+    OnTime => "Tepat waktu", "On time";
+    Jamak => "Jamak", "Jamak";
+    Uzur => "Uzur", "Uzur";
+    Missed => "Terlewat", "Missed";
+    NotYet => "Belum", "Not yet";
+    Monday => "Senin", "Monday";
+    Tuesday => "Selasa", "Tuesday";
+    Wednesday => "Rabu", "Wednesday";
+    Thursday => "Kamis", "Thursday";
+    Friday => "Jumat", "Friday";
+    Saturday => "Sabtu", "Saturday";
+    Sunday => "Minggu", "Sunday";
+    January => "Januari", "January";
+    February => "Februari", "February";
+    March => "Maret", "March";
+    April => "April", "April";
+    May => "Mei", "May";
+    June => "Juni", "June";
+    July => "Juli", "July";
+    August => "Agustus", "August";
+    September => "September", "September";
+    October => "Oktober", "October";
+    November => "November", "November";
+    December => "Desember", "December";
+    // Permissions (rows, first-run pop-ups, Device Admin).
+    Done => "Sudah diatur", "Done";
+    OpenAppInfo => "Buka Info aplikasi", "Open App info";
+    Continue => "Lanjut", "Continue";
+    Later => "Nanti", "Later";
+    A11yTitle => "Izin Aksesibilitas", "Accessibility permission";
+    A11yBody => "Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi dan jendela mana yang sedang tampil di layar (termasuk jendela mengambang dan layar terpisah), supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan data aksesibilitas tidak dikirim ke mana pun. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu titik tiga di pojok kanan atas › Izinkan setelan terbatas, lalu kembali ke sini.",
+        "Prayer Reminder uses the Accessibility service for one thing only: knowing which app and window is on screen (including floating windows and split screen), so the apps you lock can be closed at prayer time. This app does not read your screen content, typing or messages, and accessibility data is sent nowhere. If the switch is greyed out (Android 13 and later): open App info › three-dot menu at the top right › Allow restricted settings, then come back here.";
+    A11yButton => "Saya mengerti, buka Pengaturan Aksesibilitas", "I understand, open Accessibility settings";
+    A11yPromptOk => "Saya mengerti, buka", "I understand, open";
+    NotifTitle => "Notifikasi", "Notifications";
+    NotifBody => "Untuk hitung mundur ke sholat dan ke mulai kunci.", "For the countdown to the prayer and to the lock start.";
+    NotifButton => "Izinkan notifikasi", "Allow notifications";
+    LocTitle => "Lokasi", "Location";
+    LocBody => "Untuk memilih jadwal kota/kabupaten yang tepat. Lokasi tidak dikirim ke mana pun kecuali koordinat kasar ke layanan jadwal sholat.",
+        "To pick the right city schedule. Your location is sent nowhere except rough coordinates to the prayer-time service.";
+    LocButton => "Izinkan lokasi", "Allow location";
+    BgTitle => "Lokasi sepanjang waktu", "Location all the time";
+    BgBody => "Agar jadwal ikut berganti saat kamu bepergian walau aplikasi tidak dibuka. Pilih “Izinkan sepanjang waktu”.",
+        "So the schedule follows you when you travel, even while the app is closed. Choose “Allow all the time”.";
+    BgButton => "Buka pengaturan lokasi", "Open location settings";
+    BatteryTitle => "Jangan dibatasi baterai", "No battery restriction";
+    BatteryBody => "Beberapa HP mematikan aplikasi di latar. Tanpa ini, kunci bisa berhenti diam-diam.", "Some phones stop apps in the background. Without this, the lock can quietly stop working.";
+    BatteryButton => "Izinkan berjalan di latar", "Allow running in the background";
+    AdminTitle => "Persulit uninstall (opsional)", "Make uninstalling harder (optional)";
+    AdminBody => "Admin perangkat hanya mempersulit uninstall: aplikasi tidak bisa dihapus sebelum admin dicabut di Pengaturan. Di luar waktu kunci kamu tetap bisa mencabutnya. Ini alat disiplin diri, bukan pengaman anti-bongkar.",
+        "Device admin only makes uninstalling harder: the app cannot be removed until admin is revoked in Settings. Outside lock times you can still revoke it. This is a self-discipline tool, not tamper protection.";
+    AdminButton => "Aktifkan admin perangkat", "Turn on device admin";
+    AdminDisable => "Mencabut admin membuat aplikasi ini mudah dihapus. Yakin?", "Revoking admin makes this app easy to remove. Are you sure?";
+    ExactTitle => "Alarm tepat waktu", "Exact alarms";
+    ExactBody => "Izin alarm tepat sedang mati. Tanpa ini, notifikasi bisa terlambat berganti saat kunci mulai atau selesai. Penguncian aplikasi tetap berjalan.",
+        "Exact alarms are off. Without them the notification may change late when a lock starts or ends. App locking keeps working.";
+    ExactButton => "Izinkan alarm tepat", "Allow exact alarms";
+    PopupTitle => "Tampil di atas aplikasi lain (Xiaomi)", "Show over other apps (Xiaomi)";
+    PopupBody => "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Buka pengaturannya lalu izinkan pop-up di latar belakang.",
+        "Xiaomi/Redmi/POCO phones (HyperOS/MIUI) hold back apps that open a screen from the background. Without the permission “Open new windows while running in the background” (Indonesian HyperOS: “Tampilkan jendela pop-up saat berjalan di latar belakang”), the lock screen cannot appear: a locked app is only sent to the home screen. Open its settings and allow pop-ups in the background.";
+    PopupUnknownBody => "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Status izin ini tidak bisa dibaca di HP ini, jadi periksa sendiri bahwa pop-up di latar belakang sudah diizinkan.",
+        "Xiaomi/Redmi/POCO phones (HyperOS/MIUI) hold back apps that open a screen from the background. Without the permission “Open new windows while running in the background” (Indonesian HyperOS: “Tampilkan jendela pop-up saat berjalan di latar belakang”), the lock screen cannot appear: a locked app is only sent to the home screen. This phone does not let the app read the permission, so check yourself that pop-ups in the background are allowed.";
+    PopupButton => "Buka izin Xiaomi", "Open Xiaomi permission";
+    PopupUnknownButton => "Periksa izin Xiaomi", "Check Xiaomi permission";
+}
+
+/// Kotlin-shown texts by key (`Native.text`): Device Admin texts, app name, channel name.
+pub fn kotlin_text(loc: Loc, key: &str) -> Option<&'static str> {
+    let k = match key {
+        "device_admin" => K::AdminBody,
+        "admin_disable" => K::AdminDisable,
+        "app_name" => K::AppName,
+        "channel" => K::NotificationChannel,
+        _ => return None,
+    };
+    Some(loc.t(k))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prayer_core::testutil::wib;
+
+    #[test]
+    fn every_key_has_both_languages() {
+        for &k in K::ALL {
+            assert!(!Loc::ID.t(k).is_empty(), "{k:?} id");
+            assert!(!Loc::EN.t(k).is_empty(), "{k:?} en");
+            // Same placeholders in both languages.
+            assert_eq!(
+                Loc::ID.t(k).matches("{}").count(),
+                Loc::EN.t(k).matches("{}").count(),
+                "{k:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn prayer_names_both_languages() {
+        assert_eq!(
+            Prayer::ALL.map(|p| Loc::ID.prayer(p)),
+            ["Subuh", "Dzuhur", "Ashar", "Maghrib", "Isya"]
+        );
+        assert_eq!(
+            Prayer::ALL.map(|p| Loc::EN.prayer(p)),
+            ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"]
+        );
+    }
+
+    #[test]
+    fn clock_follows_24_hour_flag() {
+        let tz = chrono_tz::Asia::Jakarta;
+        let h12 = |lang| Loc { lang, h24: false };
+        assert_eq!(Loc::ID.clock(wib(1, 4, 6), tz), "04:06");
+        assert_eq!(Loc::EN.clock(wib(1, 16, 5), tz), "16:05");
+        assert_eq!(h12(Lang::En).clock(wib(1, 16, 5), tz), "4:05 PM");
+        assert_eq!(h12(Lang::Id).clock(wib(1, 4, 6), tz), "4:06 AM");
+        assert_eq!(h12(Lang::Id).clock(wib(1, 0, 30), tz), "12:30 AM");
+        assert_eq!(h12(Lang::En).clock(wib(1, 12, 0), tz), "12:00 PM");
+    }
+
+    #[test]
+    fn placeholders_fill_in_order() {
+        assert_eq!(
+            Loc::EN.f(K::LockSubAfter, &[&"11:45", &2]),
+            "started 11:45 (2 min ago)"
+        );
+        assert_eq!(Loc::ID.f(K::Minutes, &[&10]), "10 mnt");
+    }
+
+    #[test]
+    fn follow_system_resolves_from_device_language() {
+        assert_eq!(system_lang("in"), Lang::Id);
+        assert_eq!(system_lang("id"), Lang::Id);
+        assert_eq!(system_lang("en"), Lang::En);
+        assert_eq!(system_lang("de"), Lang::En);
+        let h12 = |lang| Loc { lang, h24: false };
+        assert_eq!(resolve(Language::System, Lang::Id, false), h12(Lang::Id));
+        assert_eq!(resolve(Language::English, Lang::Id, false), h12(Lang::En));
+        assert_eq!(resolve(Language::Indonesian, Lang::En, true), Loc::ID);
+        // The global only ever gets 24-hour here: other tests read it in parallel.
+        set_device("en", true);
+        assert_eq!(device_loc(Language::System), Loc::EN);
+        assert_eq!(device_loc(Language::Indonesian), Loc::ID);
+    }
+
+    #[test]
+    fn kotlin_texts() {
+        assert_eq!(
+            kotlin_text(Loc::ID, "admin_disable"),
+            Some("Mencabut admin membuat aplikasi ini mudah dihapus. Yakin?")
+        );
+        assert_eq!(
+            kotlin_text(Loc::EN, "admin_disable"),
+            Some("Revoking admin makes this app easy to remove. Are you sure?")
+        );
+        assert_eq!(kotlin_text(Loc::EN, "channel"), Some("Prayer reminders"));
+        assert_eq!(kotlin_text(Loc::ID, "channel"), Some("Pengingat sholat"));
+        assert_eq!(kotlin_text(Loc::EN, "app_name"), Some("Prayer Reminder"));
+        assert_eq!(kotlin_text(Loc::ID, "location"), None);
+    }
+}

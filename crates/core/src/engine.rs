@@ -12,8 +12,8 @@ use crate::lock::{LockWindow, windows_at, windows_for};
 use crate::model::{DaySchedule, Prayer};
 use crate::photo::{PhotoError, photo_is_usable};
 use crate::records::{
-    DeviceIdentity, DeviceKind, PrayerKey, ProofKind, Settings, Status, UnlockEvent, final_status,
-    is_unlocked,
+    DeviceIdentity, DeviceKind, Language, PrayerKey, ProofKind, Settings, Status, UnlockEvent,
+    final_status, is_unlocked,
 };
 use crate::region::{Region, RegionResolver, distance_km};
 use crate::schedule::ScheduleService;
@@ -104,9 +104,13 @@ struct State {
 /// - `snapshot`: `Err` means a store failure (I/O, or a corrupt event/record/schedule row
 ///   that could not be healed). The shell should keep its last phase and retry; a corrupt
 ///   settings row is not an error (R13: defaults until the next setter rewrites it).
-/// - `is_app_locked`: `always_allowed` apps (WhatsApp, phone, contacts) are fail-open and
+/// - `is_app_locked`: `AlwaysAllowed` apps (config `always_allowed`: WhatsApp, phone, contacts;
+///   plus the runtime allow-list) are fail-open and
 ///   return `Ok(false)` without touching the store. For every other app `Err` is a store
 ///   failure and the shell decides (fail-closed recommended).
+/// - `set_runtime_allowed` / `set_runtime_camera_apps`: in-memory only; each call replaces the
+///   whole list. Runtime-allowed apps (launcher, keyboard, SystemUI) never lock, but cannot
+///   override `never_allowed`. Runtime camera apps get the photo-capture grace like `camera_apps`.
 /// - `submit_photo` / `press_done`: `Err` explains the rejection; `UnlockError::Store` is a
 ///   store failure and nothing was recorded unless the event write succeeded.
 /// - setters: `SettingsError::Locked` / `NotAllowed` are user errors; `Store` is a store failure.
@@ -117,6 +121,16 @@ pub struct Engine {
     device: DeviceIdentity,
     region: Option<Region>,
     capture_started: Option<DateTime<Utc>>,
+    runtime_allowed: Vec<String>,
+    runtime_camera: Vec<String>,
+}
+
+/// How the shell must treat an app, from config lists and the runtime allow-list only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppRule {
+    AlwaysAllowed,
+    NeverAllowed,
+    UserChoice,
 }
 
 impl Engine {
@@ -140,6 +154,8 @@ impl Engine {
             device,
             region,
             capture_started: None,
+            runtime_allowed: Vec::new(),
+            runtime_camera: Vec::new(),
         }
     }
 
@@ -234,23 +250,52 @@ impl Engine {
         })
     }
 
-    /// `always_allowed` apps are decided before any store read, so they are `Ok(false)` even
-    /// when the store fails.
-    pub fn is_app_locked(&mut self, app_id: &str, now: DateTime<Utc>) -> Result<bool, StoreError> {
+    /// Config lists and the runtime allow-list only; never reads the store.
+    /// `never_allowed` beats the runtime list.
+    pub fn app_rule(&self, app_id: &str) -> AppRule {
         let apps = &self.cfg.apps;
         let listed = |list: &[String]| list.iter().any(|a| a == app_id);
         if listed(&apps.always_allowed) {
+            AppRule::AlwaysAllowed
+        } else if listed(&apps.never_allowed) {
+            AppRule::NeverAllowed
+        } else if listed(&self.runtime_allowed) {
+            AppRule::AlwaysAllowed
+        } else {
+            AppRule::UserChoice
+        }
+    }
+
+    /// Replaces the runtime allow-list (launcher, keyboard, SystemUI...). Memory only.
+    pub fn set_runtime_allowed(&mut self, ids: Vec<String>) {
+        self.runtime_allowed = ids;
+    }
+
+    /// Replaces the runtime camera list (grace treated like `apps.camera_apps`). Memory only.
+    pub fn set_runtime_camera_apps(&mut self, ids: Vec<String>) {
+        self.runtime_camera = ids;
+    }
+
+    /// `AlwaysAllowed` apps are decided before any store read, so they are `Ok(false)` even
+    /// when the store fails.
+    pub fn is_app_locked(&mut self, app_id: &str, now: DateTime<Utc>) -> Result<bool, StoreError> {
+        let rule = self.app_rule(app_id);
+        if rule == AppRule::AlwaysAllowed {
             return Ok(false);
         }
         if self.state(now)?.active.is_none() {
             return Ok(false);
         }
+        let apps = &self.cfg.apps;
         let grace = Duration::seconds(apps.photo_capture_grace_secs);
         let in_grace = self.capture_started.is_some_and(|t| now < t + grace);
+        let is_camera = apps.camera_apps.iter().any(|a| a == app_id)
+            || self.runtime_camera.iter().any(|a| a == app_id);
         // never_allowed apps ignore the user's allowed list (R12).
         let user_allowed =
-            !listed(&apps.never_allowed) && self.store.allowed_apps()?.contains(app_id);
-        Ok(!((in_grace && listed(&apps.camera_apps)) || user_allowed))
+            rule != AppRule::NeverAllowed && self.store.allowed_apps()?.contains(app_id);
+        let camera_ok = in_grace && is_camera && rule != AppRule::NeverAllowed;
+        Ok(!(camera_ok || user_allowed))
     }
 
     /// Opens the camera grace period (`apps.photo_capture_grace_secs`). Ignored unless this is
@@ -270,8 +315,19 @@ impl Engine {
         jamak: bool,
         now: DateTime<Utc>,
     ) -> Result<(), UnlockError> {
+        self.submit_checked_photo(photo_is_usable(jpeg, &self.cfg.photo), jamak, now)
+    }
+
+    /// [`Self::submit_photo`] with the caller's `photo_is_usable(jpeg, &cfg.photo)` result, so
+    /// the slow JPEG decode can run before locking a shared Engine. Primary device only.
+    pub fn submit_checked_photo(
+        &mut self,
+        usable: Result<bool, PhotoError>,
+        jamak: bool,
+        now: DateTime<Utc>,
+    ) -> Result<(), UnlockError> {
         let w = self.proof_target(DeviceKind::Primary, jamak, now)?;
-        if !photo_is_usable(jpeg, &self.cfg.photo).map_err(UnlockError::Photo)? {
+        if !usable.map_err(UnlockError::Photo)? {
             return Err(UnlockError::PhotoRejected);
         }
         self.record_proof(w.key, ProofKind::Photo, jamak, now)
@@ -289,6 +345,15 @@ impl Engine {
             self.ensure_not_locked(now)?;
         }
         self.update_settings(now, |s| s.uzur = on)
+    }
+
+    /// UI language; allowed in any phase (it changes no lock).
+    pub fn set_language(
+        &mut self,
+        language: Language,
+        now: DateTime<Utc>,
+    ) -> Result<(), SettingsError> {
+        self.update_settings(now, |s| s.language = language)
     }
 
     /// Clamped to `lock.max_lead_minutes`.
@@ -326,7 +391,7 @@ impl Engine {
 
     /// Stored settings, or in-memory defaults (never written until a setter runs).
     /// A corrupt settings row counts as absent (R13); the next setter overwrites it.
-    fn settings(&self) -> Result<Settings, StoreError> {
+    pub fn settings(&self) -> Result<Settings, StoreError> {
         let stored = match self.store.settings() {
             Err(StoreError::Corrupt(_)) => None,
             other => other?,
@@ -334,6 +399,7 @@ impl Engine {
         Ok(stored.unwrap_or(Settings {
             lead_minutes: [self.cfg.lock.default_lead_minutes; Prayer::ALL.len()],
             uzur: false,
+            language: Language::System,
             updated_at: DateTime::<Utc>::UNIX_EPOCH,
         }))
     }
@@ -356,7 +422,8 @@ impl Engine {
         }
     }
 
-    /// Windows of yesterday and today (local dates in `region.tz`) decide the phase (R8).
+    /// Windows of yesterday and today (local dates in `region.tz`) decide the phase (R8);
+    /// a window whose lock started before `history_start` is never active.
     /// Tomorrow's windows are appended only so the countdown crosses midnight; they cannot
     /// be active or ended yet.
     fn state(&self, now: DateTime<Utc>) -> Result<State, StoreError> {
@@ -383,9 +450,13 @@ impl Engine {
         let active = if settings.uzur {
             None
         } else {
+            // A window that started before the first install never locks (user decision D3);
+            // like finalizing, history begins at `history_start`.
+            let start = self.store.history_start()?;
             // Only yesterday's and today's windows can be active (R8).
             windows_at(&windows[..2 * Prayer::ALL.len()], now)
                 .into_iter()
+                .filter(|w| start.is_none_or(|s| w.lock_start >= s))
                 .find(|w| !is_unlocked(w.key, &events, &self.device))
                 .copied()
         };
@@ -492,5 +563,19 @@ mod tests {
         e.set_lead_minutes(Prayer::Ashar, 20, wib(1, 9, 0)).unwrap();
         let s = e.store.settings().unwrap().unwrap();
         assert_eq!(s.lead_minutes, [10, 10, 20, 10, 10]);
+    }
+
+    #[test]
+    fn runtime_allowed_fail_open_on_store_error() {
+        let mut e = phone();
+        e.set_runtime_allowed(vec!["com.google.android.apps.nexuslauncher".into()]);
+        e.store
+            .exec_raw("INSERT INTO events VALUES ('2026-12-01','Subuh','d','Button',0,'garbage')");
+        let t = wib(1, 11, 50);
+        assert!(e.is_app_locked("com.instagram.android", t).is_err());
+        assert!(
+            !e.is_app_locked("com.google.android.apps.nexuslauncher", t)
+                .unwrap()
+        );
     }
 }

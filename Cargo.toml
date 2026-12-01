@@ -1,3 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "tools/kabkota-gen"]
+members = ["crates/core", "crates/android-bridge", "tools/kabkota-gen"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+# Explicit: core's offline calculation relies on catch_unwind, so never "abort".
+panic = "unwind"

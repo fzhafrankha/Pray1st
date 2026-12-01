@@ -1,0 +1,45 @@
+import { Tr } from "tr.slint";
+import { Button, ScrollView } from "std-widgets.slint";
+
+export struct HistoryCellUi { prayer: string, status: string, thumb: image, has-thumb: bool }
+export struct HistoryDayUi { date: string, cells: [HistoryCellUi] }
+
+// History: one block per day (newest first), one column per prayer with status and journal thumbnail.
+export component HistoryScreen inherits Rectangle {
+    in property <[HistoryDayUi]> history;
+    in property <string> history-message;
+    callback back();
+    background: #0f2a22;
+    ScrollView {
+        VerticalLayout {
+            padding: 24px;
+            spacing: 10px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 12px;
+                Button { text: Tr.back; clicked => { root.back(); } }
+                Text { text: Tr.history; font-size: 26px; color: #e8d9a8; vertical-alignment: center; }
+            }
+            // Slint 1.19.1 on Android measures wrapped text as one line (see lock.slint).
+            Text { text: root.history-message; font-size: 16px; color: #f2c48d; wrap: word-wrap; vertical-stretch: 0.3; }
+            for day in root.history: VerticalLayout {
+                spacing: 4px;
+                Text { text: day.date; font-size: 18px; color: #e8d9a8; }
+                HorizontalLayout {
+                    spacing: 4px;
+                    for cell in day.cells: VerticalLayout {
+                        width: (root.width - 2 * 24px - 4 * 4px) / 5;
+                        spacing: 2px;
+                        Text { text: cell.prayer; font-size: 13px; color: white; horizontal-alignment: center; }
+                        Rectangle {
+                            height: 56px;
+                            background: #17382d;
+                            if cell.has-thumb: Image { width: parent.width; height: parent.height; source: cell.thumb; image-fit: contain; }
+                        }
+                        Text { text: cell.status; font-size: 12px; color: #a8c4b8; horizontal-alignment: center; overflow: elide; }
+                    }
+                }
+            }
+        }
+    }
+}
