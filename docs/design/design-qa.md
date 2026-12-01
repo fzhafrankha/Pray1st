@@ -176,3 +176,15 @@ Tidak mengklaim kesesuaian WCAG.
 - `apps/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`, `res/drawable/ic_launcher_{background,foreground,monochrome}.xml` (baru); `res/drawable/ic_launcher.xml` dihapus; `AndroidManifest.xml`
 - `apps/android/app/src/main/res/values{,-night}/colors.xml` (baru), `Shell.kt`
 - `docs/design/design-qa.md`, `docs/design/qa/*.jpg` (28 screenshot 360 px, ±1 MB; set lengkap di `apps/android/build/shots/ui-*`)
+
+## 14. Device check (Infinix X6882)
+
+Tanggal: 1 Desember 2026. HP fisik Infinix X6882 (Android 14, XOS 14.5), serial adb `133137048Z002261`. APK uji: rilis bertanda tangan arm64 dari commit `85716c5` (hitung mundur kecil berlabel TalkBack).
+
+**Tidak dijalankan: HP tidak tersambung.** `adb devices -l` kosong selama ±15 menit menunggu (setelah `adb kill-server`/`start-server`), dan macOS tidak melihat perangkat USB apa pun. APK tidak dipasang, tidak ada screenshot, mode gelap HP tidak disentuh.
+
+- Terverifikasi: — (tidak ada).
+- Dugaan: — (tidak ada).
+- Belum terverifikasi (semua): Beranda, Pengaturan (atas + bagian izin), Riwayat, layar Izin, ikon peluncur (layar utama + laci aplikasi), layar kunci bila jendela kunci terbuka, Beranda/Pengaturan dalam mode gelap; layanan aksesibilitas tetap aktif setelah `adb install -r`; tampilan khusus XOS (kerapatan layar 1080×2460, font sistem, bilah navigasi) dibandingkan dengan screenshot emulator di `qa/`.
+
+Untuk mengulang: sambungkan HP dengan USB debugging aktif, pasang `app-arm64-v8a-release.apk` dengan `adb install -r` (tanpa `am force-stop`), lalu periksa `enabled_accessibility_services` dan `dumpsys accessibility` sebelum mengambil screenshot.
