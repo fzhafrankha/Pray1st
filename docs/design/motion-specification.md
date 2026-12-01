@@ -118,10 +118,11 @@ Tidak ada. Slint tidak menyediakan haptik, dan arah tidak memintanya. Bila nanti
 
 ## 7. Verifikasi
 
-Diisi di Fase 10.
+Diisi di Fase 10 (2026-12-01, emulator `Pixel_API_35`; rincian di `design-qa.md`).
 
 | ID | Diverifikasi di | Hasil | Kelas bukti |
 |---|---|---|---|
-| I-01–I-05 | — | — | belum diverifikasi |
-| N-01–N-03 | — | — | belum diverifikasi |
-| Kurangi gerak (Android "Hapus animasi") | — | — | belum diverifikasi |
+| I-01–I-05 | — | dibangun; tidak dilihat dengan animasi menyala | belum diverifikasi |
+| N-01 | — | dibangun (`init` + `animate opacity`); apakah beranimasi belum dilihat | belum diverifikasi |
+| N-02, N-03 | emulator | layar kunci dan kembali ke Beranda muncul seketika | render |
+| Kurangi gerak (Android "Hapus animasi") | emulator, semua layar | keadaan akhir (warna tekan, posisi kenop, centang) jelas tanpa animasi | render |
