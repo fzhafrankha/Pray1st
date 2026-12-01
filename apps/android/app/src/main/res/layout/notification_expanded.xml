@@ -3,7 +3,7 @@
      countdown, lock line, progress lock start -> prayer time, body, action. The header (app
      icon, "Pray1st · now", chevron) and the card background are drawn by the system
      (DecoratedCustomViewStyle), so no second card is painted here. Rows the state does not use
-     are GONE (Tick.kt). System sans-serif: sans-serif-medium stands in for Inter SemiBold. -->
+     are GONE (Tick.kt). System sans-serif: weight 600 (API 28+; sans-serif-medium before) for Inter SemiBold. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -27,6 +27,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
+                android:textFontWeight="600"
                 android:maxLines="2"
                 android:textColor="@color/notif_ink"
                 android:textSize="22sp" />
@@ -54,6 +55,7 @@
                 android:layout_height="wrap_content"
                 android:countDown="true"
                 android:fontFamily="sans-serif-medium"
+                android:textFontWeight="600"
                 android:textColor="@color/action"
                 android:textSize="25sp" />
 
@@ -88,6 +90,7 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:fontFamily="sans-serif-medium"
+            android:textFontWeight="600"
             android:textColor="@color/action"
             android:textSize="12sp" />
     </LinearLayout>
@@ -152,6 +155,7 @@
         android:layout_marginTop="12dp"
         android:background="@drawable/notif_action_bg"
         android:fontFamily="sans-serif-medium"
+        android:textFontWeight="600"
         android:gravity="center"
         android:minHeight="44dp"
         android:padding="10dp"

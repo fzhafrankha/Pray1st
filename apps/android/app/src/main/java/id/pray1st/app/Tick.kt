@@ -87,22 +87,42 @@ object Tick {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         // The countdown ticks in SystemUI (Chronometer), never by re-posting every second.
+        // The format pads it to "00:14:00" (Figma); the tick reposts when the padding changes.
+        val format = line(15).ifEmpty { "%s" }
         val countdown = { v: RemoteViews ->
             if (target >= 0) {
                 val base = SystemClock.elapsedRealtime() + (target - System.currentTimeMillis())
-                v.setChronometer(R.id.countdown, base, null, true)
+                v.setChronometer(R.id.countdown, base, format, true)
                 v.setChronometerCountDown(R.id.countdown, true)
             }
         }
         val shown = { v: RemoteViews, id: Int, on: Boolean ->
             v.setViewVisibility(id, if (on) View.VISIBLE else View.GONE)
         }
-        // Collapsed (Figma 2:104): title and countdown on one line, then the text.
+        val proof = PendingIntent.getActivity(
+            ctx, 1,
+            Intent(ctx, CaptureActivity::class.java)
+                .putExtra(CaptureActivity.EXTRA_FROM_NOTIFICATION, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        // "Buka untuk mengambil foto" (only while the photo proof can be taken) opens the lock
+        // screen, which takes the photo (or first asks about jamak); "Buka pengingat" opens the
+        // app.
+        val takesProof = line(13) == "1"
+        // Collapsed (Figma 2:104): title and countdown on one line, the text, and the proof
+        // action as a link ("Buka untuk mengambil foto  ›") once the photo can be taken.
+        val link = line(16) == "1" && action.isNotEmpty()
         val small = RemoteViews(ctx.packageName, R.layout.notification_status).apply {
             setTextViewText(R.id.title, title)
             setTextViewText(R.id.text, text)
             countdown(this)
             shown(this, R.id.countdown, target >= 0)
+            shown(this, R.id.action, link)
+            if (link) {
+                setTextViewText(R.id.action, "$action  ›")
+                setOnClickPendingIntent(R.id.action, proof)
+            }
         }
         // Expanded (Figma 6:54).
         val big = RemoteViews(ctx.packageName, R.layout.notification_expanded).apply {
@@ -122,19 +142,7 @@ object Tick {
             shown(this, R.id.body, line(12).isNotEmpty())
             setTextViewText(R.id.action, action)
             shown(this, R.id.action, action.isNotEmpty())
-            if (action.isNotEmpty()) {
-                // "Buka untuk mengambil foto" (only while the photo proof can be taken) opens
-                // the lock screen, which takes the photo (or first asks about jamak); "Buka
-                // pengingat" opens the app.
-                val proof = PendingIntent.getActivity(
-                    ctx, 1,
-                    Intent(ctx, CaptureActivity::class.java)
-                        .putExtra(CaptureActivity.EXTRA_FROM_NOTIFICATION, true)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                )
-                setOnClickPendingIntent(R.id.action, if (line(13) == "1") proof else tap)
-            }
+            if (action.isNotEmpty()) setOnClickPendingIntent(R.id.action, if (takesProof) proof else tap)
         }
         return NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat)

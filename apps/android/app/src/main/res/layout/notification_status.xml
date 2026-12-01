@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Collapsed status notification (Figma 2:104): title with the countdown on the right, then
-     the text, in the type and colours of Figma 6:54. Shown inside the system frame
-     (DecoratedCustomViewStyle): header and background are the system's. System sans-serif:
-     RemoteViews cannot use the app's bundled Inter; sans-serif-medium stands in for SemiBold. -->
+<!-- Collapsed status notification (Figma 2:104): title with the countdown on the right, the
+     text, and the photo link, in the type of 2:104 and the colours of 6:54. Shown inside the
+     system frame (DecoratedCustomViewStyle): header, icon and background are the system's.
+     System sans-serif: RemoteViews cannot use the app's bundled Inter; weight 600 (API 28+,
+     sans-serif-medium before) stands in for Inter SemiBold. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -14,16 +15,25 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <!-- Shrinks (15 -> 12 sp) instead of cutting "Kunci aktif — Subuh 3:38 AM" next to
+             the countdown: the system indents the content past its icon on narrow phones.
+             Autosize needs a fixed height (sp: follows the font size). -->
         <TextView
             android:id="@+id/title"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="20sp"
             android:layout_weight="1"
+            android:autoSizeMaxTextSize="15sp"
+            android:autoSizeMinTextSize="12sp"
+            android:autoSizeStepGranularity="1sp"
+            android:autoSizeTextType="uniform"
             android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
+            android:gravity="center_vertical"
             android:maxLines="1"
             android:textColor="@color/notif_ink"
-            android:textSize="16sp" />
+            android:textFontWeight="600"
+            android:textSize="15sp" />
 
         <Chronometer
             android:id="@+id/countdown"
@@ -33,6 +43,7 @@
             android:countDown="true"
             android:fontFamily="sans-serif-medium"
             android:textColor="@color/action"
+            android:textFontWeight="600"
             android:textSize="16sp"
             android:visibility="gone" />
     </LinearLayout>
@@ -43,7 +54,25 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
         android:ellipsize="end"
-        android:maxLines="1"
-        android:textColor="@color/notif_muted"
+        android:includeFontPadding="false"
+        android:maxLines="2"
+        android:textColor="@color/notif_ink"
         android:textSize="13sp" />
+
+    <!-- "Buka untuk mengambil foto  ›" once the photo proof can be taken (Figma 2:724). The
+         collapsed view has a fixed height cap: no font padding, small gaps keep 3 lines in
+         (the text takes two lines only with the guard warning, which has no link). -->
+    <TextView
+        android:id="@+id/action"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
+        android:textColor="@color/action"
+        android:textFontWeight="600"
+        android:textSize="12sp"
+        android:visibility="gone" />
 </LinearLayout>
