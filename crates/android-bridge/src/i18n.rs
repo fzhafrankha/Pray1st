@@ -124,7 +124,7 @@ catalog! {
     Maghrib => "Maghrib", "Maghrib";
     Isya => "Isya", "Isha";
     AppName => "Pray1st", "Pray1st";
-    NotificationChannel => "Pengingat sholat", "Prayer reminders";
+    NotificationChannel => "Pray1st", "Pray1st";
     // Lock screen.
     LockBefore => "Menjelang {}", "{} is near";
     LockAfter => "Waktunya {}", "Time for {}";
@@ -563,8 +563,8 @@ mod tests {
             kotlin_text(Loc::EN, "admin_disable"),
             Some("Revoking admin makes this app easy to remove. Are you sure?")
         );
-        assert_eq!(kotlin_text(Loc::EN, "channel"), Some("Prayer reminders"));
-        assert_eq!(kotlin_text(Loc::ID, "channel"), Some("Pengingat sholat"));
+        assert_eq!(kotlin_text(Loc::EN, "channel"), Some("Pray1st"));
+        assert_eq!(kotlin_text(Loc::ID, "channel"), Some("Pray1st"));
         assert_eq!(kotlin_text(Loc::EN, "app_name"), Some("Pray1st"));
         assert_eq!(kotlin_text(Loc::ID, "app_name"), Some("Pray1st"));
         assert_eq!(kotlin_text(Loc::ID, "location"), None);

@@ -19,7 +19,7 @@ import java.util.concurrent.Executors
  * The status tick, run in-process (no foreground service: user decision, a foreground service
  * lists the app in the shade's active apps, whose "Stop" unbinds the lock guard). Every tick
  * (alarm, boot/time change, app opened, guard (dis)connected, settings changed, proof accepted)
- * refreshes schedules when due, re-pushes the runtime allow-list, posts the dismissable status
+ * refreshes schedules when due, re-pushes the runtime allow-list, posts the non-removable status
  * notification, arms the next exact alarm and re-judges the app in front. The countdown ticks
  * in SystemUI (chronometer), never by re-posting every second.
  */
@@ -96,6 +96,16 @@ object Tick {
             // App icon and action text in the app's action colour (light/dark resource).
             .setColor(ctx.getColor(R.color.action))
             .setContentIntent(tap)
+            // User decision: the notification cannot be removed. Ongoing blocks the swipe up to
+            // API 33; from API 34 Android lets users dismiss any non-call notification, so a
+            // dismissal runs a tick (AlarmReceiver), which posts it again at once.
+            .setOngoing(true)
+            .setDeleteIntent(
+                PendingIntent.getBroadcast(
+                    ctx, 2, Intent(ctx, AlarmReceiver::class.java),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
             .setOnlyAlertOnce(true)
             // Header "Pray1st · sekarang": the post time, not the countdown target.
             .setShowWhen(true)
