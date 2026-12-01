@@ -13,6 +13,7 @@ export component HistoryScreen inherits Rectangle {
         VerticalLayout {
             padding: 24px;
             spacing: 10px;
+            alignment: start;
             HorizontalLayout {
                 spacing: 12px;
                 Button { text: "Kembali"; clicked => { root.back(); } }
@@ -26,7 +27,7 @@ export component HistoryScreen inherits Rectangle {
                 HorizontalLayout {
                     spacing: 4px;
                     for cell in day.cells: VerticalLayout {
-                        horizontal-stretch: 1;
+                        width: (root.width - 2 * 24px - 4 * 4px) / 5;
                         spacing: 2px;
                         Text { text: cell.prayer; font-size: 13px; color: white; horizontal-alignment: center; }
                         Rectangle {
@@ -34,7 +35,7 @@ export component HistoryScreen inherits Rectangle {
                             background: #17382d;
                             if cell.has-thumb: Image { width: parent.width; height: parent.height; source: cell.thumb; image-fit: contain; }
                         }
-                        Text { text: cell.status; font-size: 11px; color: #a8c4b8; horizontal-alignment: center; overflow: elide; }
+                        Text { text: cell.status; font-size: 12px; color: #a8c4b8; horizontal-alignment: center; overflow: elide; }
                     }
                 }
             }
