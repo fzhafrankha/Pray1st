@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Garis hari" (day line), docs/design/design-brief.md section 12.
+     Five prayers as five dots on a vertical line, like the Home day line: two passed (dimmed),
+     the next one large and brass with a bar pointing to its time, two later (cream).
+     108 dp canvas; every mark stays inside the 66 dp safe circle (centre 54,54, r 33).
+     Cream #F3EFE6 = token background (light); brass #DDB46A = token accent (dark);
+     #7D9D8D = cream at 45 % over the green, opaque so overlaps do not stack. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#7D9D8D" android:pathData="M38.75,30h2.5v48h-2.5z" />
+    <path android:fillColor="#7D9D8D" android:pathData="M40,30m-5,0a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z M40,42m-5,0a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z" />
+    <path android:fillColor="#DDB46A" android:pathData="M44,50.5h30a3.5,3.5 0,0 1,0 7h-30z" />
+    <path android:fillColor="#DDB46A" android:pathData="M40,54m-7.5,0a7.5,7.5 0,1 0,15 0a7.5,7.5 0,1 0,-15 0z" />
+    <path android:fillColor="#F3EFE6" android:pathData="M40,66m-5,0a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z M40,78m-5,0a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z" />
+</vector>
