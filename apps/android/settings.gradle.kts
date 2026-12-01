@@ -4,5 +4,5 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
-rootProject.name = "prayer-reminder"
+rootProject.name = "pray1st"
 include(":app")
