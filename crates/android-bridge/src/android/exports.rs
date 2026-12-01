@@ -14,6 +14,7 @@ use super::init_logging;
 use crate::app::{APP, App, ServiceState, app, lock_decision};
 use crate::config::{AndroidConfig, location_request};
 use crate::net::DeferredHttp;
+use crate::onboarding;
 use crate::proof::SAVE_FAILED;
 
 /// Runs `f`; a panic is logged and replaced by `default` so it never reaches the JVM.
@@ -363,4 +364,21 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_setRuntimeCameraApps(
         log::info!("runtime camera: [{}]", pkgs.join(", "));
         a.engine().set_runtime_camera_apps(pkgs);
     })
+}
+
+/// Onboarding text Kotlin shows verbatim (`device_admin` explanation, `admin_disable` warning);
+/// "" for an unknown key. Panic default: empty string.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_onboardingText(
+    mut env: JNIEnv,
+    _this: JObject,
+    key: JString,
+) -> jstring {
+    let text = guard("onboardingText", String::new(), || {
+        let key = jstr(&mut env, &key);
+        onboarding::kotlin_text(&key)
+            .unwrap_or_default()
+            .to_string()
+    });
+    new_jstring("onboardingText", &mut env, text)
 }

@@ -3,11 +3,12 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use slint::{ComponentHandle, Timer, TimerMode};
+use slint::{ComponentHandle, Model, Timer, TimerMode};
 
 use super::shell;
 use crate::app::{App, NO_APP_TEXT, app};
 use crate::history;
+use crate::onboarding;
 use crate::settings_view::{self, OWN_PACKAGE};
 use crate::view::{self, BackAction, back_action, home_view, lock_view, screen_for};
 
@@ -112,6 +113,28 @@ fn sync_history(ui: &AppWindow, a: &App) {
     }
 }
 
+/// Re-reads the permission state (Home banner and onboarding rows); keeps the last on failure.
+fn sync_permissions(ui: &AppWindow, android: &slint::android::AndroidApp) {
+    let Some((state, exact_ok)) = shell::permission_state(android) else {
+        return;
+    };
+    ui.set_needs_setup(onboarding::needs_attention(&state));
+    let rows: Vec<StepUi> = onboarding::screen_rows(&state, exact_ok)
+        .into_iter()
+        .map(|r| StepUi {
+            key: r.key.into(),
+            title: r.title.into(),
+            body: r.body.into(),
+            done: r.done,
+            button: r.button.into(),
+        })
+        .collect();
+    // Unchanged (most ticks): keep the model, so a row being pressed is not rebuilt under it.
+    if !ui.get_steps().iter().eq(rows.iter().cloned()) {
+        ui.set_steps(slint::ModelRc::new(slint::VecModel::from(rows)));
+    }
+}
+
 fn to_slint(s: view::Screen) -> Screen {
     match s {
         view::Screen::Home => Screen::Home,
@@ -190,7 +213,8 @@ fn android_main(android: slint::android::AndroidApp) {
         Some(a) => {
             let requested = Rc::new(Cell::new(view::Screen::Home));
             refresh(&ui, a, requested.get());
-            let (weak, req) = (ui.as_weak(), requested.clone());
+            sync_permissions(&ui, &android);
+            let (weak, req, droid) = (ui.as_weak(), requested.clone(), android.clone());
             let (nav_weak, nav_req) = (ui.as_weak(), requested.clone());
             timer.start(
                 TimerMode::Repeated,
@@ -198,6 +222,10 @@ fn android_main(android: slint::android::AndroidApp) {
                 move || {
                     if let Some(ui) = weak.upgrade() {
                         refresh(&ui, a, req.get());
+                        // A permission dialog or settings screen reports back by this re-read.
+                        if matches!(ui.get_screen(), Screen::Home | Screen::Onboarding) {
+                            sync_permissions(&ui, &droid);
+                        }
                     }
                 },
             );
@@ -216,6 +244,9 @@ fn android_main(android: slint::android::AndroidApp) {
                     }
                     if s == Screen::History {
                         sync_history(&ui, a);
+                    }
+                    if s == Screen::Onboarding {
+                        sync_permissions(&ui, &nav_android);
                     }
                     refresh(&ui, a, nav_req.get());
                 }
@@ -239,6 +270,8 @@ fn android_main(android: slint::android::AndroidApp) {
                 let r = a.engine().set_app_allowed(&pkg, !locked, a.now());
                 finish_change(&ui, a, &droid, &apps.borrow(), r);
             });
+            let droid = android.clone();
+            ui.on_request(move |key| shell::request(&droid, &key));
             ui.on_take_photo(move |jamak| {
                 let id = a.begin_capture(a.now());
                 if let Err(e) = shell::start_capture(&android, jamak, id) {

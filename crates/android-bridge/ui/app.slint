@@ -3,8 +3,9 @@ import { LockScreen } from "lock.slint";
 import { HomeScreen, PrayerRow } from "home.slint";
 import { SettingsScreen, AppRowUi } from "settings.slint";
 import { HistoryScreen, HistoryDayUi, HistoryCellUi } from "history.slint";
+import { OnboardingScreen, StepUi } from "onboarding.slint";
 
-export { PrayerRow, AppRowUi, HistoryDayUi, HistoryCellUi }
+export { PrayerRow, AppRowUi, HistoryDayUi, HistoryCellUi, StepUi }
 
 export enum Screen { home, lock, settings, history, onboarding }
 
@@ -31,6 +32,10 @@ export component AppWindow inherits Window {
     in property <string> settings-message;
     in property <[HistoryDayUi]> history;
     in property <string> history-message;
+    // Re-read every tick while Home or onboarding is open (no permission-result callback).
+    in property <[StepUi]> steps;
+    in property <bool> needs-setup;
+    callback request(string);
     callback lead-step(int, int);
     callback set-uzur(bool);
     callback set-app-locked(string, bool);
@@ -80,7 +85,12 @@ export component AppWindow inherits Window {
             history-message: root.history-message;
             back => { root.navigate(Screen.home); }
         }
-        if root.screen != Screen.lock && root.screen != Screen.settings && root.screen != Screen.history: HomeScreen {
+        if root.screen == Screen.onboarding: OnboardingScreen {
+            steps: root.steps;
+            request(key) => { root.request(key); }
+            back => { root.navigate(Screen.home); }
+        }
+        if root.screen == Screen.home: HomeScreen {
             region: root.region;
             source: root.source;
             times: root.times;
@@ -88,6 +98,8 @@ export component AppWindow inherits Window {
             lock-line: root.lock-line;
             phase-line: root.phase-line;
             confirmation: root.confirmation;
+            needs-setup: root.needs-setup;
+            open-onboarding => { root.navigate(Screen.onboarding); }
             open-settings => { root.navigate(Screen.settings); }
             open-history => { root.navigate(Screen.history); }
         }

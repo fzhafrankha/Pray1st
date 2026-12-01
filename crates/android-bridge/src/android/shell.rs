@@ -1,7 +1,7 @@
 //! Rust -> Kotlin: static calls into `id.prayerreminder.app.Shell` from the `android_main` thread.
 use std::sync::OnceLock;
 
-use jni::objects::{JClass, JObject, JObjectArray, JString, JValue, JValueOwned};
+use jni::objects::{JBooleanArray, JClass, JObject, JObjectArray, JString, JValue, JValueOwned};
 use jni::{JNIEnv, JavaVM};
 use slint::android::AndroidApp;
 
@@ -9,6 +9,15 @@ const SHELL_CLASS: &str = "id.prayerreminder.app.Shell";
 
 /// `'static` so the permanently attached env (and its results) outlive one call.
 static VM: OnceLock<JavaVM> = OnceLock::new();
+
+/// This thread's (permanently attached) JNI env.
+fn env(app: &AndroidApp) -> jni::errors::Result<JNIEnv<'static>> {
+    let vm = VM.get_or_init(|| {
+        // SAFETY: android-activity hands out the process JavaVM pointer.
+        unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }.expect("JavaVM pointer not null")
+    });
+    vm.attach_current_thread_permanently()
+}
 
 /// Calls static `Shell.<method>(activity, args...)`. A Java exception is logged and cleared.
 /// An object result is a local ref owned by the caller.
@@ -18,14 +27,7 @@ pub fn call_shell(
     sig: &str,
     args: &[JValue],
 ) -> jni::errors::Result<JValueOwned<'static>> {
-    let vm = match VM.get() {
-        Some(vm) => vm,
-        None => VM.get_or_init(|| {
-            // SAFETY: android-activity hands out the process JavaVM pointer.
-            unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }.expect("JavaVM pointer not null")
-        }),
-    };
-    let mut env = vm.attach_current_thread_permanently()?;
+    let mut env = env(app)?;
     let r = call(&mut env, app, method, sig, args);
     if env.exception_check()? {
         env.exception_describe()?;
@@ -91,8 +93,7 @@ pub fn installed_apps(app: &AndroidApp) -> Result<Vec<(String, String)>, jni::er
         )?
         .l()?;
         let arr = JObjectArray::from(arr);
-        let vm = VM.get().expect("set by call_shell");
-        let mut env = vm.attach_current_thread_permanently()?;
+        let mut env = env(app)?;
         let n = env.get_array_length(&arr)?;
         (0..n)
             .map(|i| {
@@ -114,5 +115,39 @@ pub fn installed_apps(app: &AndroidApp) -> Result<Vec<(String, String)>, jni::er
 pub fn restart_service(app: &AndroidApp) {
     if let Err(e) = call_shell(app, "restartService", "(Landroid/app/Activity;)V", &[]) {
         log::error!("restartService failed: {e}");
+    }
+}
+
+/// Onboarding state `([accessibility, notifications, location, background location, battery,
+/// device admin], exact alarms allowed)`; `None` when the call fails (logged).
+pub fn permission_state(app: &AndroidApp) -> Option<([bool; 6], bool)> {
+    let read = || -> jni::errors::Result<[u8; 7]> {
+        let arr = call_shell(app, "permissionState", "(Landroid/app/Activity;)[Z", &[])?.l()?;
+        let env = env(app)?;
+        let arr = env.auto_local(JBooleanArray::from(arr));
+        let mut buf = [0u8; 7];
+        env.get_boolean_array_region(&*arr, 0, &mut buf)?;
+        Ok(buf)
+    };
+    let [a, n, l, b, p, d, exact] = read()
+        .inspect_err(|e| log::error!("permissionState failed: {e}"))
+        .ok()?
+        .map(|v| v != 0);
+    Some(([a, n, l, b, p, d], exact))
+}
+
+/// Opens the system screen or permission dialog for onboarding step `key` (`onboarding::STEPS`).
+pub fn request(app: &AndroidApp, key: &str) {
+    let r = env(app).and_then(|env| {
+        let s = env.auto_local(env.new_string(key)?);
+        call_shell(
+            app,
+            "request",
+            "(Landroid/app/Activity;Ljava/lang/String;)V",
+            &[JValue::Object(&s)],
+        )
+    });
+    if let Err(e) = r {
+        log::error!("request {key} failed: {e}");
     }
 }

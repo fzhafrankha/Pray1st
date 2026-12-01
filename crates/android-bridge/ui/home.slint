@@ -10,13 +10,17 @@ export component HomeScreen inherits Rectangle {
     in property <string> lock-line;
     in property <string> phase-line;
     in property <string> confirmation;
+    // Accessibility or location missing (onboarding::needs_attention).
+    in property <bool> needs-setup;
     callback open-settings();
     callback open-history();
+    callback open-onboarding();
     background: #0f2a22;
     VerticalLayout {
         padding: 32px;
         spacing: 12px;
         Text { text: "Pengingat Sholat"; font-size: 28px; color: #e8d9a8; }
+        if root.needs-setup: Button { text: "Izin belum lengkap — Atur"; primary: true; clicked => { root.open-onboarding(); } }
         // Slint 1.19.1 on Android measures wrapped text as one line (see lock.slint): a stretch
         // factor gives wrapping text room.
         Text { text: root.region; font-size: 22px; color: white; wrap: word-wrap; vertical-stretch: 0.3; }
@@ -42,5 +46,6 @@ export component HomeScreen inherits Rectangle {
         Text { text: root.confirmation; font-size: 18px; color: #f2c48d; wrap: word-wrap; vertical-stretch: 1; vertical-alignment: top; }
         Button { text: "Riwayat"; clicked => { root.open-history(); } }
         Button { text: "Pengaturan"; clicked => { root.open-settings(); } }
+        Button { text: "Izin aplikasi"; clicked => { root.open-onboarding(); } }
     }
 }

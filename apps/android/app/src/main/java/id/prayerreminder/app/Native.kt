@@ -49,4 +49,7 @@ object Native {
 
     /** Camera apps opened during the photo capture grace. */
     external fun setRuntimeCameraApps(pkgs: Array<String>)
+
+    /** Device Admin text by key (`device_admin` explanation, `admin_disable` warning); "" if unknown. */
+    external fun onboardingText(key: String): String
 }
