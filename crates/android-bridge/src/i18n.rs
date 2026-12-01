@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
-use prayer_core::{Language, Prayer};
+use pray1st_core::{Language, Prayer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
@@ -403,7 +403,7 @@ pub fn kotlin_text(loc: Loc, key: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prayer_core::testutil::wib;
+    use pray1st_core::testutil::wib;
 
     #[test]
     fn every_key_has_both_languages() {

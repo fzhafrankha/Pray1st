@@ -1,8 +1,8 @@
 //! Screen routing and the lock-screen view model (pure, host-testable).
 use chrono::{DateTime, Duration, Utc};
 use chrono_tz::Tz;
-use prayer_core::model::Source;
-use prayer_core::{Countdown, LockPhase, Prayer, PrayerKey, Snapshot, Status};
+use pray1st_core::model::Source;
+use pray1st_core::{Countdown, LockPhase, Prayer, PrayerKey, Snapshot, Status};
 
 use crate::history::{date_long, date_text, status_key};
 use crate::i18n::{K, Loc};
@@ -616,8 +616,8 @@ mod tests {
     use crate::i18n::Lang;
     use crate::testsupport::{phone_engine, phone_engine_with_makkah};
     use chrono::TimeZone;
-    use prayer_core::testutil::{FakeHttp, wib};
-    use prayer_core::{Config, DeviceIdentity, DeviceKind, Engine, Store};
+    use pray1st_core::testutil::{FakeHttp, wib};
+    use pray1st_core::{Config, DeviceIdentity, DeviceKind, Engine, Store};
 
     /// 12-hour English (R2 in both formats across the language tests).
     const EN12: Loc = Loc {

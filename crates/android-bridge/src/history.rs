@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc, Weekday};
 use chrono_tz::Tz;
-use prayer_core::store::{RecordRow, StoreError};
-use prayer_core::{Engine, Prayer, PrayerKey, Status};
+use pray1st_core::store::{RecordRow, StoreError};
+use pray1st_core::{Engine, Prayer, PrayerKey, Status};
 
 use crate::i18n::{K, Loc};
 use crate::proof::journal_paths;
@@ -299,7 +299,7 @@ mod tests {
     use super::*;
     use crate::app::App;
     use crate::testsupport::{MQ_URL, MYQURAN, jakarta_app, temp_dir};
-    use prayer_core::testutil::{FakeHttp, textured_jpeg, wib};
+    use pray1st_core::testutil::{FakeHttp, textured_jpeg, wib};
 
     fn key(d: u32, prayer: Prayer) -> PrayerKey {
         PrayerKey {

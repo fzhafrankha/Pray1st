@@ -1,9 +1,9 @@
-//! Engine constructors for integration tests (time/HTTP/JPEG helpers live in `prayer_core::testutil`).
+//! Engine constructors for integration tests (time/HTTP/JPEG helpers live in `pray1st_core::testutil`).
 #![allow(dead_code)]
 
 use chrono::{DateTime, NaiveDate, Utc};
-use prayer_core::testutil::{FakeHttp, wib};
-use prayer_core::{Config, DeviceIdentity, DeviceKind, Engine, Prayer, PrayerKey, Store};
+use pray1st_core::testutil::{FakeHttp, wib};
+use pray1st_core::{Config, DeviceIdentity, DeviceKind, Engine, Prayer, PrayerKey, Store};
 
 const MYQURAN: &str = include_str!("../fixtures/myquran_1301_2026_12.json");
 const ALADHAN: &str = include_str!("../fixtures/aladhan_makkah_2026_12.json");

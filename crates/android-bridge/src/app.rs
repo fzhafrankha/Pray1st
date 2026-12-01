@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
-use prayer_core::store::StoreError;
-use prayer_core::{
+use pray1st_core::store::StoreError;
+use pray1st_core::{
     Config, DeviceIdentity, DeviceKind, Engine, HttpGet, Language, PrayerKey, SettingsError, Store,
 };
 
@@ -397,7 +397,7 @@ pub fn lock_decision(r: Option<Result<bool, StoreError>>) -> bool {
 mod tests {
     use super::*;
     use crate::testsupport::{jakarta_app, temp_dir};
-    use prayer_core::testutil::{FakeHttp, wib};
+    use pray1st_core::testutil::{FakeHttp, wib};
 
     #[test]
     fn lock_decision_fail_modes() {
@@ -444,7 +444,7 @@ mod tests {
         let m = a.proof_message(wib(1, 11, 50)).unwrap();
         assert!(proof::is_error(m));
         assert_eq!(Loc::ID.t(m), "Foto tidak bisa dibaca. Coba foto lagi.");
-        std::fs::write(&p, prayer_core::testutil::textured_jpeg()).unwrap();
+        std::fs::write(&p, pray1st_core::testutil::textured_jpeg()).unwrap();
         let id = a.begin_capture(wib(1, 11, 51));
         assert!(
             a.submit_photo(id, &p, true, wib(1, 11, 51))
@@ -452,7 +452,7 @@ mod tests {
                 .is_ok()
         );
         let r = a.take_receipt().unwrap();
-        assert_eq!(r.key.prayer, prayer_core::Prayer::Dzuhur);
+        assert_eq!(r.key.prayer, pray1st_core::Prayer::Dzuhur);
         assert_eq!((r.at, r.jamak), (wib(1, 11, 51), true));
         let photo = r.photo.unwrap();
         assert!(photo.width().max(photo.height()) <= a.cfg.ui.receipt_px);
@@ -526,10 +526,10 @@ mod tests {
         let a = jakarta_app(&temp_dir("enter_lock"));
         let dzuhur = PrayerKey {
             date: wib(1, 12, 0).date_naive(),
-            prayer: prayer_core::Prayer::Dzuhur,
+            prayer: pray1st_core::Prayer::Dzuhur,
         };
         let ashar = PrayerKey {
-            prayer: prayer_core::Prayer::Ashar,
+            prayer: pray1st_core::Prayer::Ashar,
             ..dzuhur
         };
         assert!(!a.enter_lock(dzuhur));

@@ -1,9 +1,9 @@
 package id.prayerreminder.app
 
-/** JNI entry points into libprayer_android.so; the Rust side never lets a panic cross. */
+/** JNI entry points into libpray1st_android.so; the Rust side never lets a panic cross. */
 object Native {
     init {
-        System.loadLibrary("prayer_android")
+        System.loadLibrary("pray1st_android")
     }
 
     external fun init(filesDir: String, deviceId: String)

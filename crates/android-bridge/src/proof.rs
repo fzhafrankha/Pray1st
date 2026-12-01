@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use image::ImageFormat;
-use prayer_core::config::PhotoConfig;
-use prayer_core::engine::UnlockError;
-use prayer_core::photo::photo_is_usable;
-use prayer_core::{Engine, LockPhase, PrayerKey};
+use pray1st_core::config::PhotoConfig;
+use pray1st_core::engine::UnlockError;
+use pray1st_core::photo::photo_is_usable;
+use pray1st_core::{Engine, LockPhase, PrayerKey};
 
 use crate::i18n::K;
 use crate::view::prayer_name;
@@ -136,10 +136,10 @@ mod tests {
     use crate::app::App;
     use crate::i18n::Loc;
     use crate::testsupport::{jakarta_app, phone_engine, temp_dir};
-    use prayer_core::photo::PhotoError;
-    use prayer_core::store::StoreError;
-    use prayer_core::testutil::{FakeHttp, black_jpeg, textured_jpeg, wib};
-    use prayer_core::{Config, Prayer};
+    use pray1st_core::photo::PhotoError;
+    use pray1st_core::store::StoreError;
+    use pray1st_core::testutil::{FakeHttp, black_jpeg, textured_jpeg, wib};
+    use pray1st_core::{Config, Prayer};
 
     /// The lock-screen message text ("" when there is none).
     fn msg(a: &App, loc: Loc, now: DateTime<Utc>) -> String {

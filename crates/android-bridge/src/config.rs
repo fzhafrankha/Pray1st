@@ -1,6 +1,6 @@
 //! `AndroidConfig`: the Android shell's tuning surface, embedded from `config/android.toml`.
-use prayer_core::Config;
-use prayer_core::config::ConfigError;
+use pray1st_core::Config;
+use pray1st_core::config::ConfigError;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]

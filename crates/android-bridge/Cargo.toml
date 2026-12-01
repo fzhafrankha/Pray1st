@@ -1,15 +1,15 @@
 [package]
-name = "prayer-android"
+name = "pray1st-android"
 version = "0.1.0"
 edition = "2024"
 publish = false
 
 [lib]
-name = "prayer_android"
+name = "pray1st_android"
 crate-type = ["cdylib"]
 
 [dependencies]
-prayer-core = { path = "../core" }
+pray1st-core = { path = "../core" }
 chrono = "0.4"
 chrono-tz = "0.10"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
@@ -26,4 +26,4 @@ android_logger = "0.15"
 slint-build = "=1.19.1"
 
 [dev-dependencies]
-prayer-core = { path = "../core", features = ["testutil"] }
+pray1st-core = { path = "../core", features = ["testutil"] }

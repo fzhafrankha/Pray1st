@@ -1,8 +1,8 @@
 mod common;
 
 use common::*;
-use prayer_core::testutil::{FakeHttp, black_jpeg, textured_jpeg, wib};
-use prayer_core::{
+use pray1st_core::testutil::{FakeHttp, black_jpeg, textured_jpeg, wib};
+use pray1st_core::{
     AppRule, Config, DeviceIdentity, DeviceKind, Engine, LocationError, LockPhase, Prayer,
     RegionChange, SettingsError, Status, Store, UnlockError,
 };
@@ -480,13 +480,13 @@ fn language_setting_defaults_to_system_and_persists() {
     let mut e = phone_engine_jakarta();
     assert_eq!(
         e.settings().unwrap().language,
-        prayer_core::Language::System
+        pray1st_core::Language::System
     );
-    e.set_language(prayer_core::Language::English, wib(1, 11, 40))
+    e.set_language(pray1st_core::Language::English, wib(1, 11, 40))
         .unwrap();
     assert_eq!(
         e.settings().unwrap().language,
-        prayer_core::Language::English
+        pray1st_core::Language::English
     );
     assert_eq!(e.settings().unwrap().lead_minutes, [10; 5]);
 }

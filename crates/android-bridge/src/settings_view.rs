@@ -1,7 +1,7 @@
 //! Settings screen view model (pure, host-testable).
 use chrono::{DateTime, Utc};
-use prayer_core::store::StoreError;
-use prayer_core::{AppRule, Engine, Language, Prayer, SettingsError};
+use pray1st_core::store::StoreError;
+use pray1st_core::{AppRule, Engine, Language, Prayer, SettingsError};
 
 use crate::i18n::{K, Loc};
 
@@ -137,8 +137,8 @@ pub fn change_lead(
 mod tests {
     use super::*;
     use crate::testsupport::phone_engine;
-    use prayer_core::SettingsError;
-    use prayer_core::testutil::wib;
+    use pray1st_core::SettingsError;
+    use pray1st_core::testutil::wib;
 
     #[test]
     fn app_rows_states_and_order() {
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn settings_messages() {
-        let store = SettingsError::Store(prayer_core::store::StoreError::Corrupt("x".into()));
+        let store = SettingsError::Store(pray1st_core::store::StoreError::Corrupt("x".into()));
         let msg = |loc: Loc, e: &SettingsError| loc.t(settings_message(e));
         assert_eq!(
             msg(Loc::ID, &SettingsError::Locked),

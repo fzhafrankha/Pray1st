@@ -20,7 +20,7 @@ use crate::view::{
 };
 use crate::{view::HomeState as Hs, view::Phase as Ph};
 
-use prayer_core::{Language, LockPhase, SettingsError};
+use pray1st_core::{Language, LockPhase, SettingsError};
 
 slint::include_modules!();
 

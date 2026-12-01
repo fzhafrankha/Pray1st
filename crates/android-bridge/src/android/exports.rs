@@ -8,7 +8,7 @@ use chrono::Utc;
 use jni::JNIEnv;
 use jni::objects::{JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jdouble, jlong, jlongArray, jobjectArray, jstring};
-use prayer_core::{Config, RegionChange, UreqHttp};
+use pray1st_core::{Config, RegionChange, UreqHttp};
 
 use super::PROOF_REQUEST;
 use super::init_logging;
@@ -16,7 +16,7 @@ use crate::app::{APP, App, ServiceState, app, lock_decision};
 use crate::config::{AndroidConfig, location_request};
 use crate::i18n::{self, K, Loc, device_loc};
 use crate::net::DeferredHttp;
-use prayer_core::Language;
+use pray1st_core::Language;
 
 /// Runs `f`; a panic is logged and replaced by `default` so it never reaches the JVM.
 fn guard<T>(name: &str, default: T, f: impl FnOnce() -> T) -> T {

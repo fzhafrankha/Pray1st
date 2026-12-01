@@ -1,5 +1,5 @@
 [package]
-name = "prayer-core"
+name = "pray1st-core"
 version = "0.1.0"
 edition = "2024"
 
@@ -21,4 +21,4 @@ image = { version = "0.25", default-features = false, features = ["jpeg"] }
 thiserror = "2"
 
 [dev-dependencies]
-prayer-core = { path = ".", features = ["testutil"] }
+pray1st-core = { path = ".", features = ["testutil"] }
