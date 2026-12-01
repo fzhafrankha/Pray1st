@@ -10,10 +10,25 @@ use prayer_core::{Engine, Prayer, PrayerKey, Status};
 use crate::i18n::{K, Loc};
 use crate::proof::journal_paths;
 
+/// What a History cell shows: the badge shape and colour are chosen from this, never from text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellKind {
+    OnTime,
+    Jamak,
+    Uzur,
+    Missed,
+    NotYet,
+    /// Before history started: no record exists and none ever will.
+    Before,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistoryCell {
     pub prayer: &'static str,
     pub status: &'static str,
+    pub kind: CellKind,
+    /// Screen-reader label: "Dzuhur, Senin, 30 November 2026: Tepat waktu, ada foto".
+    pub label: String,
     pub thumb: Option<PathBuf>,
 }
 
@@ -26,14 +41,27 @@ pub struct HistoryDay {
 /// Before history started: no record exists and none ever will.
 pub const BEFORE_HISTORY: &str = "—";
 
-fn status_text(s: Option<Status>, loc: Loc) -> &'static str {
-    loc.t(match s {
-        Some(Status::TepatWaktu) => K::OnTime,
-        Some(Status::Jamak) => K::Jamak,
-        Some(Status::Uzur) => K::Uzur,
-        Some(Status::Terlewat) => K::Missed,
-        None => K::NotYet,
-    })
+fn kind(s: Option<Status>) -> CellKind {
+    match s {
+        Some(Status::TepatWaktu) => CellKind::OnTime,
+        Some(Status::Jamak) => CellKind::Jamak,
+        Some(Status::Uzur) => CellKind::Uzur,
+        Some(Status::Terlewat) => CellKind::Missed,
+        None => CellKind::NotYet,
+    }
+}
+
+fn status_text(k: CellKind, loc: Loc) -> &'static str {
+    match k {
+        CellKind::Before => BEFORE_HISTORY,
+        k => loc.t(match k {
+            CellKind::OnTime => K::OnTime,
+            CellKind::Jamak => K::Jamak,
+            CellKind::Uzur => K::Uzur,
+            CellKind::Missed => K::Missed,
+            _ => K::NotYet,
+        }),
+    }
 }
 
 /// Where history begins (core `history_start`, R11) and today's lock start per prayer.
@@ -95,6 +123,7 @@ pub fn history_rows(
         .map(|back| today - Duration::days(back))
         .take_while(|&date| date >= first)
         .map(|date| {
+            let date_text = date_text(date, loc);
             let cells = Prayer::ALL
                 .iter()
                 .map(|&prayer| {
@@ -103,21 +132,32 @@ pub fn history_rows(
                     let missing = if date < today
                         || origin.today_lock_start[prayer as usize] < origin.start
                     {
-                        BEFORE_HISTORY
+                        CellKind::Before
                     } else {
-                        status_text(None, loc)
+                        CellKind::NotYet
                     };
+                    let kind = by_key.get(&key).map_or(missing, |&st| kind(Some(st)));
+                    let thumb = thumb.is_file().then_some(thumb);
+                    let name = loc.prayer(prayer);
+                    let said = match kind {
+                        CellKind::Before => loc.t(K::NotRecorded),
+                        k => status_text(k, loc),
+                    };
+                    let mut label = format!("{name}, {date_text}: {said}");
+                    if thumb.is_some() {
+                        label = format!("{label}, {}", loc.t(K::WithPhoto));
+                    }
                     HistoryCell {
-                        prayer: loc.prayer(prayer),
-                        status: by_key
-                            .get(&key)
-                            .map_or(missing, |&st| status_text(Some(st), loc)),
-                        thumb: thumb.is_file().then_some(thumb),
+                        prayer: name,
+                        status: status_text(kind, loc),
+                        kind,
+                        label,
+                        thumb,
                     }
                 })
                 .collect();
             HistoryDay {
-                date: date_text(date, loc),
+                date: date_text,
                 cells,
             }
         })
@@ -235,6 +275,22 @@ mod tests {
             ]
         );
         assert_eq!(en[1].cells[0].status, "—");
+        let kinds: Vec<_> = rows[0].cells.iter().map(|c| c.kind).collect();
+        use CellKind::*;
+        assert_eq!(kinds, [OnTime, NotYet, Missed, Jamak, Uzur]);
+        assert_eq!(rows[1].cells[0].kind, Before);
+        assert_eq!(
+            rows[0].cells[0].label,
+            "Subuh, Selasa, 1 Desember 2026: Tepat waktu, ada foto"
+        );
+        assert_eq!(
+            rows[1].cells[0].label,
+            "Subuh, Senin, 30 November 2026: tidak tercatat"
+        );
+        assert_eq!(
+            en[0].cells[2].label,
+            "Asr, Tuesday, 1 December 2026: Missed"
+        );
     }
 
     #[test]
@@ -303,5 +359,13 @@ mod tests {
             "Could not load the history."
         );
         assert_eq!(BEFORE_HISTORY, "—");
+        assert_eq!(
+            Loc::ID.t(K::HistoryEmptyBody),
+            "Riwayat terisi setelah waktu sholat pertama lewat."
+        );
+        assert_eq!(
+            Loc::EN.t(K::HistoryEmptyBody),
+            "History fills in once the first prayer time has passed."
+        );
     }
 }

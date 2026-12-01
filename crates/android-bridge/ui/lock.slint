@@ -1,57 +1,127 @@
 import { Tr } from "tr.slint";
-import { Button, CheckBox } from "std-widgets.slint";
+import { Theme, Space, Size, Type } from "theme.slint";
+import { Button, ButtonKind, CheckRow, Countdown, Icon, IconKind } from "components.slint";
 
-// Lock screen: shown for the whole lock window; the only way out is the photo proof.
+// Lock screen (pause-screen pattern): one sentence, one primary action, the way out is the
+// photo proof. Appears without animation (motion N-02); no scrolling.
 export component LockScreen inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
+    // Seconds until the prayer time (before it: "masuk 11.18 — dalam 0:04:12"); -1 after.
+    in property <int> until-start-s;
     in property <string> message;
+    in property <bool> message-error;
     in property <string> jamak-label;
     in property <bool> proof-enabled;
+    in property <string> proof-opens-at;
     in-out property <bool> jamak;
     callback take-photo(bool);
-    background: #0f2a22;
+    // Large text: the countdown gets its own line under the subtitle.
+    property <bool> stacked: 1rem > Size.stack-rem;
+    property <length> side: max(root.width >= Size.compact-breakpoint ? Space.s5 : Space.s4, (root.width - Size.content-max-width) / 2);
+    background: Theme.background;
     VerticalLayout {
-        padding: 32px;
-        spacing: 24px;
-        // Slint 1.19.1 on Android measures wrapped text as one line, so every wrapping Text
-        // stretches into free space: the title grows upward, subtitle and message downward.
+        padding-left: root.side;
+        padding-right: root.side;
+        padding-top: Space.s6;
+        padding-bottom: Space.s4;
+        spacing: Space.s3;
+        // Slint 1.19.1 measures wrapped text as one line outside a ScrollView, so every
+        // wrapping Text stretches into free space: the title grows upward, the rest downward.
         Text {
             text: root.title;
-            font-size: 34px;
-            color: #e8d9a8;
+            font-size: Type.headline * 1rem;
+            font-weight: Type.semibold;
+            letter-spacing: -0.01 * Type.headline * 1rem;
+            color: Theme.foreground;
             horizontal-alignment: center;
-            wrap: word-wrap;
             vertical-alignment: bottom;
+            wrap: word-wrap;
             vertical-stretch: 1;
         }
-        Text {
-            text: root.subtitle;
-            font-size: 20px;
-            color: white;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-            vertical-alignment: top;
-            // A small share: room for two more lines without a large gap above the button.
-            vertical-stretch: 0.15;
+        if !root.stacked || root.until-start-s < 0: HorizontalLayout {
+            alignment: center;
+            vertical-stretch: 1;
+            spacing: Space.s1;
+            Text {
+                text: root.subtitle;
+                font-size: Type.body * 1rem;
+                color: Theme.muted-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: top;
+                wrap: word-wrap;
+            }
+            if root.until-start-s >= 0: VerticalLayout {
+                alignment: start;
+                Countdown {
+                    seconds: root.until-start-s;
+                    size: Type.body * 1rem;
+                    ink: Theme.muted-foreground;
+                    weight: Type.regular;
+                }
+            }
         }
-        Button {
-            text: Tr.take-photo;
-            enabled: root.proof-enabled;
-            clicked => { root.take-photo(root.jamak); }
+        if root.stacked && root.until-start-s >= 0: VerticalLayout {
+            alignment: start;
+            vertical-stretch: 1;
+            Text {
+                text: root.subtitle;
+                // Two lines' room: outside a ScrollView a wrapped Text is sized as one line.
+                min-height: 2 * Type.line-em * Type.body * 1rem;
+                font-size: Type.body * 1rem;
+                color: Theme.muted-foreground;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: center;
+                Countdown {
+                    seconds: root.until-start-s;
+                    size: Type.body * 1rem;
+                    ink: Theme.muted-foreground;
+                    weight: Type.regular;
+                }
+            }
         }
-        if root.jamak-label != "": CheckBox {
+        if root.jamak-label != "": CheckRow {
             text: root.jamak-label;
             checked <=> root.jamak;
         }
+        Button {
+            kind: ButtonKind.primary;
+            text: root.proof-enabled ? Tr.take-photo : root.proof-opens-at;
+            enabled: root.proof-enabled;
+            waiting: !root.proof-enabled;
+            icon: root.proof-enabled ? IconKind.none : IconKind.clock;
+            clicked => { root.take-photo(root.jamak); }
+        }
+        if root.message != "": HorizontalLayout {
+            spacing: Space.s2;
+            vertical-stretch: 0.3;
+            if root.message-error: VerticalLayout {
+                alignment: start;
+                Icon { kind: IconKind.alert; color: Theme.error; }
+            }
+            Text {
+                text: root.message;
+                font-size: Type.body * 1rem;
+                line-height-factor: Type.lh-body;
+                color: root.message-error ? Theme.error : Theme.muted-foreground;
+                horizontal-alignment: root.message-error ? left : center;
+                vertical-alignment: top;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
         Text {
-            text: root.message;
-            font-size: 18px;
-            color: #f2c48d;
+            text: Tr.self-choice;
+            font-size: Type.caption * 1rem;
+            line-height-factor: Type.lh-body;
+            color: Theme.muted-foreground;
             horizontal-alignment: center;
+            vertical-alignment: bottom;
             wrap: word-wrap;
-            vertical-alignment: top;
-            vertical-stretch: 1;
+            vertical-stretch: 0.3;
         }
     }
 }

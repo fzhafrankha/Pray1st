@@ -128,20 +128,29 @@ catalog! {
     // Lock screen.
     LockBefore => "Menjelang {}", "{} is near";
     LockAfter => "Waktunya {}", "Time for {}";
-    LockSubBefore => "masuk {} — dalam {}", "starts {} — in {}";
-    LockSubAfter => "masuk {} ({} mnt lalu)", "started {} ({} min ago)";
+    // The seconds countdown follows in fixed-width digit boxes (Slint).
+    LockSubBefore => "masuk {} — dalam", "starts {} — in";
+    LockSubAfter => "masuk {} · {} mnt lalu", "started {} · {} min ago";
     JamakWith => "Sekalian jamak {}", "Also pray {} (jamak)";
     TakePhoto => "Foto bukti sholat", "Prayer photo proof";
+    ProofOpensAt => "Bisa difoto mulai {}", "Photo opens at {}";
+    SelfChoice => "Kunci ini pilihanmu sendiri. WhatsApp, Telepon, dan Kontak tetap bisa dibuka.", "You chose this lock yourself. WhatsApp, Phone and Contacts can still be opened.";
     // Home.
-    PhaseFree => "Tidak terkunci", "Not locked";
-    PhaseLocked => "Terkunci — {}", "Locked — {}";
+    PhaseFreeShort => "Bebas", "Free";
+    PhaseLockedShort => "Terkunci", "Locked";
+    NextLabel => "Berikutnya", "Next";
+    Tomorrow => "besok", "tomorrow";
+    // The seconds countdown follows in fixed-width digit boxes (Slint).
+    LockStartsAt => "Kunci mulai {} · dalam", "Lock starts {} · in";
+    LoadingSchedule => "Memuat jadwal…", "Loading the schedule…";
+    CountdownA11y => "{} jam {} menit lagi", "{} h {} min left";
+    RowNext => "berikutnya", "next";
+    RowPassed => "sudah lewat", "passed";
     WaitingLocation => "Menunggu lokasi…", "Waiting for location…";
     AllowLocation => "Izinkan lokasi agar jadwal muncul.", "Allow location so the schedule appears.";
     SourceMyQuran => "Kemenag (myquran)", "Kemenag (myquran)";
     SourceAladhan => "Aladhan", "Aladhan";
     SourceOffline => "Hitungan offline", "Offline calculation";
-    NextLine => "{} {} — dalam {}", "{} {} — in {}";
-    LockLine => "Kunci mulai — dalam {} ({} mnt sebelum)", "Lock starts — in {} ({} min before)";
     NoLock => "Tidak dikunci (uzur, jamak, atau sudah dibuktikan)", "No lock (uzur, jamak, or already proven)";
     NeedsSetup => "Izin belum lengkap — Atur", "Permissions incomplete — Set up";
     History => "Riwayat", "History";
@@ -181,6 +190,9 @@ catalog! {
     Minutes => "{} mnt", "{} min";
     LeadHeader => "Menit kunci sebelum sholat", "Lock minutes before prayer";
     UzurMode => "Mode uzur", "Uzur mode";
+    UzurHelp => "Saat aktif, tidak ada aplikasi yang dikunci.", "While on, no app is locked.";
+    Decrease => "Kurangi", "Decrease";
+    Increase => "Tambah", "Increase";
     LockedApps => "Aplikasi yang dikunci", "Locked apps";
     LanguageHeader => "Bahasa / Language", "Bahasa / Language";
     LanguageSystem => "Ikuti sistem", "Follow system";
@@ -189,6 +201,9 @@ catalog! {
     // History.
     NoHistory => "Belum ada riwayat", "No history yet";
     HistoryLoadFailed => "Gagal memuat riwayat.", "Could not load the history.";
+    HistoryEmptyBody => "Riwayat terisi setelah waktu sholat pertama lewat.", "History fills in once the first prayer time has passed.";
+    NotRecorded => "tidak tercatat", "not recorded";
+    WithPhoto => "ada foto", "with photo";
     OnTime => "Tepat waktu", "On time";
     Jamak => "Jamak", "Jamak";
     Uzur => "Uzur", "Uzur";
@@ -215,6 +230,18 @@ catalog! {
     December => "Desember", "December";
     // Permissions (rows, first-run pop-ups, Device Admin).
     Done => "Sudah diatur", "Done";
+    PermsComplete => "Lengkap", "Complete";
+    PermsNeeded => "Perlu diatur", "Needs setup";
+    PermsRequired => "Wajib", "Required";
+    PermsRecommended => "Disarankan", "Recommended";
+    AllPermissionsDone => "Semua izin sudah diatur.", "All permissions are set.";
+    A11ySummary => "Agar aplikasi yang kamu kunci bisa ditutup saat waktu sholat.", "So the apps you lock can be closed at prayer time.";
+    PopupSummary => "Agar layar kunci bisa muncul di HP Xiaomi.", "So the lock screen can appear on Xiaomi phones.";
+    LocSummary => "Agar jadwal sesuai kota/kabupatenmu.", "So the schedule matches your city.";
+    BgSummary => "Agar jadwal ikut berganti saat bepergian.", "So the schedule follows you when you travel.";
+    BatterySummary => "Agar kunci tidak berhenti diam-diam.", "So the lock does not quietly stop.";
+    ExactSummary => "Agar notifikasi berganti tepat waktu.", "So the notification changes on time.";
+    AdminSummary => "Opsional: mempersulit uninstall.", "Optional: makes uninstalling harder.";
     OpenAppInfo => "Buka Info aplikasi", "Open App info";
     Continue => "Lanjut", "Continue";
     Later => "Nanti", "Later";
@@ -314,7 +341,7 @@ mod tests {
     fn placeholders_fill_in_order() {
         assert_eq!(
             Loc::EN.f(K::LockSubAfter, &[&"11:45", &2]),
-            "started 11:45 (2 min ago)"
+            "started 11:45 · 2 min ago"
         );
         assert_eq!(Loc::ID.f(K::Minutes, &[&10]), "10 mnt");
     }
@@ -333,6 +360,30 @@ mod tests {
         set_device("en", true);
         assert_eq!(device_loc(Language::System), Loc::EN);
         assert_eq!(device_loc(Language::Indonesian), Loc::ID);
+    }
+
+    /// The approved lock-screen sentence and its translation (design-brief §9).
+    #[test]
+    fn lock_screen_texts() {
+        assert_eq!(
+            Loc::ID.t(K::SelfChoice),
+            "Kunci ini pilihanmu sendiri. WhatsApp, Telepon, dan Kontak tetap bisa dibuka."
+        );
+        assert_eq!(
+            Loc::EN.t(K::SelfChoice),
+            "You chose this lock yourself. WhatsApp, Phone and Contacts can still be opened."
+        );
+        assert_eq!(
+            [K::UzurHelp, K::Decrease, K::Increase].map(|k| (Loc::ID.t(k), Loc::EN.t(k))),
+            [
+                (
+                    "Saat aktif, tidak ada aplikasi yang dikunci.",
+                    "While on, no app is locked."
+                ),
+                ("Kurangi", "Decrease"),
+                ("Tambah", "Increase"),
+            ]
+        );
     }
 
     #[test]

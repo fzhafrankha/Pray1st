@@ -34,6 +34,12 @@ pub fn unlock_message(e: &UnlockError) -> K {
     }
 }
 
+/// Whether the lock-screen message `k` reports a failure (shown as an error) rather than
+/// information (a cancelled photo, an accepted proof).
+pub fn is_error(k: K) -> bool {
+    !matches!(k, K::ProofCancelled | K::ProofAccepted)
+}
+
 /// `<dir>/<date>_<Sholat>.jpg` and `<dir>/<date>_<Sholat>.thumb.jpg`.
 pub fn journal_paths(journal_dir: &Path, key: PrayerKey) -> (PathBuf, PathBuf) {
     let stem = format!("{}_{}", key.date, prayer_name(key.prayer));
@@ -132,6 +138,12 @@ mod tests {
     use prayer_core::store::StoreError;
     use prayer_core::testutil::{FakeHttp, black_jpeg, textured_jpeg, wib};
     use prayer_core::{Config, Prayer};
+
+    /// The lock-screen message text ("" when there is none).
+    fn msg(a: &App, loc: Loc, now: DateTime<Utc>) -> String {
+        a.proof_message(now)
+            .map_or_else(String::new, |k| loc.t(k).into())
+    }
 
     #[test]
     fn accepted_photo_goes_to_journal() {
@@ -259,22 +271,22 @@ mod tests {
         let dir = temp_dir("capture_timeout");
         let a = jakarta_app(&dir);
         let id = a.begin_capture(wib(1, 11, 50));
-        assert_eq!(a.proof_message(Loc::ID, wib(1, 11, 51)), "");
+        assert_eq!(msg(&a, Loc::ID, wib(1, 11, 51)), "");
         assert_eq!(
-            a.proof_message(Loc::ID, wib(1, 11, 53)),
+            msg(&a, Loc::ID, wib(1, 11, 53)),
             "Kamera belum kembali. Ketuk “Foto bukti sholat” untuk mencoba lagi."
         );
         assert_eq!(
-            a.proof_message(Loc::EN, wib(1, 11, 53)),
+            msg(&a, Loc::EN, wib(1, 11, 53)),
             "The camera has not come back. Tap “Prayer photo proof” to try again."
         );
         a.cancel_capture(id);
         assert_eq!(
-            a.proof_message(Loc::ID, wib(1, 11, 53)),
+            msg(&a, Loc::ID, wib(1, 11, 53)),
             "Foto dibatalkan. Ketuk “Foto bukti sholat” bila sudah siap."
         );
         assert_eq!(
-            a.proof_message(Loc::EN, wib(1, 11, 53)),
+            msg(&a, Loc::EN, wib(1, 11, 53)),
             "Photo cancelled. Tap “Prayer photo proof” when you are ready."
         );
     }
@@ -331,12 +343,12 @@ mod tests {
         ));
         assert!(!pending.exists(), "rejected photo removed");
         assert_eq!(
-            a.proof_message(Loc::ID, wib(1, 11, 53)),
+            msg(&a, Loc::ID, wib(1, 11, 53)),
             "Foto terlalu gelap atau polos. Coba foto lagi di tempat yang lebih terang."
         );
         let id = a.begin_capture(wib(1, 11, 51));
         let pending = dir.join("capture").join(format!("pending-{id}.jpg"));
-        assert_eq!(a.proof_message(Loc::ID, wib(1, 11, 51)), "");
+        assert_eq!(msg(&a, Loc::ID, wib(1, 11, 51)), "");
         std::fs::write(&pending, textured_jpeg()).unwrap();
         let key = a
             .submit_photo(id, &pending, false, wib(1, 11, 51))
@@ -344,7 +356,7 @@ mod tests {
             .unwrap();
         assert_eq!(key.prayer, Prayer::Dzuhur);
         assert_eq!(
-            a.proof_message(Loc::ID, wib(1, 11, 51)),
+            msg(&a, Loc::ID, wib(1, 11, 51)),
             "Alhamdulillah, tercatat tepat waktu."
         );
         assert!(!dir.join("capture").join("started").exists());
@@ -356,7 +368,7 @@ mod tests {
         );
         // A later lock must not show this lock's message.
         a.clear_proof_state();
-        assert_eq!(a.proof_message(Loc::ID, wib(1, 11, 51)), "");
+        assert_eq!(msg(&a, Loc::ID, wib(1, 11, 51)), "");
     }
 
     #[test]
@@ -392,7 +404,7 @@ mod tests {
         // The old CaptureActivity returns late: ignored, nothing recorded, newer file untouched.
         assert_eq!(a.submit_photo(old, &old_file, false, wib(1, 11, 51)), None);
         a.cancel_capture(old);
-        assert_eq!(a.proof_message(Loc::ID, wib(1, 11, 51)), "");
+        assert_eq!(msg(&a, Loc::ID, wib(1, 11, 51)), "");
         assert!(
             a.engine()
                 .is_app_locked("com.instagram.android", wib(1, 11, 51))
@@ -407,7 +419,7 @@ mod tests {
         ));
         a.cancel_capture(new);
         assert_eq!(
-            a.proof_message(Loc::ID, wib(1, 11, 51)),
+            msg(&a, Loc::ID, wib(1, 11, 51)),
             "Alhamdulillah, tercatat tepat waktu."
         );
     }

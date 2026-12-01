@@ -1,55 +1,213 @@
 import { Tr } from "tr.slint";
-import { Button, ScrollView } from "std-widgets.slint";
+import { Theme, Space, Size, Type } from "theme.slint";
+import { Banner, BannerTone, BadgeKind, Countdown, Icon, IconKind, ListRow, Page, SectionGroup, StatusBadge } from "components.slint";
 
-export struct PrayerRow { name: string, time: string, next: bool }
+export enum HomeState { no-location, loading, ready }
+export enum Phase { free, soon, locked, uzur, no-lock }
 
-export component HomeScreen inherits Rectangle {
-    in property <string> region;
-    in property <string> source;
+// One prayer on the day line; `a11y` is the screen-reader label ("Maghrib 17.33, berikutnya").
+export struct PrayerRow { name: string, time: string, passed: bool, next: bool, a11y: string }
+
+component NowLine inherits Rectangle {
+    height: Size.now-line;
+    background: Theme.accent;
+    accessible-role: AccessibleRole.none;
+}
+
+// The day as one line: passed prayers muted, the next one brass with a bar, a "now" line
+// between passed and upcoming.
+component DayLine inherits VerticalLayout {
     in property <[PrayerRow]> times;
+    // The now line sits above times[now-index] (times.length: below the last one).
+    in property <int> now-index;
+    for row[i] in root.times: VerticalLayout {
+        if i == root.now-index: NowLine { }
+        HorizontalLayout {
+            padding-top: Space.s2;
+            padding-bottom: Space.s2;
+            spacing: Space.s3;
+            accessible-role: AccessibleRole.text;
+            accessible-label: row.a11y;
+            Rectangle {
+                width: Size.marker;
+                background: row.next ? Theme.accent : transparent;
+            }
+            Text {
+                text: row.name;
+                font-size: Type.body-lg * 1rem;
+                font-weight: row.next ? Type.semibold : Type.regular;
+                color: row.next ? Theme.accent : row.passed ? Theme.muted-foreground : Theme.foreground;
+                overflow: elide;
+                horizontal-stretch: 1;
+                accessible-role: AccessibleRole.none;
+            }
+            Text {
+                text: row.time;
+                font-size: Type.body-lg * 1rem;
+                font-weight: row.next ? Type.semibold : Type.regular;
+                color: row.next ? Theme.accent : row.passed ? Theme.muted-foreground : Theme.foreground;
+                horizontal-alignment: right;
+                accessible-role: AccessibleRole.none;
+            }
+        }
+    }
+    if root.now-index >= root.times.length: NowLine { }
+}
+
+// Home is a reading board: how long until the next prayer, and when the lock starts.
+// No primary button; History and Settings are rows, permissions a banner when incomplete.
+export component HomeScreen inherits Rectangle {
+    in property <HomeState> state;
+    in property <string> place;
     in property <string> next-line;
+    in property <int> countdown-s;
+    in property <string> countdown-a11y;
     in property <string> lock-line;
-    in property <string> phase-line;
+    in property <int> lock-in-s;
+    in property <Phase> phase;
+    in property <string> phase-label;
+    in property <[PrayerRow]> times;
+    in property <int> now-index;
     in property <string> confirmation;
     // Accessibility, location or the Xiaomi pop-up missing (onboarding::needs_attention).
     in property <bool> needs-setup;
     callback open-settings();
     callback open-history();
     callback open-onboarding();
-    background: #0f2a22;
-    ScrollView {
-        VerticalLayout {
-            padding: 32px;
-            spacing: 12px;
-            alignment: start;
-            Text { text: Tr.app-name; font-size: 28px; color: #e8d9a8; }
-            if root.needs-setup: Button { text: Tr.needs-setup; primary: true; clicked => { root.open-onboarding(); } }
-            // Inside a ScrollView wrapped text measures its real height (device-checked; the
-            // one-line bug of lock.slint does not apply), so no stretch workaround here.
-            Text { text: root.region; font-size: 22px; color: white; wrap: word-wrap; }
-            Text { text: root.source; font-size: 16px; color: #a8c4b8; wrap: word-wrap; }
-            for row in root.times: HorizontalLayout {
-                Text {
-                    text: row.name;
-                    font-size: 22px;
-                    font-weight: row.next ? 800 : 400;
-                    color: row.next ? #e8d9a8 : white;
-                }
-                Text {
-                    text: row.time;
-                    font-size: 22px;
-                    font-weight: row.next ? 800 : 400;
-                    color: row.next ? #e8d9a8 : white;
-                    horizontal-alignment: right;
+    property <bool> stacked: 1rem > Size.stack-rem || page.content-width < Size.stack-width;
+    property <int> digits: root.countdown-s >= 36000 ? 6 : 5;
+    page := Page {
+        if root.state == HomeState.no-location: VerticalLayout {
+            spacing: Space.s2;
+            Text {
+                text: Tr.waiting-location;
+                font-size: Type.headline * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.foreground;
+                wrap: word-wrap;
+            }
+            Text {
+                text: Tr.allow-location;
+                font-size: Type.body * 1rem;
+                line-height-factor: Type.lh-body;
+                color: Theme.muted-foreground;
+                wrap: word-wrap;
+            }
+        }
+        if root.state != HomeState.no-location: Text {
+            text: root.place;
+            font-size: Type.caption * 1rem;
+            color: Theme.muted-foreground;
+            wrap: word-wrap;
+        }
+        if root.needs-setup: Banner {
+            tone: BannerTone.warning;
+            text: Tr.needs-setup;
+            clickable: true;
+            clicked => { root.open-onboarding(); }
+        }
+        if root.state == HomeState.loading: Text {
+            text: Tr.loading-schedule;
+            font-size: Type.body * 1rem;
+            color: Theme.muted-foreground;
+            wrap: word-wrap;
+        }
+        if root.state == HomeState.ready && root.countdown-s >= 0: VerticalLayout {
+            spacing: Space.s2;
+            Text {
+                text: root.next-line;
+                font-size: Type.title * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.accent;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                Countdown {
+                    seconds: root.countdown-s;
+                    // Capped so the digits fit one line even at 200 % font size.
+                    size: min(Type.display * 1rem, page.content-width / (root.digits * Size.digit-advance + 2 * Size.colon-advance));
+                    a11y: root.countdown-a11y;
                 }
             }
-            Text { text: root.next-line; font-size: 20px; color: white; wrap: word-wrap; }
-            Text { text: root.lock-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; }
-            Text { text: root.phase-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; }
-            Text { text: root.confirmation; font-size: 18px; color: #f2c48d; wrap: word-wrap; }
-            Button { text: Tr.history; clicked => { root.open-history(); } }
-            Button { text: Tr.settings; clicked => { root.open-settings(); } }
-            Button { text: Tr.permissions; clicked => { root.open-onboarding(); } }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Space.s2;
+                VerticalLayout {
+                    alignment: center;
+                    StatusBadge {
+                        size: Size.badge-small * (1rem / Size.rem-base);
+                        kind: root.phase == Phase.locked ? BadgeKind.locked
+                            : root.phase == Phase.uzur ? BadgeKind.uzur : BadgeKind.unlocked;
+                    }
+                }
+                Text {
+                    text: root.phase-label;
+                    font-size: Type.caption * 1rem;
+                    font-weight: Type.semibold;
+                    color: Theme.muted-foreground;
+                    vertical-alignment: center;
+                }
+            }
+            if root.lock-line != "" && (root.lock-in-s < 0 || root.stacked): Text {
+                text: root.lock-line;
+                font-size: Type.caption * 1rem;
+                font-weight: root.phase == Phase.soon ? Type.semibold : Type.regular;
+                color: root.phase == Phase.soon ? Theme.accent : Theme.muted-foreground;
+                wrap: word-wrap;
+            }
+            if root.lock-in-s >= 0: HorizontalLayout {
+                alignment: start;
+                spacing: Space.s1;
+                if !root.stacked: Text {
+                    text: root.lock-line;
+                    font-size: Type.caption * 1rem;
+                    font-weight: root.phase == Phase.soon ? Type.semibold : Type.regular;
+                    color: root.phase == Phase.soon ? Theme.accent : Theme.muted-foreground;
+                }
+                Countdown {
+                    seconds: root.lock-in-s;
+                    size: Type.caption * 1rem;
+                    weight: root.phase == Phase.soon ? Type.semibold : Type.regular;
+                    ink: root.phase == Phase.soon ? Theme.accent : Theme.muted-foreground;
+                }
+            }
+            if root.confirmation != "": HorizontalLayout {
+                spacing: Space.s2;
+                VerticalLayout {
+                    alignment: start;
+                    Icon { kind: IconKind.check; size: Size.icon-sm * (1rem / Size.rem-base); color: Theme.success; }
+                }
+                Text {
+                    text: root.confirmation;
+                    font-size: Type.caption * 1rem;
+                    color: Theme.success;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        if root.state == HomeState.ready: DayLine {
+            times: root.times;
+            now-index: root.now-index;
+        }
+        VerticalLayout {
+            padding-top: Space.s2;
+            SectionGroup {
+                ListRow {
+                    title: Tr.history;
+                    chevron: true;
+                    clickable: true;
+                    clicked => { root.open-history(); }
+                }
+                ListRow {
+                    title: Tr.settings;
+                    chevron: true;
+                    clickable: true;
+                    divider-above: true;
+                    clicked => { root.open-settings(); }
+                }
+            }
         }
     }
 }

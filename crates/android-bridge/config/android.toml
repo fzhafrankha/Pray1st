@@ -11,6 +11,8 @@ confirm_secs = 6
 lead_step_minutes = 5
 # History screen: how many days (newest first) are listed.
 history_days = 30
+# Home marks the lock line (colour and weight) from this many minutes before the lock starts.
+lock_soon_mins = 10
 
 [schedule]
 # A schedule URL whose background fetch failed is not retried before this many minutes

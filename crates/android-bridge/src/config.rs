@@ -18,6 +18,7 @@ pub struct UiConfig {
     pub confirm_secs: i64,
     pub lead_step_minutes: u32,
     pub history_days: u32,
+    pub lock_soon_mins: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -71,6 +72,9 @@ impl AndroidConfig {
         }
         if c.ui.history_days == 0 {
             return Err(ConfigError::Invalid("ui.history_days harus > 0".into()));
+        }
+        if c.ui.lock_soon_mins <= 0 {
+            return Err(ConfigError::Invalid("ui.lock_soon_mins harus > 0".into()));
         }
         if c.schedule.retry_failed_after_mins <= 0 {
             return Err(ConfigError::Invalid(
@@ -154,6 +158,9 @@ mod tests {
         assert!(AndroidConfig::from_toml_str(&bad).is_err());
         let bad =
             include_str!("../config/android.toml").replace("history_days = 30", "history_days = 0");
+        assert!(AndroidConfig::from_toml_str(&bad).is_err());
+        let bad = include_str!("../config/android.toml")
+            .replace("lock_soon_mins = 10", "lock_soon_mins = 0");
         assert!(AndroidConfig::from_toml_str(&bad).is_err());
         let bad = include_str!("../config/android.toml")
             .replace("jump_margin_secs = 30", "jump_margin_secs = 0");

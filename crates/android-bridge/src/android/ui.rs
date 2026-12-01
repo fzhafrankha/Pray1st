@@ -9,11 +9,12 @@ use slint::{ComponentHandle, Model, Timer, TimerMode};
 
 use super::{PROMPT_ANSWER, shell};
 use crate::app::{App, app};
-use crate::history;
+use crate::history::{self, CellKind as Ck};
 use crate::i18n::{K, Loc, device_loc};
-use crate::onboarding::{self, Action, Answer, FirstRun, Popup, Progress};
+use crate::onboarding::{self, Action, Answer, FirstRun, Popup, Progress, StepRow};
 use crate::settings_view::{self, LANGUAGES, OWN_PACKAGE};
 use crate::view::{self, BackAction, back_action, home_view, lock_view, screen_for};
+use crate::{proof, view::HomeState as Hs, view::Phase as Ph};
 
 use prayer_core::{Language, LockPhase, SettingsError};
 
@@ -49,8 +50,14 @@ fn sync_settings(ui: &AppWindow, a: &App, installed: &[(String, String)]) {
         ui.set_apps(slint::ModelRc::new(slint::VecModel::from(rows)));
     } else {
         log::error!("settings sync failed");
-        ui.set_settings_message(loc.t(K::SettingsLoadFailed).into());
+        set_settings_message(ui, loc, Some(K::SettingsLoadFailed));
     }
+}
+
+/// The Settings banner (`None` hides it); a refusal during a lock is information, the rest errors.
+fn set_settings_message(ui: &AppWindow, loc: Loc, k: Option<K>) {
+    ui.set_settings_message(k.map_or("", |k| loc.t(k)).into());
+    ui.set_settings_message_error(k.is_some_and(|k| k != K::SettingsLocked));
 }
 
 /// After a settings change: one status tick on success, show the message on failure,
@@ -64,10 +71,10 @@ fn finish_change(
 ) {
     match r {
         Ok(()) => {
-            ui.set_settings_message("".into());
+            set_settings_message(ui, a.loc(), None);
             shell::tick(android);
         }
-        Err(e) => ui.set_settings_message(a.loc().t(settings_view::settings_message(&e)).into()),
+        Err(e) => set_settings_message(ui, a.loc(), Some(settings_view::settings_message(&e))),
     }
     sync_settings(ui, a, installed);
 }
@@ -80,14 +87,8 @@ fn sync_history(ui: &AppWindow, a: &App) {
     let r = history::load_history(&mut a.engine(), a.now(), a.cfg.ui.history_days, &dir, loc);
     match r {
         Ok(days) => {
-            ui.set_history_message(
-                if days.is_empty() {
-                    loc.t(K::NoHistory)
-                } else {
-                    ""
-                }
-                .into(),
-            );
+            // An empty history has its own screen state (no error banner).
+            ui.set_history_message("".into());
             let rows: Vec<HistoryDayUi> = days
                 .into_iter()
                 .map(|d| {
@@ -98,7 +99,15 @@ fn sync_history(ui: &AppWindow, a: &App) {
                             let thumb = c.thumb.and_then(|p| slint::Image::load_from_path(&p).ok());
                             HistoryCellUi {
                                 prayer: c.prayer.into(),
-                                status: c.status.into(),
+                                kind: match c.kind {
+                                    Ck::OnTime => CellKind::OnTime,
+                                    Ck::Jamak => CellKind::Jamak,
+                                    Ck::Uzur => CellKind::Uzur,
+                                    Ck::Missed => CellKind::Missed,
+                                    Ck::NotYet => CellKind::NotYet,
+                                    Ck::Before => CellKind::Before,
+                                },
+                                label: c.label.into(),
                                 has_thumb: thumb.is_some(),
                                 thumb: thumb.unwrap_or_default(),
                             }
@@ -124,23 +133,46 @@ fn sync_history(ui: &AppWindow, a: &App) {
 /// device admin], exact alarms allowed, Xiaomi pop-up)`.
 type Perms = ([bool; 6], bool, Popup);
 
-/// Shows the permission state (Home banner and onboarding rows).
-fn sync_permissions(ui: &AppWindow, &(state, exact_ok, popup): &Perms, loc: Loc) {
-    ui.set_needs_setup(onboarding::needs_attention(&state, popup));
-    let rows: Vec<StepUi> = onboarding::screen_rows(&state, exact_ok, popup, loc)
-        .into_iter()
+fn step_models(rows: Vec<StepRow>, primary: Option<&str>) -> Vec<StepUi> {
+    rows.into_iter()
         .map(|r| StepUi {
             key: r.key.into(),
             title: r.title.into(),
             body: r.body.into(),
             done: r.done,
             button: r.button.into(),
+            summary: r.summary.into(),
+            required: r.required,
+            primary: Some(r.key) == primary,
         })
-        .collect();
-    // Unchanged (most ticks): keep the model, so a row being pressed is not rebuilt under it.
-    if !ui.get_steps().iter().eq(rows.iter().cloned()) {
-        ui.set_steps(slint::ModelRc::new(slint::VecModel::from(rows)));
+        .collect()
+}
+
+/// Unchanged (most ticks): keep the model, so a row being pressed is not rebuilt under it.
+fn set_if_changed(
+    current: slint::ModelRc<StepUi>,
+    rows: Vec<StepUi>,
+    set: impl FnOnce(slint::ModelRc<StepUi>),
+) {
+    if !current.iter().eq(rows.iter().cloned()) {
+        set(slint::ModelRc::new(slint::VecModel::from(rows)));
     }
+}
+
+/// Shows the permission state (Home banner, Settings row, App permissions screen).
+fn sync_permissions(ui: &AppWindow, &(state, exact_ok, popup): &Perms, loc: Loc) {
+    ui.set_needs_setup(onboarding::needs_attention(&state, popup));
+    let (required, recommended) = onboarding::screen_sections(&state, exact_ok, popup, loc);
+    ui.set_all_permissions_done(required.iter().chain(&recommended).all(|r| r.done));
+    let primary = required.iter().find(|r| !r.done).map(|r| r.key);
+    let required = step_models(required, primary);
+    let recommended = step_models(recommended, primary);
+    set_if_changed(ui.get_steps_required(), required, |m| {
+        ui.set_steps_required(m)
+    });
+    set_if_changed(ui.get_steps_recommended(), recommended, |m| {
+        ui.set_steps_recommended(m)
+    });
 }
 
 fn to_slint(s: view::Screen) -> Screen {
@@ -166,7 +198,6 @@ fn from_slint(s: Screen) -> view::Screen {
 /// Static labels and the language choice in `loc`'s language (R1).
 fn apply_labels(ui: &AppWindow, a: &App, loc: Loc) {
     let tr = ui.global::<Tr>();
-    tr.set_app_name(loc.t(K::AppName).into());
     tr.set_needs_setup(loc.t(K::NeedsSetup).into());
     tr.set_history(loc.t(K::History).into());
     tr.set_settings(loc.t(K::Settings).into());
@@ -175,10 +206,35 @@ fn apply_labels(ui: &AppWindow, a: &App, loc: Loc) {
     tr.set_done(loc.t(K::Done).into());
     tr.set_open_app_info(loc.t(K::OpenAppInfo).into());
     tr.set_take_photo(loc.t(K::TakePhoto).into());
+    tr.set_self_choice(loc.t(K::SelfChoice).into());
+    tr.set_waiting_location(loc.t(K::WaitingLocation).into());
+    tr.set_allow_location(loc.t(K::AllowLocation).into());
+    tr.set_loading_schedule(loc.t(K::LoadingSchedule).into());
     tr.set_lead_header(loc.t(K::LeadHeader).into());
     tr.set_uzur_mode(loc.t(K::UzurMode).into());
+    tr.set_uzur_help(loc.t(K::UzurHelp).into());
     tr.set_locked_apps(loc.t(K::LockedApps).into());
     tr.set_language_header(loc.t(K::LanguageHeader).into());
+    tr.set_settings_locked(loc.t(K::SettingsLocked).into());
+    tr.set_decrease(loc.t(K::Decrease).into());
+    tr.set_increase(loc.t(K::Increase).into());
+    tr.set_perms_complete(loc.t(K::PermsComplete).into());
+    tr.set_perms_needed(loc.t(K::PermsNeeded).into());
+    tr.set_perms_required(loc.t(K::PermsRequired).into());
+    tr.set_perms_recommended(loc.t(K::PermsRecommended).into());
+    tr.set_all_permissions_done(loc.t(K::AllPermissionsDone).into());
+    tr.set_no_history(loc.t(K::NoHistory).into());
+    tr.set_history_empty_body(loc.t(K::HistoryEmptyBody).into());
+    tr.set_on_time(loc.t(K::OnTime).into());
+    tr.set_jamak(loc.t(K::Jamak).into());
+    tr.set_uzur(loc.t(K::Uzur).into());
+    tr.set_missed(loc.t(K::Missed).into());
+    tr.set_not_yet(loc.t(K::NotYet).into());
+    tr.set_prayer_names(strings(
+        prayer_core::Prayer::ALL
+            .iter()
+            .map(|&p| loc.prayer(p).to_string()),
+    ));
     tr.set_languages(strings(
         LANGUAGES.iter().map(|&(_, k)| loc.t(k).to_string()),
     ));
@@ -241,6 +297,11 @@ fn drive_first_run(
     }
 }
 
+/// Seconds for a Slint countdown; -1 hides it.
+fn secs_or_none(s: Option<i64>) -> i32 {
+    s.map_or(-1, |s| i32::try_from(s).unwrap_or(i32::MAX))
+}
+
 /// Keeps the last screen when the snapshot fails.
 fn refresh(ui: &AppWindow, a: &App, requested: view::Screen) {
     let now = a.now();
@@ -250,22 +311,43 @@ fn refresh(ui: &AppWindow, a: &App, requested: view::Screen) {
         Ok(s) => s,
         Err(e) => return log::error!("snapshot failed: {e}"),
     };
-    let h = home_view(&snap, now, loc);
-    ui.set_region(h.region.into());
-    ui.set_source(h.source.into());
+    let soon = chrono::Duration::minutes(a.cfg.ui.lock_soon_mins);
+    let h = home_view(&snap, now, a.uzur(), soon, loc);
+    ui.set_home_state(match h.state {
+        Hs::NoLocation => HomeState::NoLocation,
+        Hs::Loading => HomeState::Loading,
+        Hs::Ready => HomeState::Ready,
+    });
+    ui.set_place(h.place.into());
     let rows: Vec<PrayerRow> = h
-        .times
+        .rows
         .into_iter()
-        .map(|(name, time, next)| PrayerRow {
-            name: name.into(),
-            time: time.into(),
-            next,
+        .map(|r| PrayerRow {
+            name: r.name.into(),
+            time: r.time.into(),
+            passed: r.passed,
+            next: r.next,
+            a11y: r.a11y.into(),
         })
         .collect();
-    ui.set_times(slint::ModelRc::new(slint::VecModel::from(rows)));
+    // Unchanged (all but five times a day): keep the model.
+    if !ui.get_times().iter().eq(rows.iter().cloned()) {
+        ui.set_times(slint::ModelRc::new(slint::VecModel::from(rows)));
+    }
+    ui.set_now_index(h.now_index as i32);
     ui.set_next_line(h.next_line.into());
+    ui.set_countdown_s(secs_or_none(h.countdown_s));
+    ui.set_countdown_a11y(h.countdown_a11y.into());
     ui.set_lock_line(h.lock_line.into());
-    ui.set_phase_line(h.phase_line.into());
+    ui.set_lock_in_s(secs_or_none(h.lock_in_s));
+    ui.set_phase(match h.phase {
+        Ph::Free => Phase::Free,
+        Ph::Soon => Phase::Soon,
+        Ph::Locked => Phase::Locked,
+        Ph::Uzur => Phase::Uzur,
+        Ph::NoLock => Phase::NoLock,
+    });
+    ui.set_phase_label(h.phase_label.into());
     ui.set_confirmation(a.home_confirmation(loc, now).into());
     ui.set_editable(matches!(snap.phase, LockPhase::Free));
     ui.set_screen(to_slint(screen_for(&snap.phase, requested)));
@@ -273,9 +355,13 @@ fn refresh(ui: &AppWindow, a: &App, requested: view::Screen) {
         Some(v) => {
             ui.set_lock_title(v.title.into());
             ui.set_lock_subtitle(v.subtitle.into());
+            ui.set_until_start_s(secs_or_none(v.until_start_s));
             ui.set_proof_enabled(v.proof_enabled);
+            ui.set_proof_opens_at(v.proof_opens_at.into());
             ui.set_jamak_label(v.jamak_label.unwrap_or_default().into());
-            ui.set_message(a.proof_message(loc, now).into());
+            let note = a.proof_message(now);
+            ui.set_message(note.map_or("", |k| loc.t(k)).into());
+            ui.set_message_error(note.is_some_and(proof::is_error));
         }
         None => {
             a.clear_proof_state();
@@ -305,7 +391,10 @@ fn android_main(android: slint::android::AndroidApp) {
     let timer = Timer::default();
     shell::sync_device(&android);
     match app() {
-        None => ui.set_region(device_loc(Language::System).t(K::NoApp).into()),
+        None => {
+            ui.set_home_state(HomeState::Loading);
+            ui.set_place(device_loc(Language::System).t(K::NoApp).into());
+        }
         Some(a) => {
             let installed: Rc<RefCell<Vec<(String, String)>>> = Rc::default();
             let requested = Rc::new(Cell::new(view::Screen::Home));
@@ -401,17 +490,23 @@ fn android_main(android: slint::android::AndroidApp) {
                     }
                 },
             );
+            // Where App permissions was opened from: Back returns there.
+            let opened_from = Rc::new(Cell::new(view::Screen::Home));
             let (nav_weak, nav_req, nav_first) = (ui.as_weak(), requested.clone(), first);
-            let (nav_apps, nav_android) = (installed.clone(), android.clone());
+            let (nav_apps, nav_android, nav_from) =
+                (installed.clone(), android.clone(), opened_from.clone());
             ui.on_navigate(move |s| {
+                if s == Screen::Onboarding {
+                    nav_from.set(nav_req.get());
+                }
                 nav_req.set(from_slint(s));
                 if let Some(ui) = nav_weak.upgrade() {
                     if s == Screen::Settings {
-                        ui.set_settings_message("".into());
+                        set_settings_message(&ui, a.loc(), None);
                         match shell::installed_apps(&nav_android) {
                             Ok(list) => *nav_apps.borrow_mut() = list,
                             Err(_) => {
-                                ui.set_settings_message(a.loc().t(K::SettingsLoadFailed).into())
+                                set_settings_message(&ui, a.loc(), Some(K::SettingsLoadFailed))
                             }
                         }
                         sync_settings(&ui, a, &nav_apps.borrow());
@@ -419,7 +514,8 @@ fn android_main(android: slint::android::AndroidApp) {
                     if s == Screen::History {
                         sync_history(&ui, a);
                     }
-                    let perms = if matches!(s, Screen::Home | Screen::Onboarding) {
+                    let perms = if matches!(s, Screen::Home | Screen::Onboarding | Screen::Settings)
+                    {
                         shell::permission_state(&nav_android)
                     } else {
                         None
@@ -448,7 +544,7 @@ fn android_main(android: slint::android::AndroidApp) {
             let (weak, apps, droid) = (ui.as_weak(), installed.clone(), android.clone());
             ui.on_set_uzur(move |on| {
                 let Some(ui) = weak.upgrade() else { return };
-                let r = a.engine().set_uzur(on, a.now());
+                let r = a.set_uzur(on, a.now());
                 finish_change(&ui, a, &droid, &apps.borrow(), r);
             });
             let (weak, apps, droid) = (ui.as_weak(), installed.clone(), android.clone());
@@ -490,11 +586,11 @@ fn android_main(android: slint::android::AndroidApp) {
                 let Some(ui) = weak.upgrade() else {
                     return false;
                 };
-                match back_action(from_slint(ui.get_screen())) {
+                match back_action(from_slint(ui.get_screen()), opened_from.get()) {
                     BackAction::Consume => true,
-                    BackAction::GoHome => {
-                        requested.set(view::Screen::Home);
-                        refresh(&ui, a, view::Screen::Home);
+                    BackAction::GoTo(s) => {
+                        // Same path as a tap (re-syncs Settings, permissions).
+                        ui.invoke_navigate(to_slint(s));
                         true
                     }
                     BackAction::Default => false,

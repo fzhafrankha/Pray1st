@@ -1,9 +1,11 @@
 import { Tr } from "tr.slint";
-import { Button, Switch, ScrollView } from "std-widgets.slint";
+import { Theme, Space, Size, Type } from "theme.slint";
+import { Banner, BannerTone, BadgeKind, ListRow, Page, SectionGroup, Segmented, StatusBadge, Stepper, Switch, TopBar } from "components.slint";
 
 export struct AppRowUi { pkg: string, label: string, note: string, toggle: bool, fixed: bool }
 
-// Settings: lock lead minutes per prayer, uzur mode, per-app lock list. One scrolling column.
+// Settings: language, lock lead minutes per prayer, uzur mode, per-app lock list, and the
+// App permissions row. Controls apply at once (no save button).
 export component SettingsScreen inherits Rectangle {
     in property <[string]> lead-names;
     in property <[string]> lead-values;
@@ -11,61 +13,162 @@ export component SettingsScreen inherits Rectangle {
     in property <bool> editable;
     in property <[AppRowUi]> apps;
     in property <string> settings-message;
+    in property <bool> settings-message-error;
     // Index into Tr.languages of the stored choice.
     in property <int> language;
+    in property <bool> needs-setup;
     callback lead-step(int, int);
     callback set-uzur(bool);
     callback set-app-locked(string, bool);
     callback set-language(int);
+    callback open-onboarding();
     callback back();
-    background: #0f2a22;
-    ScrollView {
+    property <bool> stacked: 1rem > Size.stack-rem || page.content-width < Size.stack-width;
+    page := Page {
+        TopBar {
+            title: Tr.settings;
+            back => { root.back(); }
+        }
+        if !root.editable: Banner {
+            tone: BannerTone.info;
+            text: Tr.settings-locked;
+        }
+        if root.settings-message != "": Banner {
+            tone: root.settings-message-error ? BannerTone.error : BannerTone.info;
+            text: root.settings-message;
+        }
         VerticalLayout {
-            padding: 24px;
-            spacing: 10px;
-            HorizontalLayout {
-                spacing: 12px;
-                Button { text: Tr.back; clicked => { root.back(); } }
-                Text { text: Tr.settings; font-size: 26px; color: #e8d9a8; vertical-alignment: center; }
+            spacing: Space.s2;
+            Text {
+                text: Tr.language-header;
+                font-size: Type.label * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.muted-foreground;
+                wrap: word-wrap;
             }
-            // Slint 1.19.1 on Android measures wrapped text as one line (see lock.slint).
-            Text { text: root.settings-message; font-size: 16px; color: #f2c48d; wrap: word-wrap; vertical-stretch: 0.3; }
-            Text { text: Tr.language-header; font-size: 18px; color: #a8c4b8; }
-            for name[i] in Tr.languages: Button {
-                text: name;
-                primary: i == root.language;
-                clicked => { root.set-language(i); }
+            // Not limited during a lock (as before).
+            Segmented {
+                options: Tr.languages;
+                selected: root.language;
+                stacked: root.stacked;
+                select(i) => { root.set-language(i); }
             }
-            Text { text: Tr.lead-header; font-size: 18px; color: #a8c4b8; }
-            for name[i] in root.lead-names: HorizontalLayout {
-                spacing: 12px;
-                Text { text: name; font-size: 20px; color: white; vertical-alignment: center; horizontal-stretch: 1; }
-                Button { text: "−"; enabled: root.editable; clicked => { root.lead-step(i, -1); } }
-                Text { text: root.lead-values[i]; font-size: 20px; color: #e8d9a8; vertical-alignment: center; horizontal-alignment: center; min-width: 80px; }
-                Button { text: "+"; enabled: root.editable; clicked => { root.lead-step(i, 1); } }
-            }
-            HorizontalLayout {
-                spacing: 12px;
-                Text { text: Tr.uzur-mode; font-size: 20px; color: white; vertical-alignment: center; horizontal-stretch: 1; }
-                // Turning it off stays possible whatever the phase.
-                Switch {
-                    checked: root.uzur;
-                    enabled: root.editable || root.uzur;
-                    toggled => { root.set-uzur(self.checked); }
+        }
+        SectionGroup {
+            title: Tr.lead-header;
+            for name[i] in root.lead-names: Rectangle {
+                if i > 0: Rectangle {
+                    y: 0;
+                    height: 1px;
+                    background: Theme.divider;
                 }
-            }
-            Text { text: Tr.locked-apps; font-size: 18px; color: #a8c4b8; }
-            for row in root.apps: HorizontalLayout {
-                spacing: 12px;
                 VerticalLayout {
-                    horizontal-stretch: 1;
-                    Text { text: row.label; font-size: 20px; color: white; overflow: elide; }
-                    Text { text: row.note; font-size: 14px; color: #a8c4b8; overflow: elide; }
+                    min-height: Size.row-min-height;
+                    if !root.stacked: HorizontalLayout {
+                        padding-left: Space.s4;
+                        padding-right: Space.s3;
+                        padding-top: Space.s2;
+                        padding-bottom: Space.s2;
+                        spacing: Space.s3;
+                        Text {
+                            text: name;
+                            font-size: Type.body-lg * 1rem;
+                            color: Theme.foreground;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            wrap: word-wrap;
+                        }
+                        Stepper {
+                            label: name;
+                            value-text: root.lead-values[i];
+                            enabled: root.editable;
+                            step(d) => { root.lead-step(i, d); }
+                        }
+                    }
+                    if root.stacked: VerticalLayout {
+                        padding-left: Space.s4;
+                        padding-right: Space.s4;
+                        padding-top: Space.s3;
+                        padding-bottom: Space.s3;
+                        spacing: Space.s2;
+                        Text {
+                            text: name;
+                            font-size: Type.body-lg * 1rem;
+                            color: Theme.foreground;
+                            wrap: word-wrap;
+                        }
+                        Stepper {
+                            label: name;
+                            value-text: root.lead-values[i];
+                            enabled: root.editable;
+                            step(d) => { root.lead-step(i, d); }
+                        }
+                    }
                 }
-                Switch {
-                    checked: row.toggle;
-                    enabled: root.editable && !row.fixed;
-                    toggled => { root.set-app-locked(row.pkg, self.checked); }
+            }
+        }
+        SectionGroup {
+            ListRow {
+                title: Tr.uzur-mode;
+                subtitle: Tr.uzur-help;
+                // Turning it off stays possible whatever the phase.
+                clickable: root.editable || root.uzur;
+                enabled: root.editable || root.uzur;
+                clicked => { root.set-uzur(!root.uzur); }
+                VerticalLayout {
+                    alignment: center;
+                    Switch {
+                        label: Tr.uzur-mode;
+                        checked: root.uzur;
+                        enabled: root.editable || root.uzur;
+                        toggled(on) => { root.set-uzur(on); }
+                    }
+                }
+            }
+        }
+        SectionGroup {
+            title: Tr.locked-apps;
+            for row[i] in root.apps: ListRow {
+                title: row.label;
+                subtitle: row.note;
+                divider-above: i > 0;
+                clickable: root.editable && !row.fixed;
+                clicked => { root.set-app-locked(row.pkg, !row.toggle); }
+                VerticalLayout {
+                    alignment: center;
+                    Switch {
+                        label: row.label + ", " + row.note;
+                        checked: row.toggle;
+                        enabled: root.editable && !row.fixed;
+                        toggled(on) => { root.set-app-locked(row.pkg, on); }
+                    }
+                }
+            }
+        }
+        SectionGroup {
+            ListRow {
+                title: Tr.permissions;
+                // Large text: the status moves under the title (no room beside it).
+                subtitle: root.stacked ? (root.needs-setup ? Tr.perms-needed : Tr.perms-complete) : "";
+                chevron: true;
+                clickable: true;
+                a11y-label: Tr.permissions + ", " + (root.needs-setup ? Tr.perms-needed : Tr.perms-complete);
+                clicked => { root.open-onboarding(); }
+                if !root.stacked: HorizontalLayout {
+                    spacing: Space.s2;
+                    VerticalLayout {
+                        alignment: center;
+                        StatusBadge {
+                            size: Size.badge-small * (1rem / Size.rem-base);
+                            kind: root.needs-setup ? BadgeKind.needed : BadgeKind.done;
+                        }
+                    }
+                    Text {
+                        text: root.needs-setup ? Tr.perms-needed : Tr.perms-complete;
+                        font-size: Type.caption * 1rem;
+                        color: Theme.muted-foreground;
+                        vertical-alignment: center;
+                    }
                 }
             }
         }

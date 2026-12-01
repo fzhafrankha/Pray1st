@@ -1,43 +1,131 @@
 import { Tr } from "tr.slint";
-import { Button, ScrollView } from "std-widgets.slint";
+import { Theme, Space, Size, Type } from "theme.slint";
+import { BadgeKind, Button, ButtonKind, Icon, IconKind, Page, SectionGroup, StatusBadge, TopBar } from "components.slint";
 
-export struct StepUi { key: string, title: string, body: string, done: bool, button: string }
+// `primary`: the first required step not done yet (one primary button per screen).
+export struct StepUi { key: string, title: string, body: string, done: bool, button: string, summary: string, required: bool, primary: bool }
 
-// Permission onboarding: one row per permission, each explanation above its button (the
-// accessibility row is the prominent disclosure shown before the system settings open).
+component StepBlock inherits Rectangle {
+    in property <StepUi> step;
+    // Large text: the status goes under the title instead of beside it.
+    in property <bool> stacked;
+    in property <bool> divider-above;
+    callback request(string);
+    property <length> indent: Size.badge + Space.s3;
+    if root.divider-above: Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.divider;
+    }
+    VerticalLayout {
+        padding: Space.s4;
+        spacing: Space.s2;
+        HorizontalLayout {
+            spacing: Space.s3;
+            VerticalLayout {
+                alignment: start;
+                StatusBadge {
+                    kind: root.step.done ? BadgeKind.done : root.step.required ? BadgeKind.needed : BadgeKind.not-yet;
+                }
+            }
+            Text {
+                text: root.step.title;
+                font-size: Type.body-lg * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.foreground;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+            if !root.stacked && (root.step.done || root.step.required): Text {
+                text: root.step.done ? Tr.done : Tr.perms-needed;
+                font-size: Type.caption * 1rem;
+                color: root.step.done ? Theme.success : Theme.warning;
+                vertical-alignment: center;
+            }
+        }
+        VerticalLayout {
+            padding-left: root.indent;
+            spacing: Space.s3;
+            if root.stacked && (root.step.done || root.step.required): Text {
+                text: root.step.done ? Tr.done : Tr.perms-needed;
+                font-size: Type.caption * 1rem;
+                color: root.step.done ? Theme.success : Theme.warning;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.step.summary;
+                font-size: Type.caption * 1rem;
+                line-height-factor: Type.lh-body;
+                color: Theme.muted-foreground;
+                wrap: word-wrap;
+            }
+            // The full text stays before its button: the accessibility row is the prominent
+            // disclosure shown before the system settings open.
+            if !root.step.done: Text {
+                text: root.step.body;
+                font-size: Type.body * 1rem;
+                line-height-factor: Type.lh-body;
+                color: Theme.foreground;
+                wrap: word-wrap;
+            }
+            if !root.step.done: Button {
+                kind: root.step.primary ? ButtonKind.primary : ButtonKind.secondary;
+                text: root.step.button;
+                clicked => { root.request(root.step.key); }
+            }
+            // Android 13+ greys out the accessibility switch of a sideloaded APK until
+            // "Allow restricted settings" is chosen in App info.
+            if !root.step.done && root.step.key == "accessibility": Button {
+                text: Tr.open-app-info;
+                clicked => { root.request("app_info"); }
+            }
+        }
+    }
+}
+
+// App permissions: required steps first, then recommended ones.
 export component OnboardingScreen inherits Rectangle {
-    in property <[StepUi]> steps;
+    in property <[StepUi]> steps-required;
+    in property <[StepUi]> steps-recommended;
     callback request(string);
     callback back();
-    background: #0f2a22;
-    ScrollView {
-        VerticalLayout {
-            padding: 24px;
-            spacing: 18px;
-            alignment: start;
-            HorizontalLayout {
-                spacing: 12px;
-                Button { text: Tr.back; clicked => { root.back(); } }
-                Text { text: Tr.permissions; font-size: 26px; color: #e8d9a8; vertical-alignment: center; }
+    in property <bool> all-done;
+    property <bool> stacked: 1rem > Size.stack-rem || page.content-width < Size.stack-width;
+    page := Page {
+        TopBar {
+            title: Tr.permissions;
+            back => { root.back(); }
+        }
+        if root.all-done: HorizontalLayout {
+            spacing: Space.s2;
+            VerticalLayout {
+                alignment: center;
+                Icon { kind: IconKind.check; size: Size.icon-sm * (1rem / Size.rem-base); color: Theme.success; }
             }
-            for step in root.steps: VerticalLayout {
-                spacing: 8px;
-                HorizontalLayout {
-                    spacing: 12px;
-                    Text { text: step.title; font-size: 20px; color: white; horizontal-stretch: 1; overflow: elide; }
-                    if step.done: Text { text: Tr.done; font-size: 16px; color: #8fd19e; vertical-alignment: center; }
-                }
-                // Wraps correctly here (device-checked), unlike lock.slint's layout.
-                Text {
-                    text: step.body;
-                    font-size: 16px;
-                    color: #a8c4b8;
-                    wrap: word-wrap;
-                }
-                if !step.done: Button { text: step.button; clicked => { root.request(step.key); } }
-                // Android 13+ greys out the accessibility switch of a sideloaded APK until
-                // "Allow restricted settings" is chosen in App info.
-                if !step.done && step.key == "accessibility": Button { text: Tr.open-app-info; clicked => { root.request("app_info"); } }
+            Text {
+                text: Tr.all-permissions-done;
+                font-size: Type.caption * 1rem;
+                color: Theme.success;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
+        SectionGroup {
+            title: Tr.perms-required;
+            for step[i] in root.steps-required: StepBlock {
+                step: step;
+                stacked: root.stacked;
+                divider-above: i > 0;
+                request(key) => { root.request(key); }
+            }
+        }
+        SectionGroup {
+            title: Tr.perms-recommended;
+            for step[i] in root.steps-recommended: StepBlock {
+                step: step;
+                stacked: root.stacked;
+                divider-above: i > 0;
+                request(key) => { root.request(key); }
             }
         }
     }

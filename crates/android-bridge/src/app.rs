@@ -32,6 +32,8 @@ pub struct App {
     last_refresh: Mutex<Option<DateTime<Utc>>>,
     /// Stored language choice, cached so the per-second UI tick needs no store read.
     language: Mutex<Language>,
+    /// Stored uzur mode, cached for the same reason (Home badge).
+    uzur: Mutex<bool>,
 }
 
 /// A panic while holding a lock must not brick the app: recover the guard.
@@ -55,7 +57,9 @@ impl App {
             kind: DeviceKind::Primary,
         };
         let mut engine = Engine::new(core_cfg.clone(), store, http, device);
-        let language = engine.settings().map_or(Language::System, |s| s.language);
+        let stored = engine.settings();
+        let language = stored.as_ref().map_or(Language::System, |s| s.language);
+        let uzur = stored.is_ok_and(|s| s.uzur);
         let grace = Duration::seconds(core_cfg.apps.photo_capture_grace_secs);
         let started = proof::restore_marker(&files.join("capture"), now, grace);
         if let Some(at) = started {
@@ -72,6 +76,7 @@ impl App {
             accepted_at: Mutex::new(None),
             last_refresh: Mutex::new(None),
             language: Mutex::new(language),
+            uzur: Mutex::new(uzur),
         })
     }
 
@@ -91,6 +96,16 @@ impl App {
     pub fn set_language(&self, l: Language, now: DateTime<Utc>) -> Result<(), SettingsError> {
         self.engine().set_language(l, now)?;
         *lock(&self.language) = l;
+        Ok(())
+    }
+
+    pub fn uzur(&self) -> bool {
+        *lock(&self.uzur)
+    }
+
+    pub fn set_uzur(&self, on: bool, now: DateTime<Utc>) -> Result<(), SettingsError> {
+        self.engine().set_uzur(on, now)?;
+        *lock(&self.uzur) = on;
         Ok(())
     }
 
@@ -177,18 +192,18 @@ impl App {
         }
     }
 
-    /// Lock-screen message about the last capture ("" when there is nothing to say).
-    pub fn proof_message(&self, loc: Loc, now: DateTime<Utc>) -> String {
-        let k = match &*lock(&self.outcome) {
+    /// Lock-screen message about the last capture (`None`: nothing to say); see
+    /// [`proof::is_error`] for how it is shown.
+    pub fn proof_message(&self, now: DateTime<Utc>) -> Option<K> {
+        Some(match &*lock(&self.outcome) {
             Some(ProofOutcome::Accepted(_)) => K::ProofAccepted,
             Some(ProofOutcome::Rejected(m)) => *m,
             Some(ProofOutcome::Cancelled) => K::ProofCancelled,
             None if proof::capture_timed_out(*lock(&self.capture_started), now, self.grace()) => {
                 K::CameraTimedOut
             }
-            None => return String::new(),
-        };
-        loc.t(k).into()
+            None => return None,
+        })
     }
 
     /// Home confirmation for `confirm_secs` after an accepted proof ("" otherwise).
@@ -378,6 +393,9 @@ mod tests {
                 .is_err()
         );
         assert_eq!(a.home_confirmation(Loc::ID, wib(1, 11, 50)), ""); // rejected: nothing
+        let m = a.proof_message(wib(1, 11, 50)).unwrap();
+        assert!(proof::is_error(m));
+        assert_eq!(Loc::ID.t(m), "Foto tidak bisa dibaca. Coba foto lagi.");
         std::fs::write(&p, prayer_core::testutil::textured_jpeg()).unwrap();
         let id = a.begin_capture(wib(1, 11, 51));
         assert!(
@@ -431,6 +449,33 @@ mod tests {
             a.debug_jump("reset")
                 .starts_with("debug jump=reset offset=0s now=")
         );
+    }
+
+    #[test]
+    fn cancelled_photo_is_information_not_error() {
+        let a = jakarta_app(&temp_dir("cancel"));
+        assert_eq!(a.proof_message(wib(1, 11, 50)), None);
+        let id = a.begin_capture(wib(1, 11, 50));
+        a.cancel_capture(id);
+        let m = a.proof_message(wib(1, 11, 50)).unwrap();
+        assert!(!proof::is_error(m));
+        assert_eq!(
+            Loc::ID.t(m),
+            "Foto dibatalkan. Ketuk “Foto bukti sholat” bila sudah siap."
+        );
+        assert!(proof::is_error(K::CameraTimedOut));
+    }
+
+    #[test]
+    fn uzur_is_stored_and_cached() {
+        let dir = temp_dir("uzur_cache");
+        let a = jakarta_app(&dir);
+        assert!(!a.uzur());
+        a.set_uzur(true, wib(1, 9, 0)).unwrap();
+        assert!(a.uzur());
+        drop(a);
+        let b = App::new(&dir, "phone", Box::new(FakeHttp::empty()), wib(1, 12, 0)).unwrap();
+        assert!(b.uzur());
     }
 
     #[test]

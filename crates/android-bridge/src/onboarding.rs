@@ -25,6 +25,10 @@ pub struct StepRow {
     pub body: &'static str,
     pub done: bool,
     pub button: &'static str,
+    /// One sentence shown under the title, also once the step is done.
+    pub summary: &'static str,
+    /// The same essentials as [`needs_attention`] (accessibility, Xiaomi pop-up, location).
+    pub required: bool,
 }
 
 /// `(key, title, body, button)` in `state` order.
@@ -37,13 +41,30 @@ const ROWS: [(&str, K, K, K); 6] = [
     ("device_admin", K::AdminTitle, K::AdminBody, K::AdminButton),
 ];
 
+/// `(summary, required)` of a row key.
+fn summary(key: &str) -> (K, bool) {
+    match key {
+        "accessibility" => (K::A11ySummary, true),
+        "xiaomi_popup" => (K::PopupSummary, true),
+        "location" => (K::LocSummary, true),
+        "notifications" => (K::NotifBody, false),
+        "background_location" => (K::BgSummary, false),
+        "battery" => (K::BatterySummary, false),
+        "exact_alarm" => (K::ExactSummary, false),
+        _ => (K::AdminSummary, false),
+    }
+}
+
 fn row(loc: Loc, key: &'static str, title: K, body: K, button: K, done: bool) -> StepRow {
+    let (summary, required) = summary(key);
     StepRow {
         key,
         title: loc.t(title),
         body: loc.t(body),
         done,
         button: loc.t(button),
+        summary: loc.t(summary),
+        required,
     }
 }
 
@@ -107,6 +128,18 @@ pub fn screen_rows(state: &[bool; 6], exact_ok: bool, popup: Popup, loc: Loc) ->
         rows.insert(1, r);
     }
     rows
+}
+
+/// The App permissions screen: `(required, recommended)`, each in [`screen_rows`] order.
+pub fn screen_sections(
+    state: &[bool; 6],
+    exact_ok: bool,
+    popup: Popup,
+    loc: Loc,
+) -> (Vec<StepRow>, Vec<StepRow>) {
+    screen_rows(state, exact_ok, popup, loc)
+        .into_iter()
+        .partition(|r| r.required)
 }
 
 /// First-run sequence steps (R3), in the order they are asked.
@@ -586,6 +619,75 @@ mod tests {
     }
 
     #[test]
+    fn sections_put_essentials_first() {
+        let keys = |rows: &[StepRow]| rows.iter().map(|r| r.key).collect::<Vec<_>>();
+        let (req, rec) = screen_sections(&[false; 6], false, Popup::Denied, Loc::ID);
+        assert_eq!(keys(&req), ["accessibility", "xiaomi_popup", "location"]);
+        assert_eq!(
+            keys(&rec),
+            [
+                "notifications",
+                "background_location",
+                "battery",
+                "exact_alarm",
+                "device_admin"
+            ]
+        );
+        let summaries = |loc| {
+            let (req, rec) = screen_sections(&[false; 6], false, Popup::Denied, loc);
+            req.iter()
+                .chain(&rec)
+                .map(|r| r.summary)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            summaries(Loc::ID),
+            [
+                "Agar aplikasi yang kamu kunci bisa ditutup saat waktu sholat.",
+                "Agar layar kunci bisa muncul di HP Xiaomi.",
+                "Agar jadwal sesuai kota/kabupatenmu.",
+                "Untuk hitung mundur ke sholat dan ke mulai kunci.",
+                "Agar jadwal ikut berganti saat bepergian.",
+                "Agar kunci tidak berhenti diam-diam.",
+                "Agar notifikasi berganti tepat waktu.",
+                "Opsional: mempersulit uninstall.",
+            ]
+        );
+        assert_eq!(
+            summaries(Loc::EN),
+            [
+                "So the apps you lock can be closed at prayer time.",
+                "So the lock screen can appear on Xiaomi phones.",
+                "So the schedule matches your city.",
+                "For the countdown to the prayer and to the lock start.",
+                "So the schedule follows you when you travel.",
+                "So the lock does not quietly stop.",
+                "So the notification changes on time.",
+                "Optional: makes uninstalling harder.",
+            ]
+        );
+        let (req, _) = screen_sections(&[true; 6], true, Popup::NotXiaomi, Loc::EN);
+        assert_eq!(keys(&req), ["accessibility", "location"]);
+        assert_eq!(
+            [
+                K::PermsRequired,
+                K::PermsRecommended,
+                K::AllPermissionsDone,
+                K::PermsNeeded,
+                K::PermsComplete
+            ]
+            .map(|k| (Loc::ID.t(k), Loc::EN.t(k))),
+            [
+                ("Wajib", "Required"),
+                ("Disarankan", "Recommended"),
+                ("Semua izin sudah diatur.", "All permissions are set."),
+                ("Perlu diatur", "Needs setup"),
+                ("Lengkap", "Complete"),
+            ]
+        );
+    }
+
+    #[test]
     fn attention_when_xiaomi_popup_denied() {
         let ok = [true; 6];
         assert!(needs_attention(&ok, Popup::Denied));
@@ -600,33 +702,57 @@ mod tests {
     fn slint_labels_come_from_the_catalog() {
         let home = include_str!("../ui/home.slint");
         for p in [
-            "Tr.app-name",
             "Tr.needs-setup",
             "Tr.history",
             "Tr.settings",
-            "Tr.permissions",
+            "Tr.waiting-location",
+            "Tr.allow-location",
+            "Tr.loading-schedule",
         ] {
             assert!(home.contains(p), "{p}");
         }
         let page = include_str!("../ui/onboarding.slint");
-        for p in ["Tr.back", "Tr.permissions", "Tr.done", "Tr.open-app-info"] {
+        for p in [
+            "Tr.permissions",
+            "Tr.done",
+            "Tr.perms-needed",
+            "Tr.open-app-info",
+            "Tr.perms-required",
+            "Tr.perms-recommended",
+            "Tr.all-permissions-done",
+        ] {
             assert!(page.contains(p), "{p}");
         }
         assert!(page.contains("root.request(\"app_info\")"));
         let lock = include_str!("../ui/lock.slint");
-        assert!(lock.contains("Tr.take-photo"));
+        assert!(lock.contains("Tr.take-photo") && lock.contains("Tr.self-choice"));
+        let settings = include_str!("../ui/settings.slint");
+        for p in [
+            "Tr.permissions",
+            "Tr.settings-locked",
+            "Tr.uzur-help",
+            "Tr.perms-complete",
+        ] {
+            assert!(settings.contains(p), "{p}");
+        }
+        let components = include_str!("../ui/components.slint");
+        for p in ["Tr.back", "Tr.decrease", "Tr.increase"] {
+            assert!(components.contains(p), "{p}");
+        }
         let all = [
             home,
             page,
             lock,
-            include_str!("../ui/settings.slint"),
+            settings,
+            components,
             include_str!("../ui/history.slint"),
         ];
-        // No hard-coded label text: every `text: "..."` literal is a symbol, not a word.
+        // No hard-coded label text: every `text: "..."` literal is a symbol (the countdown
+        // colon), not a word.
         for f in all {
             for line in f.lines().filter(|l| l.contains("text: \"")) {
                 let lit = line.split("text: \"").nth(1).unwrap();
-                assert!(lit.starts_with('−') || lit.starts_with('+'), "{line}");
+                assert!(lit.starts_with(':'), "{line}");
             }
         }
         assert_eq!(
