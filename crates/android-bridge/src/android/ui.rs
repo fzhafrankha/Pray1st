@@ -431,6 +431,7 @@ fn android_main(android: slint::android::AndroidApp) {
                 relocalize.clone(),
             );
             let (first_tick, was_locked) = (first.clone(), Cell::new(false));
+            let was_dark = Cell::new(ui.global::<Theme>().get_dark());
             // Permissions could not be read on the last tick: read again (events kept).
             let reread = Cell::new(false);
             timer.start(
@@ -448,10 +449,14 @@ fn android_main(android: slint::android::AndroidApp) {
                     refresh(&ui, a, req.get());
                     let locked = ui.get_screen() == Screen::Lock;
                     let mut first = first_tick.borrow_mut();
-                    // The lock screen is never hidden behind a pop-up.
-                    if locked && first.prompting().is_some() {
+                    // The lock screen is never hidden behind a pop-up. After a light/dark switch
+                    // (no Activity restart) the pop-up keeps its old theme: ask it again.
+                    let dark = ui.global::<Theme>().get_dark();
+                    let theme_switched = was_dark.replace(dark) != dark;
+                    if (locked || theme_switched) && first.prompting().is_some() {
                         shell::dismiss_prompt(&droid);
                         first.interrupted();
+                        reread.set(true);
                     }
                     let unlocked = was_locked.replace(locked) && !locked;
                     let answer = PROMPT_ANSWER

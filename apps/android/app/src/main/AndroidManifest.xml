@@ -51,7 +51,7 @@
         <!-- Slint UI via android-activity's NativeActivity glue (lib prayer_android). -->
         <activity android:name="android.app.NativeActivity" android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|keyboardHidden">
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
             <meta-data android:name="android.app.lib_name" android:value="prayer_android" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

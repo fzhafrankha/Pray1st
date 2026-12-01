@@ -60,7 +60,7 @@ Semua layar yang diubah dirender di emulator Android `Pixel_API_35` (API 35, 108
 | V-5 | Ikon di samping teks (gembok fase, chevron, jam, panah kembali) tidak ikut membesar pada 200 % | semua layar | screenshot 200 % | kosmetik | diperbaiki (ikon × 1rem / 14 px; panah dibatasi area 48 px), diperiksa ulang |
 | V-6 | Dialog Kotlin tetap terang saat HP gelap, sehingga warna aksi malam `#86C9AE` jatuh di latar terang (kontras rendah) | pop-up izin pertama kali | `fr3` (build sementara) → `en-dark-dialog-fixed` | menurunkan | diperbaiki (tema dialog `DeviceDefault` terang/gelap mengikuti `uiMode`), diperiksa ulang |
 | V-7 | **Slint 1.19.1 tidak mengekspos pohon aksesibilitas ke Android**: `uiautomator dump` hanya melihat `FrameLayout`/`View` kosong, tanpa satu pun label | seluruh UI Slint | `adb shell uiautomator dump` | menghalangi (pengguna pembaca layar) | **terbuka** — batas pustaka; semua komponen sudah membawa `accessible-role`/label, tetapi tidak sampai ke sistem |
-| V-8 | Mengganti tema terang/gelap HP membuat Activity dibuat ulang dan aplikasi kembali ke Beranda | semua layar | logcat `relaunch` 17:08:57 | kosmetik | terbuka, sudah ada sebelum redesain (`configChanges` tidak memuat `uiMode`); tema baru tetap tampil benar |
+| V-8 | Mengganti tema terang/gelap HP membuat Activity dibuat ulang dan aplikasi kembali ke Beranda | semua layar | logcat `relaunch` 17:08:57 | kosmetik | diperbaiki: `uiMode` ditambahkan ke `configChanges` NativeActivity (backend Android Slint 1.19.1 sudah meneruskan `onConfigurationChanged` → `Palette.color-scheme`); pop-up Kotlin yang sedang terbuka ditanyakan ulang dengan tema baru (`ui.rs`, `Theme.dark` berubah → tutup + tanya lagi tanpa dihitung menolak). Diperiksa ulang di emulator dengan `adb shell cmd uimode night yes|no`: Pengaturan dan Riwayat tetap di layar, warna berganti langsung, logcat events tanpa `wm_relaunch_activity` untuk aplikasi; pop-up "Lokasi sepanjang waktu" berganti terang ↔ gelap |
 | V-9 | Kepala kolom Riwayat terpotong ("Dh…", "Ma…") pada 200 % | Riwayat | `en12-dark-fs2-history` | kosmetik | terbuka; sesuai brief (`overflow: elide`), urutan kolom tetap |
 | V-10 | Pada 200 % sub-judul "menjelang" diberi ruang 2 baris walau muat 1 baris, sehingga ada celah sebelum hitung mundur | Layar kunci | `id24-light-fs2-lock-before` | kosmetik | terbuka (sengaja: di luar `ScrollView` teks terbungkus diukur 1 baris) |
 
@@ -164,7 +164,7 @@ Tidak mengklaim kesesuaian WCAG.
 ## 12. Hal terbuka dan keputusan
 
 - V-7 pembaca layar: Slint 1.19.1 di Android tidak meneruskan pohon aksesibilitas. Perlu keputusan pengguna: terima untuk sekarang, atau cari jalan (versi Slint baru / lapisan native). — pengguna
-- V-8 tema berganti → kembali ke Beranda: menambah `uiMode` ke `configChanges` kemungkinan memperbaikinya, tetapi itu perubahan perilaku di luar cakupan desain. — pengguna
+- V-8 tema berganti → kembali ke Beranda: diperbaiki atas keputusan pengguna ("Perbaiki"), lihat tabel temuan. — selesai
 - Brief §8 menyebut Slint 1.19.1 tidak punya `accessible-live-region`; compiler 1.19.1 ternyata mengenalnya. Tidak dipakai (label per menit tetap), dan tidak berarti tanpa V-7. — catatan
 
 ## 13. Berkas yang diubah
