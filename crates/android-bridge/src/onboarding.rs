@@ -94,14 +94,14 @@ pub enum Popup {
 pub const POPUP_ROW: StepRow = StepRow {
     key: "xiaomi_popup",
     title: "Tampil di atas aplikasi lain (Xiaomi)",
-    body: "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang”, layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Buka pengaturannya lalu izinkan pop-up di latar belakang.",
+    body: "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Buka pengaturannya lalu izinkan pop-up di latar belakang.",
     done: false,
     button: "Buka izin Xiaomi",
 };
 
 /// [`POPUP_ROW`] when its state cannot be read.
 const POPUP_UNKNOWN_ROW: StepRow = StepRow {
-    body: "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang”, layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Status izin ini tidak bisa dibaca di HP ini, jadi periksa sendiri bahwa pop-up di latar belakang sudah diizinkan.",
+    body: "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Status izin ini tidak bisa dibaca di HP ini, jadi periksa sendiri bahwa pop-up di latar belakang sudah diizinkan.",
     button: "Periksa izin Xiaomi",
     ..POPUP_ROW
 };
@@ -286,7 +286,7 @@ mod tests {
             (
                 "xiaomi_popup",
                 "Tampil di atas aplikasi lain (Xiaomi)",
-                "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang”, layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Buka pengaturannya lalu izinkan pop-up di latar belakang.",
+                "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Buka pengaturannya lalu izinkan pop-up di latar belakang.",
                 "Buka izin Xiaomi"
             )
         );
@@ -298,7 +298,7 @@ mod tests {
             (
                 "xiaomi_popup",
                 "Tampil di atas aplikasi lain (Xiaomi)",
-                "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang”, layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Status izin ini tidak bisa dibaca di HP ini, jadi periksa sendiri bahwa pop-up di latar belakang sudah diizinkan.",
+                "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Status izin ini tidak bisa dibaca di HP ini, jadi periksa sendiri bahwa pop-up di latar belakang sudah diizinkan.",
                 "Periksa izin Xiaomi"
             )
         );
