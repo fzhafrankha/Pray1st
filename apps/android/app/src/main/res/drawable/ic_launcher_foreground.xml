@@ -1,16 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "Garis hari" (day line), docs/design/design-brief.md section 12.
-     Five prayers as five dots on a vertical line, like the Home day line: two passed (dimmed),
-     the next one large and brass with a bar pointing to its time, two later (cream).
-     108 dp canvas; every mark stays inside the 66 dp safe circle (centre 54,54, r 33).
-     Cream #F3EFE6 = token background (light); brass #DDB46A = token accent (dark);
-     #7D9D8D = cream at 45 % over the green, opaque so overlaps do not stack. -->
+<!-- Figma clock (welcome 72 px, primary #135C4B): 54 dp ring centred, inside the 66 dp safe circle. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#7D9D8D" android:pathData="M38.75,30h2.5v48h-2.5z" />
-    <path android:fillColor="#7D9D8D" android:pathData="M40,30m-5,0a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z M40,42m-5,0a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z" />
-    <path android:fillColor="#DDB46A" android:pathData="M44,50.5h30a3.5,3.5 0,0 1,0 7h-30z" />
-    <path android:fillColor="#DDB46A" android:pathData="M40,54m-7.5,0a7.5,7.5 0,1 0,15 0a7.5,7.5 0,1 0,-15 0z" />
-    <path android:fillColor="#F3EFE6" android:pathData="M40,66m-5,0a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z M40,78m-5,0a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z" />
+    <group android:translateX="18" android:translateY="18">
+        <path android:strokeColor="#135C4B" android:strokeWidth="5.1"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M36,21V36L45,42M63,36C63,39.5457 62.3016,43.0567 60.9447,46.3325C59.5879,49.6082 57.5991,52.5847 55.0919,55.0919C52.5847,57.5991 49.6082,59.5879 46.3325,60.9447C43.0567,62.3016 39.5457,63 36,63C32.4543,63 28.9433,62.3016 25.6675,60.9447C22.3918,59.5879 19.4153,57.5991 16.9081,55.0919C14.4009,52.5847 12.4121,49.6082 11.0553,46.3325C9.69838,43.0567 9,39.5457 9,36C9,32.4543 9.69838,28.9433 11.0553,25.6675C12.4121,22.3918 14.4009,19.4153 16.9081,16.9081C19.4153,14.4009 22.3918,12.4121 25.6675,11.0553C28.9433,9.69838 32.4543,9 36,9C39.5457,9 43.0567,9.69838 46.3325,11.0553C49.6082,12.4121 52.5847,14.4009 55.0919,16.9081C57.5991,19.4153 59.5879,22.3918 60.9447,25.6675C62.3016,28.9433 63,32.4543 63,36Z" />
+    </group>
 </vector>

@@ -80,3 +80,7 @@ Q1–Q7 sudah diputuskan pengguna dan dibangun (lihat §1 dan §4). Keputusan te
 - **Notifikasi kunci aktif:** tetap memakai latar sistem pada API yang tidak mengizinkan latar tonal (lihat §3 no. 14). Diterima.
 - **Hitung mundur notifikasi:** format `Chronometer` Android ("7:04:29"/"14:00"), bukan "00:14:00". Diterima.
 - **Lokasi sepanjang waktu** di halaman 04: ikon pin dihapus, sama dengan frame Figma `2:20` (`ui/onboarding.slint`).
+
+## Ikon aplikasi dan notifikasi (2026-12-01)
+
+Pengguna: "ganti icon sama yang ada di figma". Figma tidak punya aset ikon aplikasi; tanda identitasnya adalah jam (`clock`, 72 px di frame 01, "◷" di kepala notifikasi frame 18). Ikon launcher adaptif = path jam Figma (stroke 5.1, `#135C4B`) di atas tonal `#E8EFE6`, plus versi monokrom; ikon status bar = path `icons/clock.svg` (stroke 1.7) putih. Menggantikan ikon "Garis hari" (draf di `docs/design/icon/` tinggal sebagai arsip). Dicek di emulator API 35: laci aplikasi dan notifikasi.
