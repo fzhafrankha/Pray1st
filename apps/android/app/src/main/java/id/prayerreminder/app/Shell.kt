@@ -47,24 +47,38 @@ object Shell {
     @JvmStatic
     fun syncDevice(activity: Activity) = pushDevice(activity)
 
+    private const val ANSWER_LATER = 0
+    private const val ANSWER_CONTINUE = 1
+    private const val ANSWER_APP_INFO = 2
+
     /**
      * First-run pop-up of onboarding step [key], texts from the Rust catalog. "Continue" opens
-     * the step's page right away; either answer goes back to Rust ([Native.promptAnswer]).
+     * the step's page right away; every answer goes back to Rust ([Native.promptAnswer]).
+     * [extra] (accessibility: "App info") is a third button on Android 13+, where restricted
+     * settings can grey out the switch of a sideloaded app; the pop-up is asked again after it.
      */
     @JvmStatic
-    fun prompt(activity: Activity, key: String, title: String, body: String, ok: String, later: String) =
+    fun prompt(activity: Activity, key: String, title: String, body: String, ok: String, later: String, extra: String) =
         activity.runOnUiThread {
             prompt?.dismiss()
             prompt = AlertDialog.Builder(activity)
                 .setTitle(title)
                 .setMessage(body)
                 .setPositiveButton(ok) { _, _ ->
-                    Native.promptAnswer(true)
+                    Native.promptAnswer(ANSWER_CONTINUE)
                     request(activity, key)
                 }
-                .setNegativeButton(later) { _, _ -> Native.promptAnswer(false) }
+                .setNegativeButton(later) { _, _ -> Native.promptAnswer(ANSWER_LATER) }
+                .apply {
+                    if (extra.isNotEmpty() && Build.VERSION.SDK_INT >= 33) {
+                        setNeutralButton(extra) { _, _ ->
+                            Native.promptAnswer(ANSWER_APP_INFO)
+                            request(activity, "app_info")
+                        }
+                    }
+                }
                 // Back = later.
-                .setOnCancelListener { Native.promptAnswer(false) }
+                .setOnCancelListener { Native.promptAnswer(ANSWER_LATER) }
                 .show()
                 .apply { setCanceledOnTouchOutside(false) }
         }

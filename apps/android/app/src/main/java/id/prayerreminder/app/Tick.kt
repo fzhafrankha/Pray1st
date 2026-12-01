@@ -53,6 +53,11 @@ object Tick {
         }
     }
 
+    /** App name in the app's language; the resource (system language) only if the JNI fails. */
+    private fun fallbackTitle(ctx: Context): String =
+        runCatching { Native.text("app_name") }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: ctx.getString(R.string.app_name)
+
     private fun notification(ctx: Context, state: Array<String>?): Notification {
         val target = state?.getOrNull(2)?.toLongOrNull() ?: -1
         val tap = PendingIntent.getActivity(
@@ -61,7 +66,7 @@ object Tick {
         )
         return NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(state?.getOrNull(0) ?: ctx.getString(R.string.app_name))
+            .setContentTitle(state?.getOrNull(0) ?: fallbackTitle(ctx))
             .setContentText(state?.getOrNull(1).orEmpty())
             .setContentIntent(tap)
             .setOnlyAlertOnce(true)

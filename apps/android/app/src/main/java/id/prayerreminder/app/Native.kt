@@ -56,6 +56,6 @@ object Native {
     /** System language (`Locale.language`) and the 12/24-hour setting: language and clock format. */
     external fun setDevice(language: String, is24Hour: Boolean)
 
-    /** The first-run pop-up was answered (`true` = continue). */
-    external fun promptAnswer(ok: Boolean)
+    /** The first-run pop-up was answered: 1 continue, 0 later, 2 App info (asked again). */
+    external fun promptAnswer(answer: Int)
 }

@@ -5,8 +5,10 @@ mod ui;
 
 use std::sync::Mutex;
 
+use crate::onboarding::Answer;
+
 /// The first-run pop-up's answer (`Native.promptAnswer`, main thread), taken by the UI tick.
-static PROMPT_ANSWER: Mutex<Option<bool>> = Mutex::new(None);
+static PROMPT_ANSWER: Mutex<Option<Answer>> = Mutex::new(None);
 
 fn init_logging() {
     android_logger::init_once(

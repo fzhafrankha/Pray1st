@@ -11,7 +11,7 @@ use super::{PROMPT_ANSWER, shell};
 use crate::app::{App, app};
 use crate::history;
 use crate::i18n::{K, Loc, device_loc};
-use crate::onboarding::{self, Action, FirstRun, Popup, Progress};
+use crate::onboarding::{self, Action, Answer, FirstRun, Popup, Progress};
 use crate::settings_view::{self, LANGUAGES, OWN_PACKAGE};
 use crate::view::{self, BackAction, back_action, home_view, lock_view, screen_for};
 
@@ -206,7 +206,7 @@ fn save_progress(path: &Path, p: &Progress) {
 fn drive_first_run(
     first: &mut FirstRun,
     perms: &Perms,
-    events: (bool, Option<bool>),
+    events: (bool, Option<Answer>),
     on_home: bool,
     android: &slint::android::AndroidApp,
     a: &App,
@@ -215,8 +215,8 @@ fn drive_first_run(
     let &(state, exact_ok, popup) = perms;
     let before = first.progress;
     let missing = onboarding::missing(&state, exact_ok, popup);
-    if let Some(ok) = answer {
-        first.answered(ok);
+    if let Some(answer) = answer {
+        first.answered(answer);
     }
     if resumed {
         first.resumed(&missing);
@@ -342,6 +342,8 @@ fn android_main(android: slint::android::AndroidApp) {
                 relocalize.clone(),
             );
             let (first_tick, was_locked) = (first.clone(), Cell::new(false));
+            // Permissions could not be read on the last tick: read again (events kept).
+            let reread = Cell::new(false);
             timer.start(
                 TimerMode::Repeated,
                 Duration::from_millis(a.cfg.ui.tick_ms),
@@ -370,9 +372,16 @@ fn android_main(android: slint::android::AndroidApp) {
                         || answer.is_some()
                         || unlocked
                         || relabelled
+                        || reread.take()
                         || ui.get_screen() == Screen::Onboarding
                     {
                         let Some(perms) = shell::permission_state(&droid) else {
+                            // Not lost: the resume and the answer are handled on the next tick.
+                            resumed.set(resumed.get() || resumed_now);
+                            if answer.is_some() {
+                                *PROMPT_ANSWER.lock().unwrap_or_else(|p| p.into_inner()) = answer;
+                            }
+                            reread.set(true);
                             return;
                         };
                         sync_permissions(&ui, &perms, a.loc());
@@ -388,7 +397,7 @@ fn android_main(android: slint::android::AndroidApp) {
                     }
                 },
             );
-            let (nav_weak, nav_req) = (ui.as_weak(), requested.clone());
+            let (nav_weak, nav_req, nav_first) = (ui.as_weak(), requested.clone(), first);
             let (nav_apps, nav_android) = (installed.clone(), android.clone());
             ui.on_navigate(move |s| {
                 nav_req.set(from_slint(s));
@@ -406,12 +415,23 @@ fn android_main(android: slint::android::AndroidApp) {
                     if s == Screen::History {
                         sync_history(&ui, a);
                     }
-                    if matches!(s, Screen::Home | Screen::Onboarding)
-                        && let Some(perms) = shell::permission_state(&nav_android)
-                    {
-                        sync_permissions(&ui, &perms, a.loc());
+                    let perms = if matches!(s, Screen::Home | Screen::Onboarding) {
+                        shell::permission_state(&nav_android)
+                    } else {
+                        None
+                    };
+                    if let Some(p) = &perms {
+                        sync_permissions(&ui, p, a.loc());
                     }
                     refresh(&ui, a, nav_req.get());
+                    // A step settled while another screen was open continues on Home (never
+                    // over the lock screen: `refresh` has routed a lock there).
+                    if let Some(p) = &perms
+                        && ui.get_screen() == Screen::Home
+                    {
+                        let mut first = nav_first.borrow_mut();
+                        drive_first_run(&mut first, p, (false, None), true, &nav_android, a);
+                    }
                 }
             });
             let step = a.cfg.ui.lead_step_minutes;

@@ -162,6 +162,9 @@ pub struct Prompt {
     pub body: &'static str,
     pub ok: &'static str,
     pub later: &'static str,
+    /// Third button ("App info", accessibility only); Kotlin shows it on Android 13+ where
+    /// restricted settings can grey out the switch. "" = none.
+    pub extra: &'static str,
 }
 
 /// The pop-up of `step` (`None` for steps that show the system dialog directly). The texts are
@@ -185,6 +188,10 @@ pub fn prompt(step: Auto, popup: Popup, loc: Loc) -> Option<Prompt> {
         body: loc.t(body),
         ok: loc.t(ok),
         later: loc.t(K::Later),
+        extra: match step {
+            Auto::Accessibility => loc.t(K::OpenAppInfo),
+            _ => "",
+        },
     })
 }
 
@@ -244,6 +251,25 @@ impl Progress {
     }
 }
 
+/// A pop-up answer (`Native.promptAnswer`: 1, 0, 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    Continue,
+    Later,
+    /// The accessibility pop-up's "App info" (restricted settings, Android 13+).
+    Again,
+}
+
+impl Answer {
+    pub fn from_code(c: i32) -> Answer {
+        match c {
+            1 => Answer::Continue,
+            2 => Answer::Again,
+            _ => Answer::Later,
+        }
+    }
+}
+
 /// What the UI must do next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -294,13 +320,14 @@ impl FirstRun {
         }
     }
 
-    /// The pop-up was answered; `true` = continue (Kotlin already opened the page).
-    pub fn answered(&mut self, ok: bool) {
+    /// The pop-up was answered (Kotlin already opened the page for `Continue` and `Again`).
+    pub fn answered(&mut self, a: Answer) {
         if let Some(s) = self.prompting.take() {
-            if ok {
-                self.pending = Some(s);
-            } else {
-                self.decline(s);
+            match a {
+                Answer::Continue => self.pending = Some(s),
+                Answer::Later => self.decline(s),
+                // Asked again (the pop-up is back when the user returns), no decline.
+                Answer::Again => {}
             }
         }
     }
@@ -311,19 +338,23 @@ impl FirstRun {
     }
 
     /// The next step, or `None` (nothing to do, or waiting for the user). The sequence runs on
-    /// the first app open, and on a later open when a required step is missing; then every
-    /// missing step not skipped this session is asked, except optional steps declined
-    /// `MAX_OPTIONAL_DECLINES` times. Finishing the first run sets `progress.done`.
+    /// the first app open, and on a later open when a required step is missing or an optional
+    /// one was declined fewer than `MAX_OPTIONAL_DECLINES` times (even with every required step
+    /// granted); then every such step not skipped this session is asked. Finishing the first
+    /// run sets `progress.done`.
     pub fn next(&mut self, missing: &[(Auto, bool)]) -> Option<Action> {
         if self.pending.is_some() || self.prompting.is_some() {
             return None;
         }
-        let entered = !self.progress.done || missing.iter().any(|&(_, req)| req);
+        let wanted = |&(s, req): &(Auto, bool)| {
+            req || self.progress.declines[s.index()] < MAX_OPTIONAL_DECLINES
+        };
+        let entered = !self.progress.done || missing.iter().any(wanted);
         let active = *self.entered.get_or_insert(entered);
         let step = missing
             .iter()
             .filter(|&&(s, _)| !self.skipped[s.index()])
-            .find(|&&(s, req)| req || self.progress.declines[s.index()] < MAX_OPTIONAL_DECLINES)
+            .find(|m| wanted(m))
             .filter(|_| active)
             .map(|&(s, _)| s);
         let Some(s) = step else {
@@ -702,18 +733,18 @@ mod tests {
         f.resumed(&m); // denied: still missing
         assert_eq!(f.next(&m), Some(Action::Prompt(Auto::BackgroundLocation)));
         assert_eq!(f.prompting(), Some(Auto::BackgroundLocation));
-        f.answered(false); // Nanti
+        f.answered(Answer::Later); // Nanti
         assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
-        f.answered(true); // Saya mengerti, buka
+        f.answered(Answer::Continue); // Saya mengerti, buka
         assert_eq!(f.next(&m), None, "waits for the return from settings");
         m.retain(|&(s, _)| s != Auto::Accessibility);
         f.resumed(&m);
         assert_eq!(f.next(&m), Some(Action::Prompt(Auto::XiaomiPopup)));
-        f.answered(false);
+        f.answered(Answer::Later);
         assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Battery)));
-        f.answered(false);
+        f.answered(Answer::Later);
         assert_eq!(f.next(&m), Some(Action::Prompt(Auto::ExactAlarm)));
-        f.answered(false);
+        f.answered(Answer::Later);
         assert!(!f.progress.done);
         assert_eq!(f.next(&m), None);
         assert!(f.progress.done, "first run finished");
@@ -739,35 +770,70 @@ mod tests {
         let mut f = FirstRun::new(progress);
         // Background location was declined twice: skipped; accessibility is required.
         assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
-        f.answered(false);
+        f.answered(Answer::Later);
         assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Battery)));
-        f.answered(false);
+        f.answered(Answer::Later);
         assert_eq!(f.next(&m), None);
         assert_eq!(f.progress.declines, [0, 0, 2, 2, 0, 2, 0]);
         // Another open: battery is now out, accessibility asked again.
         let mut f = FirstRun::new(f.progress);
         assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
-        f.answered(false);
+        f.answered(Answer::Later);
         assert_eq!(f.next(&m), None);
     }
 
-    /// After the first run only a missing required step re-enters the sequence.
+    /// Ruling I-1: after the first run, optional steps re-enter the sequence on every open
+    /// (even with every required step granted) until declined twice.
     #[test]
-    fn optional_only_does_not_reenter_after_first_run() {
+    fn optional_steps_reenter_until_declined_twice() {
         let m = missing(
             &[true, true, true, false, false, true],
             true,
             Popup::NotXiaomi,
         );
-        let mut done = FirstRun::new(Progress {
+        let mut once = FirstRun::new(Progress {
             done: true,
-            declines: [0; 7],
+            declines: [0, 0, 1, 0, 0, 1, 0],
         });
-        assert_eq!(done.next(&m), None);
+        assert_eq!(
+            once.next(&m),
+            Some(Action::Prompt(Auto::BackgroundLocation))
+        );
+        once.answered(Answer::Later);
+        assert_eq!(once.next(&m), Some(Action::Prompt(Auto::Battery)));
+        once.answered(Answer::Later);
+        assert_eq!(once.next(&m), None);
+        let mut twice = FirstRun::new(once.progress);
+        assert_eq!(twice.progress.declines, [0, 0, 2, 0, 0, 2, 0]);
+        assert_eq!(twice.next(&m), None);
         let mut first = FirstRun::new(Progress::default());
         assert_eq!(
             first.next(&m),
             Some(Action::Prompt(Auto::BackgroundLocation))
+        );
+    }
+
+    /// "App info" in the accessibility pop-up: no decline, asked again.
+    #[test]
+    fn app_info_answer_asks_again() {
+        let m = missing(
+            &[false, true, true, true, true, true],
+            true,
+            Popup::NotXiaomi,
+        );
+        let mut f = FirstRun::new(Progress::default());
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
+        f.answered(Answer::Again);
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
+        assert_eq!(f.progress.declines, [0; 7]);
+        assert_eq!(
+            [1, 0, 2, 9].map(Answer::from_code),
+            [
+                Answer::Continue,
+                Answer::Later,
+                Answer::Again,
+                Answer::Later
+            ]
         );
     }
 
@@ -785,7 +851,7 @@ mod tests {
         assert_eq!(f.progress.declines, [0; 7]);
         // A stray answer with no pop-up open changes nothing.
         f.interrupted();
-        f.answered(true);
+        f.answered(Answer::Continue);
         assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
     }
 
@@ -809,15 +875,26 @@ mod tests {
         assert_eq!(prompt(Auto::Location, Popup::NotXiaomi, Loc::EN), None);
         let a = p(Auto::Accessibility, Loc::ID);
         assert_eq!(
-            (a.title, a.ok, a.later),
-            ("Izin Aksesibilitas", "Saya mengerti, buka", "Nanti")
+            (a.title, a.ok, a.later, a.extra),
+            (
+                "Izin Aksesibilitas",
+                "Saya mengerti, buka",
+                "Nanti",
+                "Buka Info aplikasi"
+            )
         );
         assert_eq!(a.body, Loc::ID.t(K::A11yBody)); // the full prominent disclosure
         let a = p(Auto::Accessibility, Loc::EN);
         assert_eq!(
-            (a.title, a.ok, a.later),
-            ("Accessibility permission", "I understand, open", "Later")
+            (a.title, a.ok, a.later, a.extra),
+            (
+                "Accessibility permission",
+                "I understand, open",
+                "Later",
+                "Open App info"
+            )
         );
+        assert_eq!(p(Auto::Battery, Loc::ID).extra, "");
         assert!(a.body.contains("does not read your screen content"));
         let b = p(Auto::BackgroundLocation, Loc::ID);
         assert_eq!(

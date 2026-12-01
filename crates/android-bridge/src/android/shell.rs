@@ -176,8 +176,9 @@ fn call_with_strings(
 /// Shows the first-run pop-up of step `key` (`Shell.prompt`); the answer comes back through
 /// `Native.promptAnswer`, and "continue" opens the step's page from Kotlin.
 pub fn prompt(app: &AndroidApp, key: &str, p: &Prompt) {
-    let sig = "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V";
-    if let Err(e) = call_with_strings(app, "prompt", sig, &[key, p.title, p.body, p.ok, p.later]) {
+    let sig = "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V";
+    let strs = [key, p.title, p.body, p.ok, p.later, p.extra];
+    if let Err(e) = call_with_strings(app, "prompt", sig, &strs) {
         log::error!("prompt {key} failed: {e}");
     }
 }
