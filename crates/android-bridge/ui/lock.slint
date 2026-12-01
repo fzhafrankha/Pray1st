@@ -13,13 +13,16 @@ export component LockScreen inherits Rectangle {
     VerticalLayout {
         padding: 32px;
         spacing: 24px;
-        Rectangle { vertical-stretch: 1; }
+        // Slint 1.19.1 on Android measures wrapped text as one line, so every wrapping Text
+        // stretches into free space: the title grows upward, subtitle and message downward.
         Text {
             text: root.title;
             font-size: 34px;
             color: #e8d9a8;
             horizontal-alignment: center;
             wrap: word-wrap;
+            vertical-alignment: bottom;
+            vertical-stretch: 1;
         }
         Text {
             text: root.subtitle;
@@ -27,6 +30,9 @@ export component LockScreen inherits Rectangle {
             color: white;
             horizontal-alignment: center;
             wrap: word-wrap;
+            vertical-alignment: top;
+            // A small share: room for two more lines without a large gap above the button.
+            vertical-stretch: 0.15;
         }
         Button {
             text: "Foto bukti sholat";
@@ -43,7 +49,6 @@ export component LockScreen inherits Rectangle {
             color: #f2c48d;
             horizontal-alignment: center;
             wrap: word-wrap;
-            // Slint 1.19.1 on Android measures wrapped text as one line: take the free space.
             vertical-alignment: top;
             vertical-stretch: 1;
         }

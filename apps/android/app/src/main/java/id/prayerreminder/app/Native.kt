@@ -14,8 +14,11 @@ object Native {
 
     external fun debugJump(cmd: String): String
 
-    /** "" when the photo proof is accepted, otherwise the message shown on the lock screen. */
-    external fun submitPhoto(path: String, jamak: Boolean): String
+    /**
+     * "" when the photo proof is accepted (or [captureId] is stale and ignored), otherwise the
+     * message shown on the lock screen.
+     */
+    external fun submitPhoto(captureId: Long, path: String, jamak: Boolean): String
 
-    external fun captureCancelled()
+    external fun captureCancelled(captureId: Long)
 }

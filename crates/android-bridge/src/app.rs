@@ -90,8 +90,9 @@ impl App {
         self.clock.now()
     }
 
-    /// Opens the camera grace and persists it so it survives process death.
-    pub fn begin_capture(&self, now: DateTime<Utc>) {
+    /// Opens the camera grace and persists it so it survives process death. Returns the
+    /// capture id (start time in ms), which the capture's result must carry back.
+    pub fn begin_capture(&self, now: DateTime<Utc>) -> i64 {
         self.engine().begin_photo_capture(now);
         if let Err(e) = proof::write_marker(&self.capture_dir(), now) {
             log::warn!("capture marker failed: {e}");
@@ -99,41 +100,64 @@ impl App {
         *lock(&self.capture_started) = Some(now);
         *lock(&self.outcome) = None;
         log::info!("capture start");
+        now.timestamp_millis()
     }
 
-    /// `Err` is the user-facing message.
+    /// Ends capture `id` if it is the current one; `false` for a stale or finished capture.
+    fn finish_capture(&self, id: i64) -> bool {
+        let mut started = lock(&self.capture_started);
+        if started.is_none_or(|t| t.timestamp_millis() != id) {
+            log::info!("capture stale ignored");
+            return false;
+        }
+        *started = None;
+        proof::clear_marker(&self.capture_dir());
+        true
+    }
+
+    /// `None` when `id` is stale (its photo is deleted); otherwise `Err` is the user-facing
+    /// message. The journal is written after the Engine lock is released.
     pub fn submit_photo(
         &self,
+        id: i64,
         pending: &Path,
         jamak: bool,
         now: DateTime<Utc>,
-    ) -> Result<PrayerKey, String> {
-        let journal = self.files.join("journal");
-        let thumb_px = self.cfg.ui.thumb_px;
-        let r = proof::submit(&mut self.engine(), pending, jamak, now, &journal, thumb_px);
-        proof::clear_marker(&self.capture_dir());
-        *lock(&self.capture_started) = None;
+    ) -> Option<Result<PrayerKey, String>> {
+        if !self.finish_capture(id) {
+            let _ = std::fs::remove_file(pending);
+            return None;
+        }
+        let r = proof::submit(&mut self.engine(), pending, jamak, now);
         let outcome = match &r {
-            Ok(k) => {
+            Ok((k, jpeg)) => {
+                let journal = self.files.join("journal");
+                if let Err(e) =
+                    proof::save_journal(pending, jpeg, &journal, *k, self.cfg.ui.thumb_px)
+                {
+                    log::warn!("journal save failed: {e}");
+                }
                 let photo = proof::journal_paths(&journal, *k).0;
                 let p = prayer_name(k.prayer);
                 log::info!("proof ok key={}/{p} journal={}", k.date, photo.display());
                 ProofOutcome::Accepted(*k)
             }
             Err(m) => {
+                let _ = std::fs::remove_file(pending);
                 log::info!("proof rejected: {m}");
                 ProofOutcome::Rejected(m.clone())
             }
         };
         *lock(&self.outcome) = Some(outcome);
-        r
+        Some(r.map(|(k, _)| k))
     }
 
-    pub fn cancel_capture(&self) {
-        *lock(&self.outcome) = Some(ProofOutcome::Cancelled);
-        proof::clear_marker(&self.capture_dir());
-        *lock(&self.capture_started) = None;
-        log::info!("capture cancelled");
+    /// Ignored when `id` is stale.
+    pub fn cancel_capture(&self, id: i64) {
+        if self.finish_capture(id) {
+            *lock(&self.outcome) = Some(ProofOutcome::Cancelled);
+            log::info!("capture cancelled");
+        }
     }
 
     /// Lock-screen message about the last capture ("" when there is nothing to say).

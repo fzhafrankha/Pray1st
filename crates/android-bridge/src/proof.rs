@@ -47,16 +47,14 @@ pub fn journal_paths(journal_dir: &Path, key: PrayerKey) -> (PathBuf, PathBuf) {
     )
 }
 
-/// `Err` is the user-facing message. A journal write failure after the proof was recorded
-/// is only logged: the proof matters more than the photo archive.
+/// Records the proof; returns the key and the photo bytes for `save_journal`, which the
+/// caller runs after releasing the Engine lock. `Err` is the user-facing message.
 pub fn submit(
     engine: &mut Engine,
     pending: &Path,
     jamak: bool,
     now: DateTime<Utc>,
-    journal_dir: &Path,
-    thumb_px: u32,
-) -> Result<PrayerKey, String> {
+) -> Result<(PrayerKey, Vec<u8>), String> {
     let jpeg = std::fs::read(pending).map_err(|_| MISSING_PHOTO.to_string())?;
     let key = match engine.snapshot(now) {
         Ok(s) => match s.phase {
@@ -68,14 +66,11 @@ pub fn submit(
     engine
         .submit_photo(&jpeg, jamak, now)
         .map_err(|e| unlock_message(&e).to_string())?;
-    if let Err(e) = save_journal(pending, &jpeg, journal_dir, key, thumb_px) {
-        log::warn!("journal save failed: {e}");
-    }
-    Ok(key)
+    Ok((key, jpeg))
 }
 
 /// Moves the photo into the journal and writes its thumbnail (longest side `thumb_px`).
-fn save_journal(
+pub fn save_journal(
     pending: &Path,
     jpeg: &[u8],
     journal_dir: &Path,
@@ -98,7 +93,8 @@ pub fn write_marker(capture_dir: &Path, at: DateTime<Utc>) -> std::io::Result<()
     std::fs::write(capture_dir.join(MARKER), at.to_rfc3339())
 }
 
-/// `Some(at)` while the marker is younger than `grace`; a stale or unreadable marker is removed.
+/// `Some(at)` while `now` is within `grace` of the marker, either side (a future-dated marker
+/// must not keep the camera allowed); otherwise the marker is removed.
 pub fn restore_marker(
     capture_dir: &Path,
     now: DateTime<Utc>,
@@ -106,7 +102,7 @@ pub fn restore_marker(
 ) -> Option<DateTime<Utc>> {
     let text = std::fs::read_to_string(capture_dir.join(MARKER)).ok()?;
     match DateTime::parse_from_rfc3339(text.trim()) {
-        Ok(at) if now < at.to_utc() + grace => Some(at.to_utc()),
+        Ok(at) if now < at.to_utc() + grace && at.to_utc() <= now + grace => Some(at.to_utc()),
         _ => {
             clear_marker(capture_dir);
             None
@@ -142,16 +138,9 @@ mod tests {
         let mut e = phone_engine();
         let pending = dir.join("pending.jpg");
         std::fs::write(&pending, textured_jpeg()).unwrap();
-        let key = submit(
-            &mut e,
-            &pending,
-            false,
-            wib(1, 11, 50),
-            &dir.join("journal"),
-            160,
-        )
-        .unwrap();
+        let (key, jpeg) = submit(&mut e, &pending, false, wib(1, 11, 50)).unwrap();
         assert_eq!(key.prayer, Prayer::Dzuhur);
+        save_journal(&pending, &jpeg, &dir.join("journal"), key, 160).unwrap();
         let (photo, thumb) = journal_paths(&dir.join("journal"), key);
         assert!(photo.ends_with("2026-12-01_Dzuhur.jpg") && photo.exists() && !pending.exists());
         assert!(thumb.ends_with("2026-12-01_Dzuhur.thumb.jpg"));
@@ -165,15 +154,7 @@ mod tests {
         let mut e = phone_engine();
         let pending = dir.join("pending.jpg");
         std::fs::write(&pending, black_jpeg()).unwrap();
-        let err = submit(
-            &mut e,
-            &pending,
-            false,
-            wib(1, 11, 50),
-            &dir.join("journal"),
-            160,
-        )
-        .unwrap_err();
+        let err = submit(&mut e, &pending, false, wib(1, 11, 50)).unwrap_err();
         assert_eq!(
             err,
             "Foto terlalu gelap atau polos. Coba foto lagi di tempat yang lebih terang."
@@ -186,15 +167,7 @@ mod tests {
         let dir = temp_dir("proof_missing");
         let mut e = phone_engine();
         assert_eq!(
-            submit(
-                &mut e,
-                &dir.join("nope.jpg"),
-                false,
-                wib(1, 11, 50),
-                &dir,
-                160
-            )
-            .unwrap_err(),
+            submit(&mut e, &dir.join("nope.jpg"), false, wib(1, 11, 50)).unwrap_err(),
             "Foto tidak ditemukan. Coba foto lagi."
         );
     }
@@ -233,13 +206,13 @@ mod tests {
         // Review Focus 4
         let dir = temp_dir("capture_timeout");
         let a = jakarta_app(&dir);
-        a.begin_capture(wib(1, 11, 50));
+        let id = a.begin_capture(wib(1, 11, 50));
         assert_eq!(a.proof_message(wib(1, 11, 51)), "");
         assert_eq!(
             a.proof_message(wib(1, 11, 53)),
             "Kamera belum kembali. Ketuk “Foto bukti sholat” untuk mencoba lagi."
         );
-        a.cancel_capture();
+        a.cancel_capture(id);
         assert_eq!(
             a.proof_message(wib(1, 11, 53)),
             "Foto dibatalkan. Ketuk “Foto bukti sholat” bila sudah siap."
@@ -251,7 +224,7 @@ mod tests {
         // Review Focus 5
         let dir = temp_dir("capture_restart");
         let a = jakarta_app(&dir);
-        a.begin_capture(wib(1, 11, 50));
+        let id = a.begin_capture(wib(1, 11, 50));
         drop(a);
         let b = App::new(&dir, "phone", Box::new(FakeHttp::empty()), wib(1, 11, 51)).unwrap();
         assert!(
@@ -259,6 +232,9 @@ mod tests {
                 .is_app_locked("com.android.camera2", wib(1, 11, 51))
                 .unwrap()
         );
+        let other = dir.join("capture").join("pending-other.jpg");
+        std::fs::write(&other, textured_jpeg()).unwrap();
+        assert_eq!(b.submit_photo(id + 1, &other, false, wib(1, 11, 51)), None);
         drop(b);
         let c = App::new(&dir, "phone", Box::new(FakeHttp::empty()), wib(1, 11, 53)).unwrap(); // marker basi
         assert!(
@@ -270,21 +246,42 @@ mod tests {
     }
 
     #[test]
+    fn restored_capture_accepts_its_result() {
+        let dir = temp_dir("capture_restored");
+        let id = jakarta_app(&dir).begin_capture(wib(1, 11, 50));
+        let b = App::new(&dir, "phone", Box::new(FakeHttp::empty()), wib(1, 11, 51)).unwrap();
+        let pending = dir.join("capture").join(format!("pending-{id}.jpg"));
+        std::fs::write(&pending, textured_jpeg()).unwrap();
+        assert!(matches!(
+            b.submit_photo(id, &pending, false, wib(1, 11, 51)),
+            Some(Ok(_))
+        ));
+    }
+
+    #[test]
     fn app_submit_sets_outcome_and_clears_marker() {
         let dir = temp_dir("app_submit");
         let a = jakarta_app(&dir);
-        let pending = dir.join("capture").join("pending.jpg");
-        a.begin_capture(wib(1, 11, 50));
+        let id = a.begin_capture(wib(1, 11, 50));
+        let pending = dir.join("capture").join(format!("pending-{id}.jpg"));
         std::fs::write(&pending, black_jpeg()).unwrap();
-        assert!(a.submit_photo(&pending, false, wib(1, 11, 50)).is_err());
+        assert!(matches!(
+            a.submit_photo(id, &pending, false, wib(1, 11, 50)),
+            Some(Err(_))
+        ));
+        assert!(!pending.exists(), "rejected photo removed");
         assert_eq!(
             a.proof_message(wib(1, 11, 53)),
             "Foto terlalu gelap atau polos. Coba foto lagi di tempat yang lebih terang."
         );
-        a.begin_capture(wib(1, 11, 51));
+        let id = a.begin_capture(wib(1, 11, 51));
+        let pending = dir.join("capture").join(format!("pending-{id}.jpg"));
         assert_eq!(a.proof_message(wib(1, 11, 51)), "");
         std::fs::write(&pending, textured_jpeg()).unwrap();
-        let key = a.submit_photo(&pending, false, wib(1, 11, 51)).unwrap();
+        let key = a
+            .submit_photo(id, &pending, false, wib(1, 11, 51))
+            .unwrap()
+            .unwrap();
         assert_eq!(key.prayer, Prayer::Dzuhur);
         assert_eq!(
             a.proof_message(wib(1, 11, 51)),
@@ -292,9 +289,67 @@ mod tests {
         );
         assert!(!dir.join("capture").join("started").exists());
         assert!(dir.join("journal").join("2026-12-01_Dzuhur.jpg").exists());
+        assert!(
+            dir.join("journal")
+                .join("2026-12-01_Dzuhur.thumb.jpg")
+                .exists()
+        );
         // A later lock must not show this lock's message.
         a.clear_proof_state();
         assert_eq!(a.proof_message(wib(1, 11, 51)), "");
+    }
+
+    #[test]
+    fn journal_failure_still_accepts_proof() {
+        let dir = temp_dir("journal_fail");
+        let a = jakarta_app(&dir);
+        std::fs::write(dir.join("journal"), "not a dir").unwrap();
+        let id = a.begin_capture(wib(1, 11, 50));
+        let pending = dir.join("capture").join(format!("pending-{id}.jpg"));
+        std::fs::write(&pending, textured_jpeg()).unwrap();
+        assert!(matches!(
+            a.submit_photo(id, &pending, false, wib(1, 11, 50)),
+            Some(Ok(_))
+        ));
+        assert!(
+            !a.engine()
+                .is_app_locked("com.instagram.android", wib(1, 11, 50))
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn stale_capture_results_are_ignored() {
+        let dir = temp_dir("capture_stale");
+        let a = jakarta_app(&dir);
+        let old = a.begin_capture(wib(1, 11, 50));
+        let new = a.begin_capture(wib(1, 11, 51));
+        assert_ne!(old, new);
+        let old_file = dir.join("capture").join(format!("pending-{old}.jpg"));
+        let new_file = dir.join("capture").join(format!("pending-{new}.jpg"));
+        std::fs::write(&old_file, textured_jpeg()).unwrap();
+        std::fs::write(&new_file, textured_jpeg()).unwrap();
+        // The old CaptureActivity returns late: ignored, nothing recorded, newer file untouched.
+        assert_eq!(a.submit_photo(old, &old_file, false, wib(1, 11, 51)), None);
+        a.cancel_capture(old);
+        assert_eq!(a.proof_message(wib(1, 11, 51)), "");
+        assert!(
+            a.engine()
+                .is_app_locked("com.instagram.android", wib(1, 11, 51))
+                .unwrap()
+        );
+        assert!(new_file.exists() && !old_file.exists());
+        assert!(dir.join("capture").join("started").exists());
+        // The current capture goes through once; a duplicate result is stale.
+        assert!(matches!(
+            a.submit_photo(new, &new_file, false, wib(1, 11, 51)),
+            Some(Ok(_))
+        ));
+        a.cancel_capture(new);
+        assert_eq!(
+            a.proof_message(wib(1, 11, 51)),
+            "Alhamdulillah, tercatat tepat waktu."
+        );
     }
 
     #[test]
@@ -312,6 +367,15 @@ mod tests {
         std::fs::write(dir.join("started"), "garbage").unwrap();
         assert_eq!(restore_marker(&dir, wib(1, 11, 51), g), None);
         assert!(!dir.join("started").exists());
+        // Future-dated beyond the grace (clock moved back): dropped.
+        write_marker(&dir, wib(1, 11, 55)).unwrap();
+        assert_eq!(restore_marker(&dir, wib(1, 11, 50), g), None);
+        assert!(!dir.join("started").exists());
+        write_marker(&dir, wib(1, 11, 52)).unwrap();
+        assert_eq!(
+            restore_marker(&dir, wib(1, 11, 50), g),
+            Some(wib(1, 11, 52))
+        );
         assert!(!capture_timed_out(None, wib(1, 12, 0), g));
         assert!(!capture_timed_out(Some(wib(1, 11, 50)), wib(1, 11, 51), g));
         assert!(capture_timed_out(Some(wib(1, 11, 50)), wib(1, 11, 52), g));

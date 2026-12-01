@@ -5,7 +5,7 @@ use std::path::Path;
 use chrono::Utc;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
-use jni::sys::{jboolean, jdouble, jstring};
+use jni::sys::{jboolean, jdouble, jlong, jstring};
 use prayer_core::RegionChange;
 
 use super::{OfflineHttp, init_logging};
@@ -123,12 +123,14 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_debugJump(
     new_jstring("debugJump", &mut env, line)
 }
 
-/// Photo proof from `CaptureActivity` (background thread): `""` when accepted, else the
-/// user-facing message. Panic default: "Gagal menyimpan bukti. Coba lagi.".
+/// Photo proof from `CaptureActivity` (background thread): `""` when accepted or ignored as
+/// stale (`id` is not the current capture), else the user-facing message.
+/// Panic default: "Gagal menyimpan bukti. Coba lagi.".
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_id_prayerreminder_app_Native_submitPhoto(
     mut env: JNIEnv,
     _this: JObject,
+    id: jlong,
     path: JString,
     jamak: jboolean,
 ) -> jstring {
@@ -138,22 +140,24 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_submitPhoto(
             log::error!("proof dropped: no engine");
             return SAVE_FAILED.to_string();
         };
-        a.submit_photo(Path::new(&path), jamak != 0, a.now())
-            .err()
+        a.submit_photo(id, Path::new(&path), jamak != 0, a.now())
+            .and_then(Result::err)
             .unwrap_or_default()
     });
     new_jstring("submitPhoto", &mut env, msg)
 }
 
-/// Camera closed without a photo (or no camera app). Panic default: no-op (logged).
+/// Capture `id` closed without a photo (or no camera app); ignored when stale.
+/// Panic default: no-op (logged).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_id_prayerreminder_app_Native_captureCancelled(
     _env: JNIEnv,
     _this: JObject,
+    id: jlong,
 ) {
     guard("captureCancelled", (), || {
         if let Some(a) = app() {
-            a.cancel_capture();
+            a.cancel_capture(id);
         }
     })
 }

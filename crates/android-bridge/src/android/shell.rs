@@ -69,13 +69,13 @@ fn call(
     env.call_static_method(&*class, method, sig, &all)
 }
 
-/// Opens `CaptureActivity` (camera intent) for the photo proof.
-pub fn start_capture(app: &AndroidApp, jamak: bool) -> jni::errors::Result<()> {
+/// Opens `CaptureActivity` (camera intent) for capture `id` of the photo proof.
+pub fn start_capture(app: &AndroidApp, jamak: bool, id: i64) -> jni::errors::Result<()> {
     call_shell(
         app,
         "startCapture",
-        "(Landroid/app/Activity;Z)V",
-        &[JValue::Bool(jamak.into())],
+        "(Landroid/app/Activity;ZJ)V",
+        &[JValue::Bool(jamak.into()), JValue::Long(id)],
     )
     .map(drop)
 }

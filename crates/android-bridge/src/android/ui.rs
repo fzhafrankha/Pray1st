@@ -83,10 +83,10 @@ fn android_main(android: slint::android::AndroidApp) {
                 },
             );
             ui.on_take_photo(move |jamak| {
-                a.begin_capture(a.now());
-                if let Err(e) = shell::start_capture(&android, jamak) {
+                let id = a.begin_capture(a.now());
+                if let Err(e) = shell::start_capture(&android, jamak, id) {
                     log::error!("start capture failed: {e}");
-                    a.cancel_capture();
+                    a.cancel_capture(id);
                 }
             });
             let weak = ui.as_weak();
