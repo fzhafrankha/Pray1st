@@ -88,3 +88,39 @@ Pengguna: "ganti icon sama yang ada di figma". Figma tidak punya aset ikon aplik
 ### Diganti: logo aplikasi resmi (node 12:20)
 
 Pengguna menunjuk node 12:20 "Pengingat Sholat · App logo" (mihrab, bulan sabit, dan jarum jam, krem `#F8F7F2` di atas `#135C4B`). SVG asli disimpan di `docs/design/icon/figma-app-logo-glyph.svg`; ikon launcher adaptif, monokrom, dan ikon status bar memakai path itu apa adanya (skala 0.19 agar seluruh tanda masuk lingkaran aman 66 dp). Menggantikan ikon jam di atas. Dicek di emulator API 35: laci aplikasi dan notifikasi.
+
+## Notifikasi terbuka (node 6:54, 2026-12-01)
+
+Pengguna: "notifnya aku mau jadi gini" → node `6:54` "Pengingat Sholat · Expanded notification"; teks per keadaan dari frame `2:104` "18 · Notifikasi". Dibangun di `layout/notification_expanded.xml` (tampilan terbuka), `layout/notification_status.xml` (ringkas), `Tick.kt`, `view.rs::notification_view` (teks, diuji tepat dalam dua bahasa).
+
+### Pemetaan keadaan
+
+| Keadaan | Ringkas (2:104) | Terbuka (6:54) |
+|---|---|---|
+| (a) sebelum kunci | "Subuh 04:06" + hitung mundur ke mulai kunci, "Kunci mulai 03:56 (10 mnt sebelum)" | nama, "Masuk 04:06 WIB", hitung mundur + "menuju mulai kunci", baris gembok "Kunci mulai 03:56 (10 mnt sebelum)"; tanpa progres, isi, tombol |
+| (b) kunci aktif, sebelum waktu | "Kunci aktif — Subuh 04:06" + hitung mundur ke waktu sholat, "Foto bukti bisa diambil saat waktu masuk." | persis 6:54: nama, "Masuk …", hitung mundur + "menuju waktu sholat", "Kunci aktif", progres mulai kunci → waktu sholat dengan "03:56 · Mulai kunci" / "04:06 · Waktu sholat", isi, tombol "Buka pengingat" (membuka aplikasi) |
+| (c) waktu masuk | "Waktunya Subuh", "Ketuk untuk foto bukti sholat" | "Waktunya Subuh", "Masuk …", "Kunci aktif", isi, tombol "Buka untuk mengambil foto" (aksi bukti lama: `CaptureActivity` → layar kunci → kamera); tanpa hitung mundur/progres |
+| (d) uzur / tanpa kunci | nama + jam, "Tidak dikunci (…)" | nama, "Masuk …", hitung mundur + "menuju waktu sholat", isi = teks tanpa kunci |
+| (d) menunggu lokasi / tanpa data | teks lama | judul sebagai nama, isi = teks lama |
+| penjaga mati (semua keadaan) | teks = "Penjaga kunci mati — …" | baris gembok disembunyikan, isi = peringatan; tombol tetap |
+
+Progres = permil waktu berlalu mulai kunci → waktu sholat, dihitung Rust saat notifikasi diposting. Hanya di (b) notifikasi diposting ulang tiap `notification.progress_refresh_secs` (60, `crates/android-bridge/config/android.toml`) lewat `Handler` utama selama proses hidup — tanpa alarm; alarm tepat yang sudah ada di waktu sholat mengakhiri rentang itu.
+
+### Hasil QA emulator (Pixel_API_35, API 35)
+
+Semua keadaan dicek terang dan gelap, ringkas dan terbuka: `qa-figma/6-54-sebelum-kunci.jpg`, `6-54-sebelum-kunci-gelap.jpg`, `6-54-sebelum-kunci-en.jpg` (EN, 12 jam), `6-54-kunci-aktif-ringkas.jpg`, `6-54-kunci-aktif.jpg`, `6-54-kunci-aktif-gelap.jpg`, `6-54-waktu-masuk.jpg`, `6-54-waktu-masuk-gelap.jpg`, `6-54-waktu-masuk-ringkas-gelap.jpg`, `6-54-penjaga-mati.jpg`.
+
+- Progres maju setelah posting ulang: ±5 % → ±15 % dalam 60 detik (`6-54-kunci-aktif-60-detik.jpg`); notifikasi tetap terbuka setelah diposting ulang.
+- "Buka pengingat" membuka aplikasi; "Buka untuk mengambil foto" membuka kamera (log "proof requested from the notification").
+- Digeser hapus → satu tick (`AlarmReceiver`) → notifikasi muncul lagi.
+- Uzur (d) tidak dicoba di emulator; teksnya diuji di `view.rs`.
+
+### Penyimpangan dari Figma
+
+1. **Header** (ikon jam, "Pengingat Sholat · sekarang", chevron) dan **latar kartu** `#EDF3E9` radius 28 digambar SystemUI (gaya `DecoratedCustomViewStyle`, wajib di targetSdk 35; latar berwarna hanya untuk notifikasi media/layanan latar depan). Header tampil "Pray1st · now" dengan ikon logo aplikasi; jadi SVG jam dan chevron Figma tidak dipakai (tidak disimpan sebagai drawable). Isi tidak menggambar kartu kedua; padding 20 dari sistem.
+2. **Huruf:** RemoteViews tidak bisa memakai Inter bawaan aplikasi → `sans-serif` sistem (Roboto); SemiBold/Medium → `sans-serif-medium`. Ukuran sama dalam sp (22/25/12/10/13); tinggi baris 1.4 tidak dipaksakan.
+3. **Hitung mundur:** `Chronometer` ("09:16", "1:04:29"), bukan "00:05:00" (sudah diterima sebelumnya).
+4. **Tombol aksi** ada di dalam isi kustom (pil tonal `#DDE9D9` radius 16, min 44 dp, efek tekan ripple), bukan tombol aksi sistem; tombol sistem dihapus agar tidak ganda.
+5. **Gelap** diturunkan dari token gelap: teks `#E4ECE7`, redup `#A2B2AA`, aksen `#8FD0B8`, jalur `#45524C`, pil `#23332D` (semua teks ≥ 4,5:1 di permukaan notifikasi gelap; isian vs jalur ≥ 3:1). Jalur terang `#C7D6C8` sesuai Figma (dekoratif; isian `#135C4B` vs jalur 5,2:1).
+6. **"Masuk 11:45 WIB"** memakai zona jadwal (`%Z`, mis. WIB/WITA/WIT); EN "Begins 11:45 AM WIB".
+7. **Keadaan selain 6:54** tidak ada di Figma terbuka; disusun dari 2:104 (tabel di atas).
