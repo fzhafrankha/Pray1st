@@ -412,7 +412,8 @@ impl Engine {
         }
     }
 
-    /// Windows of yesterday and today (local dates in `region.tz`) decide the phase (R8).
+    /// Windows of yesterday and today (local dates in `region.tz`) decide the phase (R8);
+    /// a window whose lock started before `history_start` is never active.
     /// Tomorrow's windows are appended only so the countdown crosses midnight; they cannot
     /// be active or ended yet.
     fn state(&self, now: DateTime<Utc>) -> Result<State, StoreError> {
@@ -439,9 +440,13 @@ impl Engine {
         let active = if settings.uzur {
             None
         } else {
+            // A window that started before the first install never locks (user decision D3);
+            // like finalizing, history begins at `history_start`.
+            let start = self.store.history_start()?;
             // Only yesterday's and today's windows can be active (R8).
             windows_at(&windows[..2 * Prayer::ALL.len()], now)
                 .into_iter()
+                .filter(|w| start.is_none_or(|s| w.lock_start >= s))
                 .find(|w| !is_unlocked(w.key, &events, &self.device))
                 .copied()
         };

@@ -484,3 +484,32 @@ fn checked_photo_records_with_precomputed_result() {
         LockPhase::Free
     ));
 }
+
+#[test]
+fn prayer_started_before_first_install_never_locks() {
+    // Installed (first located) at 11:40, inside Dzuhur's window (lock 11:35, prayer 11:45).
+    let mut e = phone_engine_jakarta_located_at(wib(1, 11, 40));
+    assert!(matches!(
+        e.snapshot(wib(1, 11, 50)).unwrap().phase,
+        LockPhase::Free
+    ));
+    assert!(
+        !e.is_app_locked("com.instagram.android", wib(1, 11, 50))
+            .unwrap()
+    );
+    assert!(matches!(
+        e.submit_photo(&textured_jpeg(), false, wib(1, 11, 50)),
+        Err(UnlockError::NotLocked)
+    ));
+    let c = e.snapshot(wib(1, 11, 50)).unwrap().countdown.unwrap();
+    assert_eq!(c.next.prayer, Prayer::Ashar);
+    // The next prayer locks normally.
+    assert!(matches!(
+        e.snapshot(wib(1, 15, 1)).unwrap().phase,
+        LockPhase::Locked { key: k, .. } if k == key(1, Prayer::Ashar)
+    ));
+    assert!(
+        e.is_app_locked("com.instagram.android", wib(1, 15, 1))
+            .unwrap()
+    );
+}

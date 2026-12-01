@@ -115,6 +115,7 @@ Konfigurasi (bukan literal di kode): URL API, peta negara → metode (default ID
   - Tumpang tindih (keputusan saya, direvisi saat implementasi): jendela tidak dipotong. Bila kunci sholat berikutnya mulai sebelum waktu sholat sekarang habis, kunci tetap menyambung dan yang diminta buktinya adalah sholat yang paling awal belum dibuktikan; sholat itu tetap bisa dibuktikan sampai waktunya habis. (Versi awal — menutup jendela lama sebagai "terlewat" — bisa membuat Maghrib tidak bisa dibuktikan bila jeda Maghrib–Isya pendek.)
 - Tombol/foto bukti baru aktif **setelah waktu sholat masuk** (sholat belum sah sebelum waktunya), walau kunci sudah mulai X menit sebelumnya.
 - **Jamak**: saat buka kunci Dzuhur atau Maghrib ada centang "sekalian jamak" → jendela Ashar/Isya hari itu tidak mengunci, tercatat "jamak".
+- **Sholat yang mulai sebelum aplikasi dipasang** (keputusan pengguna): jendela yang mulai sebelum saat pertama aplikasi mendapat lokasi (awal riwayat) tidak mengunci dan tidak diminta buktinya; kunci pertama adalah sholat berikutnya. Dengan begitu pemasangan di tengah jendela tidak langsung mengunci dan menutupi onboarding.
 - **Mode uzur** (haid/nifas): saklar di pengaturan, aktif sampai dimatikan; selama aktif tidak ada kunci, riwayat tercatat "uzur". Tidak bisa dinyalakan selama jendela kunci aktif.
 
 **Daftar aplikasi** (per perangkat):
