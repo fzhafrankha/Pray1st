@@ -11,5 +11,6 @@ class PrayerApp : Application() {
             filesDir.absolutePath,
             Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID),
         )
+        Net.start(this)
     }
 }

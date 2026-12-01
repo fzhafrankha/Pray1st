@@ -8,6 +8,11 @@ thumb_px = 160
 # How long Home shows the "proof recorded" confirmation after an accepted proof.
 confirm_secs = 6
 
+[schedule]
+# A schedule URL whose background fetch failed is not retried before this many minutes
+# (unless the network comes back).
+retry_failed_after_mins = 15
+
 [debug]
 # Debug-build clock jumps land this far past (or before, for prelock) the target instant.
 jump_margin_secs = 30

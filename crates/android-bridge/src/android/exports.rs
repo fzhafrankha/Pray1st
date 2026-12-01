@@ -1,15 +1,19 @@
 //! JNI exports for `object Native` (Kotlin). Every body runs inside `catch_unwind`.
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use std::sync::OnceLock;
+use std::time::Duration;
 
 use chrono::Utc;
 use jni::JNIEnv;
 use jni::objects::{JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jdouble, jlong, jstring};
-use prayer_core::RegionChange;
+use prayer_core::{Config, RegionChange, UreqHttp};
 
-use super::{OfflineHttp, init_logging};
+use super::init_logging;
 use crate::app::{APP, App, app, lock_decision};
+use crate::config::AndroidConfig;
+use crate::net::DeferredHttp;
 use crate::proof::SAVE_FAILED;
 
 /// Runs `f`; a panic is logged and replaced by `default` so it never reaches the JVM.
@@ -54,6 +58,29 @@ fn new_jstring(name: &str, env: &mut JNIEnv, s: String) -> jstring {
     })
 }
 
+/// The Engine's HTTP: fetches run on its worker thread, never under the Engine mutex.
+static NET: OnceLock<DeferredHttp> = OnceLock::new();
+
+/// Worker batch done: refresh with the fetched bodies, then drop them.
+fn on_batch() {
+    if let Some(a) = app() {
+        a.refresh_schedules(a.now());
+    }
+    if let Some(n) = NET.get() {
+        n.clear_ready();
+    }
+}
+
+fn spawn_net() -> DeferredHttp {
+    let timeout = Config::embedded().schedule.http_timeout_secs;
+    let mins = AndroidConfig::embedded().schedule.retry_failed_after_mins;
+    DeferredHttp::spawn(
+        Box::new(UreqHttp::new(timeout)),
+        Duration::from_secs(mins as u64 * 60),
+        Box::new(on_batch),
+    )
+}
+
 /// Creates the process `App` once. Panic default: no-op (logged).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_id_prayerreminder_app_Native_init(
@@ -69,7 +96,8 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_init(
         }
         let files = jstr(&mut env, &files_dir);
         let id = jstr(&mut env, &device_id);
-        match App::new(Path::new(&files), &id, Box::new(OfflineHttp), Utc::now()) {
+        let net = NET.get_or_init(spawn_net).clone();
+        match App::new(Path::new(&files), &id, Box::new(net), Utc::now()) {
             Ok(a) => {
                 let snap = a.engine().snapshot(a.now());
                 let region = snap
@@ -80,6 +108,23 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_init(
                 log::info!("engine ready device={id} region={region}");
             }
             Err(e) => log::error!("engine init failed: {e}"),
+        }
+    })
+}
+
+/// Default network became available (ConnectivityManager thread): retry failed fetches now.
+/// Panic default: no-op (logged).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_onNetworkAvailable(
+    _env: JNIEnv,
+    _this: JObject,
+) {
+    guard("onNetworkAvailable", (), || {
+        if let Some(n) = NET.get() {
+            n.reset_failures();
+        }
+        if let Some(a) = app() {
+            a.refresh_schedules(a.now());
         }
     })
 }

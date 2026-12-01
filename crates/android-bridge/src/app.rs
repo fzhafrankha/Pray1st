@@ -191,6 +191,22 @@ impl App {
         }
     }
 
+    /// Re-reads the schedules (background fetches are ready in `DeferredHttp` by now);
+    /// logs and returns the outcome line.
+    pub fn refresh_schedules(&self, now: DateTime<Utc>) -> String {
+        let mut e = self.engine();
+        let line = match e.refresh_schedules(now).and_then(|()| e.snapshot(now)) {
+            Ok(s) => format!(
+                "schedules refreshed region={} source={}",
+                s.region.map_or("none".into(), |r| r.key()),
+                s.today.map_or("none".into(), |d| format!("{:?}", d.source)),
+            ),
+            Err(err) => format!("refresh failed: {err}"),
+        };
+        log::info!("{line}");
+        line
+    }
+
     /// Debug hook: applies `debug_target` to the clock; returns the log line.
     pub fn debug_jump(&self, cmd: &str) -> String {
         let now = self.now();
@@ -285,6 +301,15 @@ mod tests {
             PROOF_ACCEPTED
         );
         assert_eq!(a.home_confirmation(t + Duration::seconds(secs)), "");
+    }
+
+    #[test]
+    fn refresh_schedules_reports_region_and_source() {
+        let a = jakarta_app(&temp_dir("refresh"));
+        assert_eq!(
+            a.refresh_schedules(wib(1, 9, 0)),
+            "schedules refreshed region=ID:1301 source=MyQuran"
+        );
     }
 
     #[test]

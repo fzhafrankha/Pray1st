@@ -12,6 +12,9 @@ object Native {
 
     external fun setLocation(lat: Double, lon: Double)
 
+    /** Default network came up: retry failed schedule fetches and refresh. */
+    external fun onNetworkAvailable()
+
     external fun debugJump(cmd: String): String
 
     /**
