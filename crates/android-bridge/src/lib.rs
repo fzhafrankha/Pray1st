@@ -4,6 +4,7 @@ pub mod app;
 pub mod clock;
 pub mod config;
 pub mod history;
+pub mod i18n;
 pub mod net;
 pub mod onboarding;
 pub mod proof;

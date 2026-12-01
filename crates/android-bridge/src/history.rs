@@ -7,12 +7,8 @@ use chrono_tz::Tz;
 use prayer_core::store::StoreError;
 use prayer_core::{Engine, Prayer, PrayerKey, Status};
 
+use crate::i18n::{K, Loc};
 use crate::proof::journal_paths;
-use crate::view::prayer_name;
-
-pub const NO_HISTORY: &str = "Belum ada riwayat";
-/// Shown when the history screen cannot read its data.
-pub const LOAD_FAILED: &str = "Gagal memuat riwayat.";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistoryCell {
@@ -30,14 +26,14 @@ pub struct HistoryDay {
 /// Before history started: no record exists and none ever will.
 pub const BEFORE_HISTORY: &str = "—";
 
-fn status_text(s: Option<Status>) -> &'static str {
-    match s {
-        Some(Status::TepatWaktu) => "Tepat waktu",
-        Some(Status::Jamak) => "Jamak",
-        Some(Status::Uzur) => "Uzur",
-        Some(Status::Terlewat) => "Terlewat",
-        None => "Belum",
-    }
+fn status_text(s: Option<Status>, loc: Loc) -> &'static str {
+    loc.t(match s {
+        Some(Status::TepatWaktu) => K::OnTime,
+        Some(Status::Jamak) => K::Jamak,
+        Some(Status::Uzur) => K::Uzur,
+        Some(Status::Terlewat) => K::Missed,
+        None => K::NotYet,
+    })
 }
 
 /// Where history begins (core `history_start`, R11) and today's lock start per prayer.
@@ -48,35 +44,35 @@ pub struct Origin {
     pub today_lock_start: [DateTime<Utc>; 5],
 }
 
-/// "Selasa, 1 Desember 2026".
-fn date_text(d: NaiveDate) -> String {
-    let day = match d.weekday() {
-        Weekday::Mon => "Senin",
-        Weekday::Tue => "Selasa",
-        Weekday::Wed => "Rabu",
-        Weekday::Thu => "Kamis",
-        Weekday::Fri => "Jumat",
-        Weekday::Sat => "Sabtu",
-        Weekday::Sun => "Minggu",
-    };
-    const MONTHS: [&str; 12] = [
-        "Januari",
-        "Februari",
-        "Maret",
-        "April",
-        "Mei",
-        "Juni",
-        "Juli",
-        "Agustus",
-        "September",
-        "Oktober",
-        "November",
-        "Desember",
+/// "Selasa, 1 Desember 2026" / "Tuesday, 1 December 2026".
+fn date_text(d: NaiveDate, loc: Loc) -> String {
+    let day = loc.t(match d.weekday() {
+        Weekday::Mon => K::Monday,
+        Weekday::Tue => K::Tuesday,
+        Weekday::Wed => K::Wednesday,
+        Weekday::Thu => K::Thursday,
+        Weekday::Fri => K::Friday,
+        Weekday::Sat => K::Saturday,
+        Weekday::Sun => K::Sunday,
+    });
+    const MONTHS: [K; 12] = [
+        K::January,
+        K::February,
+        K::March,
+        K::April,
+        K::May,
+        K::June,
+        K::July,
+        K::August,
+        K::September,
+        K::October,
+        K::November,
+        K::December,
     ];
     format!(
         "{day}, {} {} {}",
         d.day(),
-        MONTHS[d.month0() as usize],
+        loc.t(MONTHS[d.month0() as usize]),
         d.year()
     )
 }
@@ -91,6 +87,7 @@ pub fn history_rows(
     days: u32,
     journal_dir: &Path,
     origin: &Origin,
+    loc: Loc,
 ) -> Vec<HistoryDay> {
     let by_key: HashMap<PrayerKey, Status> = records.iter().copied().collect();
     let first = origin.start.with_timezone(&origin.tz).date_naive();
@@ -108,19 +105,19 @@ pub fn history_rows(
                     {
                         BEFORE_HISTORY
                     } else {
-                        status_text(None)
+                        status_text(None, loc)
                     };
                     HistoryCell {
-                        prayer: prayer_name(prayer),
+                        prayer: loc.prayer(prayer),
                         status: by_key
                             .get(&key)
-                            .map_or(missing, |&st| status_text(Some(st))),
+                            .map_or(missing, |&st| status_text(Some(st), loc)),
                         thumb: thumb.is_file().then_some(thumb),
                     }
                 })
                 .collect();
             HistoryDay {
-                date: date_text(date),
+                date: date_text(date, loc),
                 cells,
             }
         })
@@ -133,6 +130,7 @@ pub fn load_history(
     now: DateTime<Utc>,
     days: u32,
     journal_dir: &Path,
+    loc: Loc,
 ) -> Result<Vec<HistoryDay>, String> {
     let snap = engine.snapshot(now).map_err(|e| e.to_string())?;
     let (Some(day), Some(start)) = (
@@ -154,7 +152,14 @@ pub fn load_history(
         today_lock_start: Prayer::ALL
             .map(|p| day.time(p) - Duration::minutes(i64::from(leads[p as usize]))),
     };
-    Ok(history_rows(&records, today, days, journal_dir, &origin))
+    Ok(history_rows(
+        &records,
+        today,
+        days,
+        journal_dir,
+        &origin,
+        loc,
+    ))
 }
 
 #[cfg(test)]
@@ -201,7 +206,7 @@ mod tests {
             (key(1, Prayer::Isya), Status::Uzur),
         ];
         let o = origin(wib(1, 0, 0) - Duration::days(1));
-        let rows = history_rows(&recs, d1, 2, &dir, &o);
+        let rows = history_rows(&recs, d1, 2, &dir, &o, Loc::ID);
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].date, "Selasa, 1 Desember 2026");
         assert_eq!(rows[1].date, "Senin, 30 November 2026");
@@ -215,6 +220,21 @@ mod tests {
         assert_eq!(rows[0].cells[4].status, "Uzur");
         // Yesterday had no record and history already ran: never finalized.
         assert_eq!(rows[1].cells[0].status, "—");
+        let en = history_rows(&recs, d1, 2, &dir, &o, Loc::EN);
+        assert_eq!(en[0].date, "Tuesday, 1 December 2026");
+        assert_eq!(en[1].date, "Monday, 30 November 2026");
+        let st: Vec<_> = en[0].cells.iter().map(|c| (c.prayer, c.status)).collect();
+        assert_eq!(
+            st,
+            [
+                ("Fajr", "On time"),
+                ("Dhuhr", "Not yet"),
+                ("Asr", "Missed"),
+                ("Maghrib", "Jamak"),
+                ("Isha", "Uzur")
+            ]
+        );
+        assert_eq!(en[1].cells[0].status, "—");
     }
 
     #[test]
@@ -226,6 +246,7 @@ mod tests {
             30,
             &dir,
             &origin(wib(1, 9, 0)),
+            Loc::ID,
         );
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].date, "Selasa, 1 Desember 2026");
@@ -235,11 +256,11 @@ mod tests {
     fn before_start_cells_dash_future_cells_belum() {
         let dir = temp_dir("history-dash");
         let d = key(1, Prayer::Subuh).date;
-        let rows = history_rows(&[], d, 1, &dir, &origin(wib(1, 12, 0)));
+        let rows = history_rows(&[], d, 1, &dir, &origin(wib(1, 12, 0)), Loc::ID);
         let st: Vec<_> = rows[0].cells.iter().map(|c| c.status).collect();
         assert_eq!(st, ["—", "—", "Belum", "Belum", "Belum"]);
         // Lock already started but history began inside the window: still counted.
-        let rows = history_rows(&[], d, 1, &dir, &origin(wib(1, 11, 30)));
+        let rows = history_rows(&[], d, 1, &dir, &origin(wib(1, 11, 30)), Loc::ID);
         assert_eq!(rows[0].cells[1].status, "Belum");
     }
 
@@ -255,27 +276,32 @@ mod tests {
         .unwrap();
         // Region but no location fix yet: no history.
         assert!(
-            load_history(&mut a.engine(), wib(1, 9, 0), 3, &dir)
+            load_history(&mut a.engine(), wib(1, 9, 0), 3, &dir, Loc::ID)
                 .unwrap()
                 .is_empty()
         );
         a.engine()
             .set_location(-6.2088, 106.8456, wib(1, 12, 0))
             .unwrap();
-        let rows = load_history(&mut a.engine(), wib(1, 12, 5), 3, &dir).unwrap();
+        let rows = load_history(&mut a.engine(), wib(1, 12, 5), 3, &dir, Loc::ID).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].date, "Selasa, 1 Desember 2026");
         let st: Vec<_> = rows[0].cells.iter().map(|c| c.status).collect();
         assert_eq!(st, ["—", "—", "Belum", "Belum", "Belum"]);
         let b = jakarta_app(&temp_dir("history-b"));
-        let rows = load_history(&mut b.engine(), wib(1, 9, 0), 3, &dir).unwrap();
+        let rows = load_history(&mut b.engine(), wib(1, 9, 0), 3, &dir, Loc::ID).unwrap();
         assert_eq!(rows.len(), 1);
     }
 
     #[test]
     fn strings() {
-        assert_eq!(NO_HISTORY, "Belum ada riwayat");
-        assert_eq!(LOAD_FAILED, "Gagal memuat riwayat.");
+        assert_eq!(Loc::ID.t(K::NoHistory), "Belum ada riwayat");
+        assert_eq!(Loc::EN.t(K::NoHistory), "No history yet");
+        assert_eq!(Loc::ID.t(K::HistoryLoadFailed), "Gagal memuat riwayat.");
+        assert_eq!(
+            Loc::EN.t(K::HistoryLoadFailed),
+            "Could not load the history."
+        );
         assert_eq!(BEFORE_HISTORY, "—");
     }
 }

@@ -33,6 +33,14 @@ class RuntimeAllowTest {
             RuntimeAllow.launchers(listOf("com.android.settings" to -1000), "com.android.settings" to -1000))
     }
 
+    // Device-fix review m2: only IGNORED/ERRORED is denied; MODE_DEFAULT (no MIUI op) is unknown.
+    @Test fun popupOpModes() {
+        assertEquals(true, Shell.popupAllowed(android.app.AppOpsManager.MODE_ALLOWED))
+        assertEquals(false, Shell.popupAllowed(android.app.AppOpsManager.MODE_IGNORED))
+        assertEquals(false, Shell.popupAllowed(android.app.AppOpsManager.MODE_ERRORED))
+        assertEquals(null, Shell.popupAllowed(android.app.AppOpsManager.MODE_DEFAULT))
+    }
+
     @Test fun allowListHasNoDuplicates() {
         val l = RuntimeAllow.allowList("p", listOf("x", "x"), listOf("x"))
         assertEquals(l.size, l.toSet().size)

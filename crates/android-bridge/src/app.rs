@@ -4,22 +4,15 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use prayer_core::store::StoreError;
-use prayer_core::{Config, DeviceIdentity, DeviceKind, Engine, HttpGet, PrayerKey, Store};
+use prayer_core::{
+    Config, DeviceIdentity, DeviceKind, Engine, HttpGet, Language, PrayerKey, SettingsError, Store,
+};
 
 use crate::clock::{Clock, DebugJump, debug_target};
 use crate::config::AndroidConfig;
+use crate::i18n::{K, Loc, device_loc};
 use crate::proof::{self, ProofOutcome};
-use crate::view::{
-    NOTIFICATION_FALLBACK_TITLE, NotificationView, next_wake, notification_view, prayer_name,
-};
-
-pub const PROOF_ACCEPTED: &str = "Alhamdulillah, tercatat tepat waktu.";
-pub const PROOF_CANCELLED: &str = "Foto dibatalkan. Ketuk “Foto bukti sholat” bila sudah siap.";
-pub const CAMERA_TIMED_OUT: &str =
-    "Kamera belum kembali. Ketuk “Foto bukti sholat” untuk mencoba lagi.";
-
-/// Shown when `Native.init` could not open the store (no `App`).
-pub const NO_APP_TEXT: &str = "Gagal membuka data aplikasi";
+use crate::view::{NotificationView, next_wake, notification_view, prayer_name};
 
 pub static APP: OnceLock<App> = OnceLock::new();
 
@@ -37,6 +30,8 @@ pub struct App {
     outcome: Mutex<Option<ProofOutcome>>,
     accepted_at: Mutex<Option<DateTime<Utc>>>,
     last_refresh: Mutex<Option<DateTime<Utc>>>,
+    /// Stored language choice, cached so the per-second UI tick needs no store read.
+    language: Mutex<Language>,
 }
 
 /// A panic while holding a lock must not brick the app: recover the guard.
@@ -60,6 +55,7 @@ impl App {
             kind: DeviceKind::Primary,
         };
         let mut engine = Engine::new(core_cfg.clone(), store, http, device);
+        let language = engine.settings().map_or(Language::System, |s| s.language);
         let grace = Duration::seconds(core_cfg.apps.photo_capture_grace_secs);
         let started = proof::restore_marker(&files.join("capture"), now, grace);
         if let Some(at) = started {
@@ -75,11 +71,27 @@ impl App {
             outcome: Mutex::new(None),
             accepted_at: Mutex::new(None),
             last_refresh: Mutex::new(None),
+            language: Mutex::new(language),
         })
     }
 
     pub fn engine(&self) -> MutexGuard<'_, Engine> {
         lock(&self.engine)
+    }
+
+    pub fn language(&self) -> Language {
+        *lock(&self.language)
+    }
+
+    /// Language and clock format of every screen, notification and message (R1, R2).
+    pub fn loc(&self) -> Loc {
+        device_loc(self.language())
+    }
+
+    pub fn set_language(&self, l: Language, now: DateTime<Utc>) -> Result<(), SettingsError> {
+        self.engine().set_language(l, now)?;
+        *lock(&self.language) = l;
+        Ok(())
     }
 
     fn capture_dir(&self) -> PathBuf {
@@ -120,14 +132,14 @@ impl App {
     }
 
     /// `None` when `id` is stale (its photo is deleted); otherwise `Err` is the user-facing
-    /// message. The journal is written after the Engine lock is released.
+    /// message key. The journal is written after the Engine lock is released.
     pub fn submit_photo(
         &self,
         id: i64,
         pending: &Path,
         jamak: bool,
         now: DateTime<Utc>,
-    ) -> Option<Result<PrayerKey, String>> {
+    ) -> Option<Result<PrayerKey, K>> {
         if !self.finish_capture(id) {
             let _ = std::fs::remove_file(pending);
             return None;
@@ -149,8 +161,8 @@ impl App {
             }
             Err(m) => {
                 let _ = std::fs::remove_file(pending);
-                log::info!("proof rejected: {m}");
-                ProofOutcome::Rejected(m.clone())
+                log::info!("proof rejected: {}", Loc::ID.t(*m));
+                ProofOutcome::Rejected(*m)
             }
         };
         *lock(&self.outcome) = Some(outcome);
@@ -166,23 +178,24 @@ impl App {
     }
 
     /// Lock-screen message about the last capture ("" when there is nothing to say).
-    pub fn proof_message(&self, now: DateTime<Utc>) -> String {
-        match &*lock(&self.outcome) {
-            Some(ProofOutcome::Accepted(_)) => PROOF_ACCEPTED.into(),
-            Some(ProofOutcome::Rejected(m)) => m.clone(),
-            Some(ProofOutcome::Cancelled) => PROOF_CANCELLED.into(),
+    pub fn proof_message(&self, loc: Loc, now: DateTime<Utc>) -> String {
+        let k = match &*lock(&self.outcome) {
+            Some(ProofOutcome::Accepted(_)) => K::ProofAccepted,
+            Some(ProofOutcome::Rejected(m)) => *m,
+            Some(ProofOutcome::Cancelled) => K::ProofCancelled,
             None if proof::capture_timed_out(*lock(&self.capture_started), now, self.grace()) => {
-                CAMERA_TIMED_OUT.into()
+                K::CameraTimedOut
             }
-            None => String::new(),
-        }
+            None => return String::new(),
+        };
+        loc.t(k).into()
     }
 
     /// Home confirmation for `confirm_secs` after an accepted proof ("" otherwise).
-    pub fn home_confirmation(&self, now: DateTime<Utc>) -> String {
+    pub fn home_confirmation(&self, loc: Loc, now: DateTime<Utc>) -> String {
         let window = Duration::seconds(self.cfg.ui.confirm_secs);
         match *lock(&self.accepted_at) {
-            Some(t) if now >= t && now - t < window => PROOF_ACCEPTED.into(),
+            Some(t) if now >= t && now - t < window => loc.t(K::ProofAccepted).into(),
             _ => String::new(),
         }
     }
@@ -236,15 +249,16 @@ impl App {
     pub fn service_tick(&self, now: DateTime<Utc>, guard_active: bool) -> ServiceState {
         self.refresh_if_due(now);
         let every = self.refresh_interval();
+        let loc = self.loc();
         let snap = self.engine().snapshot(now);
         let mut st = match snap {
             Ok(s) => ServiceState {
-                view: notification_view(&s, now, guard_active),
+                view: notification_view(&s, now, guard_active, loc),
                 next_wake: next_wake(&s, now, every),
             },
             Err(e) => {
                 log::warn!("service snapshot failed: {e}");
-                ServiceState::fallback(now + every)
+                ServiceState::fallback(now + every, loc)
             }
         };
         st.view.countdown_to = st.view.countdown_to.map(|t| self.clock.to_real(t));
@@ -284,10 +298,10 @@ pub struct ServiceState {
 
 impl ServiceState {
     /// No data (no `App`, store error): app name, no countdown, wake at `next_wake`.
-    pub fn fallback(next_wake: DateTime<Utc>) -> ServiceState {
+    pub fn fallback(next_wake: DateTime<Utc>, loc: Loc) -> ServiceState {
         ServiceState {
             view: NotificationView {
-                title: NOTIFICATION_FALLBACK_TITLE.into(),
+                title: loc.t(K::AppName).into(),
                 text: String::new(),
                 countdown_to: None,
             },
@@ -351,10 +365,10 @@ mod tests {
 
     #[test]
     fn no_app_text_and_confirmation() {
-        assert_eq!(NO_APP_TEXT, "Gagal membuka data aplikasi");
-        assert_eq!(PROOF_ACCEPTED, "Alhamdulillah, tercatat tepat waktu.");
+        assert_eq!(Loc::ID.t(K::NoApp), "Gagal membuka data aplikasi");
+        assert_eq!(Loc::EN.t(K::NoApp), "Could not open the app data");
         let a = jakarta_app(&temp_dir("confirm"));
-        assert_eq!(a.home_confirmation(wib(1, 11, 50)), "");
+        assert_eq!(a.home_confirmation(Loc::ID, wib(1, 11, 50)), "");
         let p = a.files.join("pending.jpg");
         std::fs::write(&p, b"x").unwrap();
         let id = a.begin_capture(wib(1, 11, 50));
@@ -363,7 +377,7 @@ mod tests {
                 .unwrap()
                 .is_err()
         );
-        assert_eq!(a.home_confirmation(wib(1, 11, 50)), ""); // rejected: nothing
+        assert_eq!(a.home_confirmation(Loc::ID, wib(1, 11, 50)), ""); // rejected: nothing
         std::fs::write(&p, prayer_core::testutil::textured_jpeg()).unwrap();
         let id = a.begin_capture(wib(1, 11, 51));
         assert!(
@@ -374,10 +388,17 @@ mod tests {
         let t = wib(1, 11, 51);
         let secs = a.cfg.ui.confirm_secs;
         assert_eq!(
-            a.home_confirmation(t + Duration::seconds(secs - 1)),
-            PROOF_ACCEPTED
+            a.home_confirmation(Loc::ID, t + Duration::seconds(secs - 1)),
+            "Alhamdulillah, tercatat tepat waktu."
         );
-        assert_eq!(a.home_confirmation(t + Duration::seconds(secs)), "");
+        assert_eq!(
+            a.home_confirmation(Loc::EN, t + Duration::seconds(secs - 1)),
+            "Alhamdulillah, recorded on time."
+        );
+        assert_eq!(
+            a.home_confirmation(Loc::ID, t + Duration::seconds(secs)),
+            ""
+        );
     }
 
     #[test]
@@ -413,8 +434,22 @@ mod tests {
     }
 
     #[test]
+    fn language_choice_is_stored_and_cached() {
+        let dir = temp_dir("language");
+        let a = jakarta_app(&dir);
+        assert_eq!(a.language(), Language::System);
+        a.set_language(Language::English, wib(1, 11, 40)).unwrap();
+        assert_eq!(a.loc().lang, crate::i18n::Lang::En);
+        drop(a);
+        let b = App::new(&dir, "phone", Box::new(FakeHttp::empty()), wib(1, 12, 0)).unwrap();
+        assert_eq!(b.language(), Language::English);
+    }
+
+    #[test]
     fn service_tick_converts_to_device_time() {
         let a = jakarta_app(&temp_dir("service_tick"));
+        // Independent of the device language other tests set.
+        a.set_language(Language::Indonesian, wib(1, 9, 0)).unwrap();
         let t = wib(1, 11, 21);
         let st = a.service_tick(t, true);
         assert_eq!(st.view.title, "Dzuhur 11:45");
@@ -430,8 +465,10 @@ mod tests {
             l[1],
             "Penjaga kunci mati — buka aplikasi untuk mengaktifkan"
         );
-        let none = ServiceState::fallback(wib(1, 12, 0)).lines();
+        let none = ServiceState::fallback(wib(1, 12, 0), Loc::ID).lines();
         assert_eq!(none[..3], ["Pengingat Sholat", "", "-1"]);
+        let none = ServiceState::fallback(wib(1, 12, 0), Loc::EN).lines();
+        assert_eq!(none[..3], ["Prayer Reminder", "", "-1"]);
     }
 
     #[test]

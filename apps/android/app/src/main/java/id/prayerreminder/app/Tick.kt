@@ -1,6 +1,7 @@
 package id.prayerreminder.app
 
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -33,8 +34,14 @@ object Tick {
         val ctx = context.applicationContext
         worker.execute {
             try {
+                Shell.pushDevice(ctx)
                 val state = Native.serviceState(LockService.instance != null)
-                ctx.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(ctx, state))
+                val nm = ctx.getSystemService(NotificationManager::class.java)
+                // Re-created every tick: the channel name follows the app's language.
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, Native.text("channel"), NotificationManager.IMPORTANCE_LOW),
+                )
+                nm.notify(NOTIFICATION_ID, notification(ctx, state))
                 RuntimeAllow.push(ctx)
                 val nextWake = state?.getOrNull(3)?.toLongOrNull()
                 if (nextWake != null) Alarms.schedule(ctx, nextWake) else Log.e(TAG, "no next wake")

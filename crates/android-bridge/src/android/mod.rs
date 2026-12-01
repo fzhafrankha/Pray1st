@@ -3,6 +3,11 @@ mod exports;
 mod shell;
 mod ui;
 
+use std::sync::Mutex;
+
+/// The first-run pop-up's answer (`Native.promptAnswer`, main thread), taken by the UI tick.
+static PROMPT_ANSWER: Mutex<Option<bool>> = Mutex::new(None);
+
 fn init_logging() {
     android_logger::init_once(
         android_logger::Config::default()

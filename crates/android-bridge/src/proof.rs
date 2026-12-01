@@ -10,6 +10,7 @@ use prayer_core::engine::UnlockError;
 use prayer_core::photo::photo_is_usable;
 use prayer_core::{Engine, LockPhase, PrayerKey};
 
+use crate::i18n::K;
 use crate::view::prayer_name;
 
 const MARKER: &str = "started";
@@ -17,27 +18,19 @@ const MARKER: &str = "started";
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProofOutcome {
     Accepted(PrayerKey),
-    Rejected(String),
+    Rejected(K),
     Cancelled,
 }
 
-pub const MISSING_PHOTO: &str = "Foto tidak ditemukan. Coba foto lagi.";
-/// Also the JNI `submitPhoto` panic default.
-pub const SAVE_FAILED: &str = "Gagal menyimpan bukti. Coba lagi.";
-
-pub fn unlock_message(e: &UnlockError) -> &'static str {
+pub fn unlock_message(e: &UnlockError) -> K {
     match e {
-        UnlockError::NotLocked => "Tidak ada kunci yang aktif.",
-        UnlockError::ProofNotOpen => {
-            "Waktu sholat belum masuk. Foto bisa diambil setelah waktunya tiba."
-        }
-        UnlockError::WrongDevice => "Perangkat ini tidak bisa membuka kunci dengan foto.",
-        UnlockError::JamakNotAllowed => "Jamak hanya bisa dari Dzuhur atau Maghrib.",
-        UnlockError::PhotoRejected => {
-            "Foto terlalu gelap atau polos. Coba foto lagi di tempat yang lebih terang."
-        }
-        UnlockError::Photo(_) => "Foto tidak bisa dibaca. Coba foto lagi.",
-        UnlockError::Store(_) => SAVE_FAILED,
+        UnlockError::NotLocked => K::NotLocked,
+        UnlockError::ProofNotOpen => K::ProofNotOpen,
+        UnlockError::WrongDevice => K::WrongDevice,
+        UnlockError::JamakNotAllowed => K::JamakNotAllowed,
+        UnlockError::PhotoRejected => K::PhotoRejected,
+        UnlockError::Photo(_) => K::PhotoUnreadable,
+        UnlockError::Store(_) => K::SaveFailed,
     }
 }
 
@@ -51,7 +44,7 @@ pub fn journal_paths(journal_dir: &Path, key: PrayerKey) -> (PathBuf, PathBuf) {
 }
 
 /// Records the proof; returns the key and the photo bytes for `save_journal`, which the
-/// caller runs after releasing the Engine lock. `Err` is the user-facing message. The photo is
+/// caller runs after releasing the Engine lock. `Err` is the user-facing message key. The photo is
 /// read and decoded before `engine` is called, so a shared Engine is locked only to record.
 pub fn submit<E: DerefMut<Target = Engine>>(
     engine: impl FnOnce() -> E,
@@ -59,20 +52,20 @@ pub fn submit<E: DerefMut<Target = Engine>>(
     pending: &Path,
     jamak: bool,
     now: DateTime<Utc>,
-) -> Result<(PrayerKey, Vec<u8>), String> {
-    let jpeg = std::fs::read(pending).map_err(|_| MISSING_PHOTO.to_string())?;
+) -> Result<(PrayerKey, Vec<u8>), K> {
+    let jpeg = std::fs::read(pending).map_err(|_| K::MissingPhoto)?;
     let usable = photo_is_usable(&jpeg, photo);
     let mut engine = engine();
     let key = match engine.snapshot(now) {
         Ok(s) => match s.phase {
             LockPhase::Locked { key, .. } => key,
-            LockPhase::Free => return Err(unlock_message(&UnlockError::NotLocked).into()),
+            LockPhase::Free => return Err(K::NotLocked),
         },
-        Err(e) => return Err(unlock_message(&UnlockError::Store(e)).into()),
+        Err(e) => return Err(unlock_message(&UnlockError::Store(e))),
     };
     engine
         .submit_checked_photo(usable, jamak, now)
-        .map_err(|e| unlock_message(&e).to_string())?;
+        .map_err(|e| unlock_message(&e))?;
     Ok((key, jpeg))
 }
 
@@ -133,6 +126,7 @@ pub fn capture_timed_out(
 mod tests {
     use super::*;
     use crate::app::App;
+    use crate::i18n::Loc;
     use crate::testsupport::{jakarta_app, phone_engine, temp_dir};
     use prayer_core::photo::PhotoError;
     use prayer_core::store::StoreError;
@@ -176,10 +170,7 @@ mod tests {
             wib(1, 11, 50),
         )
         .unwrap_err();
-        assert_eq!(
-            err,
-            "Foto terlalu gelap atau polos. Coba foto lagi di tempat yang lebih terang."
-        );
+        assert_eq!(err, K::PhotoRejected);
         assert!(!dir.join("journal").join("2026-12-01_Dzuhur.jpg").exists());
     }
 
@@ -197,37 +188,69 @@ mod tests {
                 wib(1, 11, 50)
             )
             .unwrap_err(),
-            "Foto tidak ditemukan. Coba foto lagi."
+            K::MissingPhoto
         );
     }
 
     #[test]
     fn unlock_messages() {
+        let both = |e: UnlockError| {
+            let k = unlock_message(&e);
+            (Loc::ID.t(k), Loc::EN.t(k))
+        };
         assert_eq!(
-            unlock_message(&UnlockError::ProofNotOpen),
-            "Waktu sholat belum masuk. Foto bisa diambil setelah waktunya tiba."
+            both(UnlockError::ProofNotOpen),
+            (
+                "Waktu sholat belum masuk. Foto bisa diambil setelah waktunya tiba.",
+                "The prayer time has not begun yet. The photo can be taken once it has."
+            )
         );
         assert_eq!(
-            unlock_message(&UnlockError::NotLocked),
-            "Tidak ada kunci yang aktif."
+            both(UnlockError::NotLocked),
+            ("Tidak ada kunci yang aktif.", "No lock is active.")
         );
         assert_eq!(
-            unlock_message(&UnlockError::JamakNotAllowed),
-            "Jamak hanya bisa dari Dzuhur atau Maghrib."
+            both(UnlockError::JamakNotAllowed),
+            (
+                "Jamak hanya bisa dari Dzuhur atau Maghrib.",
+                "Jamak is only possible from Dhuhr or Maghrib."
+            )
         );
         assert_eq!(
-            unlock_message(&UnlockError::WrongDevice),
-            "Perangkat ini tidak bisa membuka kunci dengan foto."
+            both(UnlockError::WrongDevice),
+            (
+                "Perangkat ini tidak bisa membuka kunci dengan foto.",
+                "This device cannot unlock with a photo."
+            )
         );
         assert_eq!(
-            unlock_message(&UnlockError::Photo(PhotoError("x".into()))),
-            "Foto tidak bisa dibaca. Coba foto lagi."
+            both(UnlockError::PhotoRejected),
+            (
+                "Foto terlalu gelap atau polos. Coba foto lagi di tempat yang lebih terang.",
+                "The photo is too dark or plain. Try again somewhere brighter."
+            )
         );
         assert_eq!(
-            unlock_message(&UnlockError::Store(StoreError::Corrupt("x".into()))),
-            "Gagal menyimpan bukti. Coba lagi."
+            both(UnlockError::Photo(PhotoError("x".into()))),
+            (
+                "Foto tidak bisa dibaca. Coba foto lagi.",
+                "The photo could not be read. Try again."
+            )
         );
-        assert_eq!(SAVE_FAILED, "Gagal menyimpan bukti. Coba lagi.");
+        assert_eq!(
+            both(UnlockError::Store(StoreError::Corrupt("x".into()))),
+            (
+                "Gagal menyimpan bukti. Coba lagi.",
+                "Could not save the proof. Try again."
+            )
+        );
+        assert_eq!(
+            (Loc::ID.t(K::MissingPhoto), Loc::EN.t(K::MissingPhoto)),
+            (
+                "Foto tidak ditemukan. Coba foto lagi.",
+                "Photo not found. Try again."
+            )
+        );
     }
 
     #[test]
@@ -236,15 +259,23 @@ mod tests {
         let dir = temp_dir("capture_timeout");
         let a = jakarta_app(&dir);
         let id = a.begin_capture(wib(1, 11, 50));
-        assert_eq!(a.proof_message(wib(1, 11, 51)), "");
+        assert_eq!(a.proof_message(Loc::ID, wib(1, 11, 51)), "");
         assert_eq!(
-            a.proof_message(wib(1, 11, 53)),
+            a.proof_message(Loc::ID, wib(1, 11, 53)),
             "Kamera belum kembali. Ketuk “Foto bukti sholat” untuk mencoba lagi."
+        );
+        assert_eq!(
+            a.proof_message(Loc::EN, wib(1, 11, 53)),
+            "The camera has not come back. Tap “Prayer photo proof” to try again."
         );
         a.cancel_capture(id);
         assert_eq!(
-            a.proof_message(wib(1, 11, 53)),
+            a.proof_message(Loc::ID, wib(1, 11, 53)),
             "Foto dibatalkan. Ketuk “Foto bukti sholat” bila sudah siap."
+        );
+        assert_eq!(
+            a.proof_message(Loc::EN, wib(1, 11, 53)),
+            "Photo cancelled. Tap “Prayer photo proof” when you are ready."
         );
     }
 
@@ -300,12 +331,12 @@ mod tests {
         ));
         assert!(!pending.exists(), "rejected photo removed");
         assert_eq!(
-            a.proof_message(wib(1, 11, 53)),
+            a.proof_message(Loc::ID, wib(1, 11, 53)),
             "Foto terlalu gelap atau polos. Coba foto lagi di tempat yang lebih terang."
         );
         let id = a.begin_capture(wib(1, 11, 51));
         let pending = dir.join("capture").join(format!("pending-{id}.jpg"));
-        assert_eq!(a.proof_message(wib(1, 11, 51)), "");
+        assert_eq!(a.proof_message(Loc::ID, wib(1, 11, 51)), "");
         std::fs::write(&pending, textured_jpeg()).unwrap();
         let key = a
             .submit_photo(id, &pending, false, wib(1, 11, 51))
@@ -313,7 +344,7 @@ mod tests {
             .unwrap();
         assert_eq!(key.prayer, Prayer::Dzuhur);
         assert_eq!(
-            a.proof_message(wib(1, 11, 51)),
+            a.proof_message(Loc::ID, wib(1, 11, 51)),
             "Alhamdulillah, tercatat tepat waktu."
         );
         assert!(!dir.join("capture").join("started").exists());
@@ -325,7 +356,7 @@ mod tests {
         );
         // A later lock must not show this lock's message.
         a.clear_proof_state();
-        assert_eq!(a.proof_message(wib(1, 11, 51)), "");
+        assert_eq!(a.proof_message(Loc::ID, wib(1, 11, 51)), "");
     }
 
     #[test]
@@ -361,7 +392,7 @@ mod tests {
         // The old CaptureActivity returns late: ignored, nothing recorded, newer file untouched.
         assert_eq!(a.submit_photo(old, &old_file, false, wib(1, 11, 51)), None);
         a.cancel_capture(old);
-        assert_eq!(a.proof_message(wib(1, 11, 51)), "");
+        assert_eq!(a.proof_message(Loc::ID, wib(1, 11, 51)), "");
         assert!(
             a.engine()
                 .is_app_locked("com.instagram.android", wib(1, 11, 51))
@@ -376,7 +407,7 @@ mod tests {
         ));
         a.cancel_capture(new);
         assert_eq!(
-            a.proof_message(wib(1, 11, 51)),
+            a.proof_message(Loc::ID, wib(1, 11, 51)),
             "Alhamdulillah, tercatat tepat waktu."
         );
     }

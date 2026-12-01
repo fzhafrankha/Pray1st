@@ -2,6 +2,7 @@ package id.prayerreminder.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.admin.DevicePolicyManager
@@ -15,7 +16,9 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.util.Log
+import java.util.Locale
 
 /** Static entry points the Rust UI (android_main thread) calls via JNI. */
 object Shell {
@@ -33,6 +36,45 @@ object Shell {
 
     /** Onboarding keys whose runtime-permission dialog was already shown in this process. */
     private val asked = mutableSetOf<String>()
+
+    /** The first-run pop-up on screen (main thread only). */
+    private var prompt: AlertDialog? = null
+
+    /** Language and clock format follow the device (Rust formats every text and time). */
+    fun pushDevice(ctx: Context) = Native.setDevice(Locale.getDefault().language, DateFormat.is24HourFormat(ctx))
+
+    /** The Rust UI tick: the user may have changed the 12/24-hour setting meanwhile. */
+    @JvmStatic
+    fun syncDevice(activity: Activity) = pushDevice(activity)
+
+    /**
+     * First-run pop-up of onboarding step [key], texts from the Rust catalog. "Continue" opens
+     * the step's page right away; either answer goes back to Rust ([Native.promptAnswer]).
+     */
+    @JvmStatic
+    fun prompt(activity: Activity, key: String, title: String, body: String, ok: String, later: String) =
+        activity.runOnUiThread {
+            prompt?.dismiss()
+            prompt = AlertDialog.Builder(activity)
+                .setTitle(title)
+                .setMessage(body)
+                .setPositiveButton(ok) { _, _ ->
+                    Native.promptAnswer(true)
+                    request(activity, key)
+                }
+                .setNegativeButton(later) { _, _ -> Native.promptAnswer(false) }
+                // Back = later.
+                .setOnCancelListener { Native.promptAnswer(false) }
+                .show()
+                .apply { setCanceledOnTouchOutside(false) }
+        }
+
+    /** A lock started: the lock screen is never hidden behind a pop-up (no answer is sent). */
+    @JvmStatic
+    fun dismissPrompt(activity: Activity) = activity.runOnUiThread {
+        prompt?.dismiss()
+        prompt = null
+    }
 
     @JvmStatic
     fun startCapture(activity: Activity, jamak: Boolean, captureId: Long) {
@@ -98,8 +140,26 @@ object Shell {
         )
     }
 
-    /** Xiaomi, Redmi and POCO all report manufacturer "Xiaomi" (HyperOS/MIUI). */
-    private fun isXiaomi() = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
+    /** Xiaomi, Redmi and POCO report manufacturer "Xiaomi"; MIUI/HyperOS also set these props. */
+    private fun isXiaomi() = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
+        sysprop("ro.miui.ui.version.name").isNotEmpty() || sysprop("ro.mi.os.version.name").isNotEmpty()
+
+    /** Hidden `SystemProperties.get`; "" when unreadable. */
+    private fun sysprop(name: String): String = try {
+        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) as? String ?: ""
+    } catch (e: Exception) {
+        ""
+    }
+
+    /**
+     * Pop-up op mode -> allowed (true), denied (false) or unknown (null). MODE_DEFAULT (e.g. a
+     * ROM without the MIUI op) is unknown: it must not raise a banner the user cannot clear.
+     */
+    fun popupAllowed(mode: Int): Boolean? = when (mode) {
+        AppOpsManager.MODE_ALLOWED -> true
+        AppOpsManager.MODE_IGNORED, AppOpsManager.MODE_ERRORED -> false
+        else -> null
+    }
 
     /**
      * HyperOS/MIUI op "show pop-up windows while running in the background": without it the
@@ -110,7 +170,7 @@ object Shell {
             "checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java,
         )
         val mode = check.invoke(ctx.getSystemService(AppOpsManager::class.java), MIUI_OP_BACKGROUND_START, Process.myUid(), ctx.packageName)
-        mode == AppOpsManager.MODE_ALLOWED
+        popupAllowed(mode as Int)
     } catch (e: Exception) {
         Log.w(TAG, "MIUI pop-up op unreadable: $e")
         null
@@ -153,7 +213,7 @@ object Shell {
             "device_admin" -> a.startActivity(
                 Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
                     .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, AdminReceiver.component(a))
-                    .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, Native.onboardingText(key)),
+                    .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, Native.text(key)),
             )
             "app_info" -> a.startActivity(appInfo(a))
             "xiaomi_popup" -> openMiuiPermissions(a)

@@ -1,3 +1,4 @@
+import { Tr } from "tr.slint";
 import { Button, ScrollView } from "std-widgets.slint";
 
 export struct HistoryCellUi { prayer: string, status: string, thumb: image, has-thumb: bool }
@@ -16,8 +17,8 @@ export component HistoryScreen inherits Rectangle {
             alignment: start;
             HorizontalLayout {
                 spacing: 12px;
-                Button { text: "Kembali"; clicked => { root.back(); } }
-                Text { text: "Riwayat"; font-size: 26px; color: #e8d9a8; vertical-alignment: center; }
+                Button { text: Tr.back; clicked => { root.back(); } }
+                Text { text: Tr.history; font-size: 26px; color: #e8d9a8; vertical-alignment: center; }
             }
             // Slint 1.19.1 on Android measures wrapped text as one line (see lock.slint).
             Text { text: root.history-message; font-size: 16px; color: #f2c48d; wrap: word-wrap; vertical-stretch: 0.3; }

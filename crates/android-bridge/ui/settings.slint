@@ -1,3 +1,4 @@
+import { Tr } from "tr.slint";
 import { Button, Switch, ScrollView } from "std-widgets.slint";
 
 export struct AppRowUi { pkg: string, label: string, note: string, toggle: bool, fixed: bool }
@@ -10,9 +11,12 @@ export component SettingsScreen inherits Rectangle {
     in property <bool> editable;
     in property <[AppRowUi]> apps;
     in property <string> settings-message;
+    // Index into Tr.languages of the stored choice.
+    in property <int> language;
     callback lead-step(int, int);
     callback set-uzur(bool);
     callback set-app-locked(string, bool);
+    callback set-language(int);
     callback back();
     background: #0f2a22;
     ScrollView {
@@ -21,12 +25,18 @@ export component SettingsScreen inherits Rectangle {
             spacing: 10px;
             HorizontalLayout {
                 spacing: 12px;
-                Button { text: "Kembali"; clicked => { root.back(); } }
-                Text { text: "Pengaturan"; font-size: 26px; color: #e8d9a8; vertical-alignment: center; }
+                Button { text: Tr.back; clicked => { root.back(); } }
+                Text { text: Tr.settings; font-size: 26px; color: #e8d9a8; vertical-alignment: center; }
             }
             // Slint 1.19.1 on Android measures wrapped text as one line (see lock.slint).
             Text { text: root.settings-message; font-size: 16px; color: #f2c48d; wrap: word-wrap; vertical-stretch: 0.3; }
-            Text { text: "Menit kunci sebelum sholat"; font-size: 18px; color: #a8c4b8; }
+            Text { text: Tr.language-header; font-size: 18px; color: #a8c4b8; }
+            for name[i] in Tr.languages: Button {
+                text: name;
+                primary: i == root.language;
+                clicked => { root.set-language(i); }
+            }
+            Text { text: Tr.lead-header; font-size: 18px; color: #a8c4b8; }
             for name[i] in root.lead-names: HorizontalLayout {
                 spacing: 12px;
                 Text { text: name; font-size: 20px; color: white; vertical-alignment: center; horizontal-stretch: 1; }
@@ -36,7 +46,7 @@ export component SettingsScreen inherits Rectangle {
             }
             HorizontalLayout {
                 spacing: 12px;
-                Text { text: "Mode uzur"; font-size: 20px; color: white; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: Tr.uzur-mode; font-size: 20px; color: white; vertical-alignment: center; horizontal-stretch: 1; }
                 // Turning it off stays possible whatever the phase.
                 Switch {
                     checked: root.uzur;
@@ -44,7 +54,7 @@ export component SettingsScreen inherits Rectangle {
                     toggled => { root.set-uzur(self.checked); }
                 }
             }
-            Text { text: "Aplikasi yang dikunci"; font-size: 18px; color: #a8c4b8; }
+            Text { text: Tr.locked-apps; font-size: 18px; color: #a8c4b8; }
             for row in root.apps: HorizontalLayout {
                 spacing: 12px;
                 VerticalLayout {

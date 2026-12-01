@@ -47,6 +47,15 @@ object Native {
     /** Camera apps opened during the photo capture grace. */
     external fun setRuntimeCameraApps(pkgs: Array<String>)
 
-    /** Device Admin text by key (`device_admin` explanation, `admin_disable` warning); "" if unknown. */
-    external fun onboardingText(key: String): String
+    /**
+     * Text in the app's language by key (`device_admin` explanation, `admin_disable` warning,
+     * `app_name`, `channel`); "" if unknown.
+     */
+    external fun text(key: String): String
+
+    /** System language (`Locale.language`) and the 12/24-hour setting: language and clock format. */
+    external fun setDevice(language: String, is24Hour: Boolean)
+
+    /** The first-run pop-up was answered (`true` = continue). */
+    external fun promptAnswer(ok: Boolean)
 }

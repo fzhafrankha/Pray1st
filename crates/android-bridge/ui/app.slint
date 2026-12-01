@@ -4,8 +4,9 @@ import { HomeScreen, PrayerRow } from "home.slint";
 import { SettingsScreen, AppRowUi } from "settings.slint";
 import { HistoryScreen, HistoryDayUi, HistoryCellUi } from "history.slint";
 import { OnboardingScreen, StepUi } from "onboarding.slint";
+import { Tr } from "tr.slint";
 
-export { PrayerRow, AppRowUi, HistoryDayUi, HistoryCellUi, StepUi }
+export { PrayerRow, AppRowUi, HistoryDayUi, HistoryCellUi, StepUi, Tr }
 
 export enum Screen { home, lock, settings, history, onboarding }
 
@@ -30,6 +31,7 @@ export component AppWindow inherits Window {
     in property <bool> editable;
     in property <[AppRowUi]> apps;
     in property <string> settings-message;
+    in property <int> language;
     in property <[HistoryDayUi]> history;
     in property <string> history-message;
     // Re-read every tick while Home or onboarding is open (no permission-result callback).
@@ -39,6 +41,7 @@ export component AppWindow inherits Window {
     callback lead-step(int, int);
     callback set-uzur(bool);
     callback set-app-locked(string, bool);
+    callback set-language(int);
     callback take-photo(bool);
     callback navigate(Screen);
     // true = Back handled; false lets NativeActivity close.
@@ -75,9 +78,11 @@ export component AppWindow inherits Window {
             editable: root.editable;
             apps: root.apps;
             settings-message: root.settings-message;
+            language: root.language;
             lead-step(i, d) => { root.lead-step(i, d); }
             set-uzur(on) => { root.set-uzur(on); }
             set-app-locked(pkg, on) => { root.set-app-locked(pkg, on); }
+            set-language(i) => { root.set-language(i); }
             back => { root.navigate(Screen.home); }
         }
         if root.screen == Screen.history: HistoryScreen {

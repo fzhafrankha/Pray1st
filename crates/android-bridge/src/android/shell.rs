@@ -5,7 +5,7 @@ use jni::objects::{JBooleanArray, JClass, JObject, JObjectArray, JString, JValue
 use jni::{JNIEnv, JavaVM};
 use slint::android::AndroidApp;
 
-use crate::onboarding::Popup;
+use crate::onboarding::{Popup, Prompt};
 
 const SHELL_CLASS: &str = "id.prayerreminder.app.Shell";
 
@@ -152,16 +152,46 @@ pub fn permission_state(app: &AndroidApp) -> Option<([bool; 6], bool, Popup)> {
 
 /// Opens the system screen or permission dialog for onboarding step `key` (`onboarding::STEPS`).
 pub fn request(app: &AndroidApp, key: &str) {
-    let r = env(app).and_then(|env| {
-        let s = env.auto_local(env.new_string(key)?);
-        call_shell(
-            app,
-            "request",
-            "(Landroid/app/Activity;Ljava/lang/String;)V",
-            &[JValue::Object(&s)],
-        )
-    });
-    if let Err(e) = r {
+    let sig = "(Landroid/app/Activity;Ljava/lang/String;)V";
+    if let Err(e) = call_with_strings(app, "request", sig, &[key]) {
         log::error!("request {key} failed: {e}");
+    }
+}
+
+fn call_with_strings(
+    app: &AndroidApp,
+    method: &str,
+    sig: &str,
+    strs: &[&str],
+) -> jni::errors::Result<()> {
+    let env = env(app)?;
+    let objs = strs
+        .iter()
+        .map(|s| Ok(env.auto_local(env.new_string(s)?)))
+        .collect::<jni::errors::Result<Vec<_>>>()?;
+    let args: Vec<JValue> = objs.iter().map(|o| JValue::Object(o)).collect();
+    call_shell(app, method, sig, &args).map(drop)
+}
+
+/// Shows the first-run pop-up of step `key` (`Shell.prompt`); the answer comes back through
+/// `Native.promptAnswer`, and "continue" opens the step's page from Kotlin.
+pub fn prompt(app: &AndroidApp, key: &str, p: &Prompt) {
+    let sig = "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V";
+    if let Err(e) = call_with_strings(app, "prompt", sig, &[key, p.title, p.body, p.ok, p.later]) {
+        log::error!("prompt {key} failed: {e}");
+    }
+}
+
+/// Closes the first-run pop-up without an answer (a lock started).
+pub fn dismiss_prompt(app: &AndroidApp) {
+    if let Err(e) = call_shell(app, "dismissPrompt", "(Landroid/app/Activity;)V", &[]) {
+        log::error!("dismissPrompt failed: {e}");
+    }
+}
+
+/// Kotlin pushes the system language and 12/24-hour setting (`Native.setDevice`).
+pub fn sync_device(app: &AndroidApp) {
+    if let Err(e) = call_shell(app, "syncDevice", "(Landroid/app/Activity;)V", &[]) {
+        log::error!("syncDevice failed: {e}");
     }
 }

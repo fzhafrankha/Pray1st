@@ -1,3 +1,4 @@
+import { Tr } from "tr.slint";
 import { Button, CheckBox } from "std-widgets.slint";
 
 // Lock screen: shown for the whole lock window; the only way out is the photo proof.
@@ -35,7 +36,7 @@ export component LockScreen inherits Rectangle {
             vertical-stretch: 0.15;
         }
         Button {
-            text: "Foto bukti sholat";
+            text: Tr.take-photo;
             enabled: root.proof-enabled;
             clicked => { root.take-photo(root.jamak); }
         }

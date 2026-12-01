@@ -1,3 +1,4 @@
+import { Tr } from "tr.slint";
 import { Button, ScrollView } from "std-widgets.slint";
 
 export struct PrayerRow { name: string, time: string, next: bool }
@@ -21,8 +22,8 @@ export component HomeScreen inherits Rectangle {
             padding: 32px;
             spacing: 12px;
             alignment: start;
-            Text { text: "Pengingat Sholat"; font-size: 28px; color: #e8d9a8; }
-            if root.needs-setup: Button { text: "Izin belum lengkap — Atur"; primary: true; clicked => { root.open-onboarding(); } }
+            Text { text: Tr.app-name; font-size: 28px; color: #e8d9a8; }
+            if root.needs-setup: Button { text: Tr.needs-setup; primary: true; clicked => { root.open-onboarding(); } }
             // Inside a ScrollView wrapped text measures its real height (device-checked; the
             // one-line bug of lock.slint does not apply), so no stretch workaround here.
             Text { text: root.region; font-size: 22px; color: white; wrap: word-wrap; }
@@ -46,9 +47,9 @@ export component HomeScreen inherits Rectangle {
             Text { text: root.lock-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; }
             Text { text: root.phase-line; font-size: 16px; color: #a8c4b8; wrap: word-wrap; }
             Text { text: root.confirmation; font-size: 18px; color: #f2c48d; wrap: word-wrap; }
-            Button { text: "Riwayat"; clicked => { root.open-history(); } }
-            Button { text: "Pengaturan"; clicked => { root.open-settings(); } }
-            Button { text: "Izin aplikasi"; clicked => { root.open-onboarding(); } }
+            Button { text: Tr.history; clicked => { root.open-history(); } }
+            Button { text: Tr.settings; clicked => { root.open-settings(); } }
+            Button { text: Tr.permissions; clicked => { root.open-onboarding(); } }
         }
     }
 }

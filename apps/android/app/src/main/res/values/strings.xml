@@ -1,5 +1,6 @@
+<!-- English is the default (system languages other than Indonesian, like the app's "follow
+     system"); values-in holds Indonesian. In-app texts come from the Rust catalog (i18n.rs). -->
 <resources>
-    <string name="app_name">Pengingat Sholat</string>
-    <string name="channel_prayer">Pengingat sholat</string>
-    <string name="a11y_desc">Mengunci aplikasi yang kamu pilih saat waktu sholat. Melihat aplikasi dan jendela mana yang tampil di layar, dan bisa menutup jendela mengambang aplikasi yang terkunci. Tidak membaca isi layar, ketikan, atau pesan. Data aksesibilitas tidak dikirim ke mana pun.</string>
+    <string name="app_name">Prayer Reminder</string>
+    <string name="a11y_desc">Locks the apps you choose at prayer time. Sees which app and window is on screen, and can close floating windows of a locked app. Does not read screen content, typing or messages. Accessibility data is sent nowhere.</string>
 </resources>

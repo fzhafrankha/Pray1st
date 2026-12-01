@@ -10,12 +10,13 @@ use jni::objects::{JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jdouble, jlong, jlongArray, jobjectArray, jstring};
 use prayer_core::{Config, RegionChange, UreqHttp};
 
+use super::PROMPT_ANSWER;
 use super::init_logging;
 use crate::app::{APP, App, ServiceState, app, lock_decision};
 use crate::config::{AndroidConfig, location_request};
+use crate::i18n::{self, K, Loc, device_loc};
 use crate::net::DeferredHttp;
-use crate::onboarding;
-use crate::proof::SAVE_FAILED;
+use prayer_core::Language;
 
 /// Runs `f`; a panic is logged and replaced by `default` so it never reaches the JVM.
 fn guard<T>(name: &str, default: T, f: impl FnOnce() -> T) -> T {
@@ -57,6 +58,11 @@ fn new_jstring(name: &str, env: &mut JNIEnv, s: String) -> jstring {
             .or_else(|_| env.new_string(""))
             .map_or(std::ptr::null_mut(), JString::into_raw)
     })
+}
+
+/// Current language and clock format; the device's own without an `App`.
+fn loc() -> Loc {
+    app().map_or_else(|| device_loc(Language::System), App::loc)
 }
 
 /// The Engine's HTTP: fetches run on its worker thread, never under the Engine mutex.
@@ -159,7 +165,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_refreshIntervalMs(
 /// One status tick (`Tick.kt`): schedule refresh when due, then a single snapshot (which also
 /// finalizes ended windows) gives `[title, text, countdownTargetMs, nextWakeMs]`, times in
 /// device wall-clock ms (countdown -1 = none). No `App` or panic default:
-/// `["Pengingat Sholat", "", "-1", <real now + refresh_interval_mins>]`; null only if the JVM
+/// `[<app name>, "", "-1", <real now + refresh_interval_mins>]`; null only if the JVM
 /// cannot allocate the array.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_id_prayerreminder_app_Native_serviceState(
@@ -170,7 +176,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_serviceState(
     let fallback = || {
         let mins = AndroidConfig::embedded().schedule.refresh_interval_mins;
         let wake = Utc::now() + chrono::Duration::minutes(mins);
-        ServiceState::fallback(wake).lines()
+        ServiceState::fallback(wake, device_loc(Language::System)).lines()
     };
     let lines = guard("serviceState", fallback(), || match app() {
         Some(a) => a.service_tick(a.now(), guard_active != 0).lines(),
@@ -281,7 +287,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_debugJump(
 
 /// Photo proof from `CaptureActivity` (background thread): `""` when accepted or ignored as
 /// stale (`id` is not the current capture), else the user-facing message.
-/// Panic default: "Gagal menyimpan bukti. Coba lagi.".
+/// Panic default: the "could not save the proof" message.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_id_prayerreminder_app_Native_submitPhoto(
     mut env: JNIEnv,
@@ -290,15 +296,16 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_submitPhoto(
     path: JString,
     jamak: jboolean,
 ) -> jstring {
-    let msg = guard("submitPhoto", SAVE_FAILED.to_string(), || {
+    let failed = device_loc(Language::System).t(K::SaveFailed).to_string();
+    let msg = guard("submitPhoto", failed.clone(), || {
         let path = jstr(&mut env, &path);
         let Some(a) = app() else {
             log::error!("proof dropped: no engine");
-            return SAVE_FAILED.to_string();
+            return failed;
         };
         a.submit_photo(id, Path::new(&path), jamak != 0, a.now())
             .and_then(Result::err)
-            .unwrap_or_default()
+            .map_or_else(String::new, |k| a.loc().t(k).to_string())
     });
     new_jstring("submitPhoto", &mut env, msg)
 }
@@ -354,19 +361,47 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_setRuntimeCameraApps(
     })
 }
 
-/// Onboarding text Kotlin shows verbatim (`device_admin` explanation, `admin_disable` warning);
-/// "" for an unknown key. Panic default: empty string.
+/// Text Kotlin shows verbatim in the current language (`device_admin` explanation,
+/// `admin_disable` warning, `app_name`, `channel`); "" for an unknown key.
+/// Panic default: empty string.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_id_prayerreminder_app_Native_onboardingText(
+pub extern "system" fn Java_id_prayerreminder_app_Native_text(
     mut env: JNIEnv,
     _this: JObject,
     key: JString,
 ) -> jstring {
-    let text = guard("onboardingText", String::new(), || {
+    let text = guard("text", String::new(), || {
         let key = jstr(&mut env, &key);
-        onboarding::kotlin_text(&key)
+        i18n::kotlin_text(loc(), &key)
             .unwrap_or_default()
             .to_string()
     });
-    new_jstring("onboardingText", &mut env, text)
+    new_jstring("text", &mut env, text)
+}
+
+/// System language (`Locale.getDefault().language`) and `DateFormat.is24HourFormat` (R1, R2).
+/// Panic default: no-op (logged).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_setDevice(
+    mut env: JNIEnv,
+    _this: JObject,
+    language: JString,
+    h24: jboolean,
+) {
+    guard("setDevice", (), || {
+        let language = jstr(&mut env, &language);
+        i18n::set_device(&language, h24 != 0);
+    })
+}
+
+/// The first-run pop-up was answered (`true` = continue). Panic default: no-op (logged).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_id_prayerreminder_app_Native_promptAnswer(
+    _env: JNIEnv,
+    _this: JObject,
+    ok: jboolean,
+) {
+    guard("promptAnswer", (), || {
+        *PROMPT_ANSWER.lock().unwrap_or_else(|p| p.into_inner()) = Some(ok != 0);
+    })
 }

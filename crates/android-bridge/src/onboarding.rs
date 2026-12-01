@@ -1,5 +1,7 @@
-//! Permission onboarding rows (pure, host-testable). The accessibility row is the prominent
-//! disclosure: its text is shown before the user is sent to the system settings.
+//! Permission onboarding rows and the first-run permission sequence (pure, host-testable).
+//! The accessibility row (and its first-run pop-up) is the prominent disclosure: its text is
+//! shown before the user is sent to the system settings.
+use crate::i18n::{K, Loc};
 
 /// Keys `Shell.request` (Kotlin) understands. `app_info` is the accessibility row's second
 /// button; `exact_alarm` is a row only while exact alarms are denied (API 31–32);
@@ -25,59 +27,37 @@ pub struct StepRow {
     pub button: &'static str,
 }
 
-const ROWS: [(&str, &str, &str, &str); 6] = [
-    (
-        "accessibility",
-        "Izin Aksesibilitas",
-        "Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi dan jendela mana yang sedang tampil di layar (termasuk jendela mengambang dan layar terpisah), supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan data aksesibilitas tidak dikirim ke mana pun. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu titik tiga di pojok kanan atas › Izinkan setelan terbatas, lalu kembali ke sini.",
-        "Saya mengerti, buka Pengaturan Aksesibilitas",
-    ),
-    (
-        "notifications",
-        "Notifikasi",
-        "Untuk hitung mundur ke sholat dan ke mulai kunci.",
-        "Izinkan notifikasi",
-    ),
-    (
-        "location",
-        "Lokasi",
-        "Untuk memilih jadwal kota/kabupaten yang tepat. Lokasi tidak dikirim ke mana pun kecuali koordinat kasar ke layanan jadwal sholat.",
-        "Izinkan lokasi",
-    ),
-    (
-        "background_location",
-        "Lokasi sepanjang waktu",
-        "Agar jadwal ikut berganti saat kamu bepergian walau aplikasi tidak dibuka. Pilih “Izinkan sepanjang waktu”.",
-        "Buka pengaturan lokasi",
-    ),
-    (
-        "battery",
-        "Jangan dibatasi baterai",
-        "Beberapa HP mematikan aplikasi di latar. Tanpa ini, kunci bisa berhenti diam-diam.",
-        "Izinkan berjalan di latar",
-    ),
-    (
-        "device_admin",
-        "Persulit uninstall (opsional)",
-        ADMIN_BODY,
-        "Aktifkan admin perangkat",
-    ),
+/// `(key, title, body, button)` in `state` order.
+const ROWS: [(&str, K, K, K); 6] = [
+    ("accessibility", K::A11yTitle, K::A11yBody, K::A11yButton),
+    ("notifications", K::NotifTitle, K::NotifBody, K::NotifButton),
+    ("location", K::LocTitle, K::LocBody, K::LocButton),
+    ("background_location", K::BgTitle, K::BgBody, K::BgButton),
+    ("battery", K::BatteryTitle, K::BatteryBody, K::BatteryButton),
+    ("device_admin", K::AdminTitle, K::AdminBody, K::AdminButton),
 ];
 
-/// Device Admin explanation: the admin row body and `EXTRA_ADD_EXPLANATION` (via JNI).
-pub const ADMIN_BODY: &str = "Admin perangkat hanya mempersulit uninstall: aplikasi tidak bisa dihapus sebelum admin dicabut di Pengaturan. Di luar waktu kunci kamu tetap bisa mencabutnya. Ini alat disiplin diri, bukan pengaman anti-bongkar.";
-
-/// `AdminReceiver.onDisableRequested` (via JNI).
-pub const ADMIN_DISABLE_WARNING: &str = "Mencabut admin membuat aplikasi ini mudah dihapus. Yakin?";
+fn row(loc: Loc, key: &'static str, title: K, body: K, button: K, done: bool) -> StepRow {
+    StepRow {
+        key,
+        title: loc.t(title),
+        body: loc.t(body),
+        done,
+        button: loc.t(button),
+    }
+}
 
 /// Shown only on API 31–32 while `canScheduleExactAlarms` is false.
-pub const EXACT_ALARM_ROW: StepRow = StepRow {
-    key: "exact_alarm",
-    title: "Alarm tepat waktu",
-    body: "Izin alarm tepat sedang mati. Tanpa ini, notifikasi bisa terlambat berganti saat kunci mulai atau selesai. Penguncian aplikasi tetap berjalan.",
-    done: false,
-    button: "Izinkan alarm tepat",
-};
+pub fn exact_alarm_row(loc: Loc) -> StepRow {
+    row(
+        loc,
+        "exact_alarm",
+        K::ExactTitle,
+        K::ExactBody,
+        K::ExactButton,
+        false,
+    )
+}
 
 /// HyperOS/MIUI "show pop-up windows while running in the background" (op 10021), without
 /// which the lock screen cannot open from the background.
@@ -86,38 +66,27 @@ pub enum Popup {
     NotXiaomi,
     Allowed,
     Denied,
-    /// The op could not be read (hidden API): the row asks the user to check it.
+    /// The op could not be read (hidden API) or is MODE_DEFAULT: the row asks the user to check.
     Unknown,
 }
 
 /// Shown on Xiaomi only, right after the accessibility row (both decide whether locking works).
-pub const POPUP_ROW: StepRow = StepRow {
-    key: "xiaomi_popup",
-    title: "Tampil di atas aplikasi lain (Xiaomi)",
-    body: "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Buka pengaturannya lalu izinkan pop-up di latar belakang.",
-    done: false,
-    button: "Buka izin Xiaomi",
-};
-
-/// [`POPUP_ROW`] when its state cannot be read.
-const POPUP_UNKNOWN_ROW: StepRow = StepRow {
-    body: "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Status izin ini tidak bisa dibaca di HP ini, jadi periksa sendiri bahwa pop-up di latar belakang sudah diizinkan.",
-    button: "Periksa izin Xiaomi",
-    ..POPUP_ROW
-};
+pub fn popup_row(loc: Loc, popup: Popup) -> Option<StepRow> {
+    let (body, button) = match popup {
+        Popup::NotXiaomi => return None,
+        Popup::Unknown => (K::PopupUnknownBody, K::PopupUnknownButton),
+        Popup::Allowed | Popup::Denied => (K::PopupBody, K::PopupButton),
+    };
+    let done = popup == Popup::Allowed;
+    Some(row(loc, "xiaomi_popup", K::PopupTitle, body, button, done))
+}
 
 /// The six permission rows in `state` order (accessibility, notifications, location,
 /// background location, battery, device admin).
-pub fn onboarding_rows(state: &[bool; 6]) -> Vec<StepRow> {
+pub fn onboarding_rows(state: &[bool; 6], loc: Loc) -> Vec<StepRow> {
     ROWS.iter()
         .zip(state)
-        .map(|(&(key, title, body, button), &done)| StepRow {
-            key,
-            title,
-            body,
-            done,
-            button,
-        })
+        .map(|(&(key, title, body, button), &done)| row(loc, key, title, body, button, done))
         .collect()
 }
 
@@ -129,32 +98,245 @@ pub fn needs_attention(state: &[bool; 6], popup: Popup) -> bool {
 
 /// Rows on screen: the exact-alarm warning goes after the battery row while denied, the
 /// Xiaomi pop-up row after accessibility.
-pub fn screen_rows(state: &[bool; 6], exact_ok: bool, popup: Popup) -> Vec<StepRow> {
-    let mut rows = onboarding_rows(state);
+pub fn screen_rows(state: &[bool; 6], exact_ok: bool, popup: Popup, loc: Loc) -> Vec<StepRow> {
+    let mut rows = onboarding_rows(state, loc);
     if !exact_ok {
-        rows.insert(5, EXACT_ALARM_ROW);
+        rows.insert(5, exact_alarm_row(loc));
     }
-    let popup_row = match popup {
-        Popup::NotXiaomi => None,
-        Popup::Allowed => Some(StepRow {
-            done: true,
-            ..POPUP_ROW
-        }),
-        Popup::Denied => Some(POPUP_ROW),
-        Popup::Unknown => Some(POPUP_UNKNOWN_ROW),
-    };
-    if let Some(r) = popup_row {
+    if let Some(r) = popup_row(loc, popup) {
         rows.insert(1, r);
     }
     rows
 }
 
-/// Text Kotlin shows verbatim, by key (`device_admin`, `admin_disable`).
-pub fn kotlin_text(key: &str) -> Option<&'static str> {
-    match key {
-        "device_admin" => Some(ADMIN_BODY),
-        "admin_disable" => Some(ADMIN_DISABLE_WARNING),
-        _ => None,
+/// First-run sequence steps (R3), in the order they are asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Auto {
+    Notifications,
+    Location,
+    BackgroundLocation,
+    Accessibility,
+    XiaomiPopup,
+    Battery,
+    ExactAlarm,
+}
+
+impl Auto {
+    pub const ALL: [Auto; 7] = [
+        Auto::Notifications,
+        Auto::Location,
+        Auto::BackgroundLocation,
+        Auto::Accessibility,
+        Auto::XiaomiPopup,
+        Auto::Battery,
+        Auto::ExactAlarm,
+    ];
+
+    /// The `Shell.request` key.
+    pub fn key(self) -> &'static str {
+        match self {
+            Auto::Notifications => "notifications",
+            Auto::Location => "location",
+            Auto::BackgroundLocation => "background_location",
+            Auto::Accessibility => "accessibility",
+            Auto::XiaomiPopup => "xiaomi_popup",
+            Auto::Battery => "battery",
+            Auto::ExactAlarm => "exact_alarm",
+        }
+    }
+
+    /// The system runtime dialog is shown directly, without an in-app pop-up first.
+    pub fn direct(self) -> bool {
+        matches!(self, Auto::Notifications | Auto::Location)
+    }
+
+    fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// An in-app pop-up before a settings page: title, body, confirm and "later" buttons.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Prompt {
+    pub title: &'static str,
+    pub body: &'static str,
+    pub ok: &'static str,
+    pub later: &'static str,
+}
+
+/// The pop-up of `step` (`None` for steps that show the system dialog directly). The texts are
+/// those of the step's row; accessibility keeps the full disclosure.
+pub fn prompt(step: Auto, popup: Popup, loc: Loc) -> Option<Prompt> {
+    let (title, body) = match step {
+        Auto::Notifications | Auto::Location => return None,
+        Auto::BackgroundLocation => (K::BgTitle, K::BgBody),
+        Auto::Accessibility => (K::A11yTitle, K::A11yBody),
+        Auto::XiaomiPopup if popup == Popup::Unknown => (K::PopupTitle, K::PopupUnknownBody),
+        Auto::XiaomiPopup => (K::PopupTitle, K::PopupBody),
+        Auto::Battery => (K::BatteryTitle, K::BatteryBody),
+        Auto::ExactAlarm => (K::ExactTitle, K::ExactBody),
+    };
+    let ok = match step {
+        Auto::Accessibility => K::A11yPromptOk,
+        _ => K::Continue,
+    };
+    Some(Prompt {
+        title: loc.t(title),
+        body: loc.t(body),
+        ok: loc.t(ok),
+        later: loc.t(K::Later),
+    })
+}
+
+/// Not-yet-granted first-run steps in order, each with whether it is required (asked again on
+/// every app open). Optional: background location, battery, exact alarms and a Xiaomi pop-up
+/// whose state cannot be read.
+pub fn missing(state: &[bool; 6], exact_ok: bool, popup: Popup) -> Vec<(Auto, bool)> {
+    let [a11y, notif, loc, bg, battery, _admin] = *state;
+    [
+        (Auto::Notifications, !notif, true),
+        (Auto::Location, !loc, true),
+        (Auto::BackgroundLocation, !bg, false),
+        (Auto::Accessibility, !a11y, true),
+        (Auto::XiaomiPopup, popup == Popup::Denied, true),
+        (Auto::XiaomiPopup, popup == Popup::Unknown, false),
+        (Auto::Battery, !battery, false),
+        (Auto::ExactAlarm, !exact_ok, false),
+    ]
+    .into_iter()
+    .filter(|&(_, missing, _)| missing)
+    .map(|(s, _, required)| (s, required))
+    .collect()
+}
+
+/// An optional step declined this many times (in different sessions) is no longer asked.
+pub const MAX_OPTIONAL_DECLINES: u8 = 2;
+
+/// Persisted across app opens: whether the first run finished, declines per step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Progress {
+    pub done: bool,
+    pub declines: [u8; 7],
+}
+
+impl Progress {
+    /// `"<done 0|1> <d0>,<d1>,…"`; anything unreadable is a fresh first run.
+    pub fn parse(s: &str) -> Progress {
+        let read = || -> Option<Progress> {
+            let (done, rest) = s.trim().split_once(' ')?;
+            let mut declines = [0u8; 7];
+            let mut n = 0;
+            for (slot, v) in declines.iter_mut().zip(rest.split(',')) {
+                *slot = v.parse().ok()?;
+                n += 1;
+            }
+            (n == 7).then_some(Progress {
+                done: done == "1",
+                declines,
+            })
+        };
+        read().unwrap_or_default()
+    }
+
+    pub fn encode(&self) -> String {
+        let d: Vec<String> = self.declines.iter().map(u8::to_string).collect();
+        format!("{} {}", u8::from(self.done), d.join(","))
+    }
+}
+
+/// What the UI must do next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// Open the system dialog of the step (`Shell.request`).
+    Request(Auto),
+    /// Show the step's pop-up; its "continue" opens the step's settings page.
+    Prompt(Auto),
+}
+
+/// The first-run sequence of one app session (Activity). "Later" (or coming back without the
+/// permission) skips a step for this session and counts as a decline.
+#[derive(Debug, Default)]
+pub struct FirstRun {
+    pub progress: Progress,
+    skipped: [bool; 7],
+    /// Sent to a system dialog or settings page; settled on the next resume.
+    pending: Option<Auto>,
+    /// Its pop-up is on screen.
+    prompting: Option<Auto>,
+    /// Decided at the session's first step: the sequence runs in this session.
+    entered: Option<bool>,
+}
+
+impl FirstRun {
+    pub fn new(progress: Progress) -> FirstRun {
+        FirstRun {
+            progress,
+            ..FirstRun::default()
+        }
+    }
+
+    pub fn prompting(&self) -> Option<Auto> {
+        self.prompting
+    }
+
+    fn decline(&mut self, s: Auto) {
+        self.skipped[s.index()] = true;
+        let d = &mut self.progress.declines[s.index()];
+        *d = d.saturating_add(1);
+    }
+
+    /// The activity resumed: a step sent to the system and still missing was declined.
+    pub fn resumed(&mut self, missing: &[(Auto, bool)]) {
+        if let Some(s) = self.pending.take()
+            && missing.iter().any(|&(m, _)| m == s)
+        {
+            self.decline(s);
+        }
+    }
+
+    /// The pop-up was answered; `true` = continue (Kotlin already opened the page).
+    pub fn answered(&mut self, ok: bool) {
+        if let Some(s) = self.prompting.take() {
+            if ok {
+                self.pending = Some(s);
+            } else {
+                self.decline(s);
+            }
+        }
+    }
+
+    /// The pop-up was closed without an answer (a lock started): asked again later.
+    pub fn interrupted(&mut self) {
+        self.prompting = None;
+    }
+
+    /// The next step, or `None` (nothing to do, or waiting for the user). The sequence runs on
+    /// the first app open, and on a later open when a required step is missing; then every
+    /// missing step not skipped this session is asked, except optional steps declined
+    /// `MAX_OPTIONAL_DECLINES` times. Finishing the first run sets `progress.done`.
+    pub fn next(&mut self, missing: &[(Auto, bool)]) -> Option<Action> {
+        if self.pending.is_some() || self.prompting.is_some() {
+            return None;
+        }
+        let entered = !self.progress.done || missing.iter().any(|&(_, req)| req);
+        let active = *self.entered.get_or_insert(entered);
+        let step = missing
+            .iter()
+            .filter(|&&(s, _)| !self.skipped[s.index()])
+            .find(|&&(s, req)| req || self.progress.declines[s.index()] < MAX_OPTIONAL_DECLINES)
+            .filter(|_| active)
+            .map(|&(s, _)| s);
+        let Some(s) = step else {
+            self.progress.done = true;
+            return None;
+        };
+        if s.direct() {
+            self.pending = Some(s);
+            Some(Action::Request(s))
+        } else {
+            self.prompting = Some(s);
+            Some(Action::Prompt(s))
+        }
     }
 }
 
@@ -164,7 +346,7 @@ mod tests {
 
     #[test]
     fn rows_follow_state_and_disclosure_comes_first() {
-        let rows = onboarding_rows(&[false, true, true, false, false, false]);
+        let rows = onboarding_rows(&[false, true, true, false, false, false], Loc::ID);
         assert_eq!(rows[0].key, "accessibility");
         assert!(rows[0].body.contains("tidak membaca isi layar"));
         assert_eq!(
@@ -190,57 +372,97 @@ mod tests {
         ));
     }
 
+    type Copy4 = (&'static str, &'static str, &'static str, &'static str);
+
+    fn copy(rows: &[StepRow]) -> Vec<Copy4> {
+        rows.iter()
+            .map(|r| (r.key, r.title, r.body, r.button))
+            .collect()
+    }
+
     #[test]
     fn exact_copy_of_every_row() {
-        let rows = onboarding_rows(&[true; 6]);
-        let got: Vec<_> = rows
-            .iter()
-            .map(|r| (r.key, r.title, r.body, r.button, r.done))
-            .collect();
+        let rows = onboarding_rows(&[true; 6], Loc::ID);
+        assert!(rows.iter().all(|r| r.done));
         assert_eq!(
-            got,
+            copy(&rows),
             vec![
                 (
                     "accessibility",
                     "Izin Aksesibilitas",
                     "Pengingat Sholat memakai layanan Aksesibilitas hanya untuk satu hal: mengetahui aplikasi dan jendela mana yang sedang tampil di layar (termasuk jendela mengambang dan layar terpisah), supaya aplikasi yang kamu kunci bisa ditutup saat waktu sholat. Aplikasi ini tidak membaca isi layar, ketikan, atau pesanmu, dan data aksesibilitas tidak dikirim ke mana pun. Jika saklarnya abu-abu (Android 13 ke atas): buka Info aplikasi › menu titik tiga di pojok kanan atas › Izinkan setelan terbatas, lalu kembali ke sini.",
                     "Saya mengerti, buka Pengaturan Aksesibilitas",
-                    true
                 ),
                 (
                     "notifications",
                     "Notifikasi",
                     "Untuk hitung mundur ke sholat dan ke mulai kunci.",
                     "Izinkan notifikasi",
-                    true
                 ),
                 (
                     "location",
                     "Lokasi",
                     "Untuk memilih jadwal kota/kabupaten yang tepat. Lokasi tidak dikirim ke mana pun kecuali koordinat kasar ke layanan jadwal sholat.",
                     "Izinkan lokasi",
-                    true
                 ),
                 (
                     "background_location",
                     "Lokasi sepanjang waktu",
                     "Agar jadwal ikut berganti saat kamu bepergian walau aplikasi tidak dibuka. Pilih “Izinkan sepanjang waktu”.",
                     "Buka pengaturan lokasi",
-                    true
                 ),
                 (
                     "battery",
                     "Jangan dibatasi baterai",
                     "Beberapa HP mematikan aplikasi di latar. Tanpa ini, kunci bisa berhenti diam-diam.",
                     "Izinkan berjalan di latar",
-                    true
                 ),
                 (
                     "device_admin",
                     "Persulit uninstall (opsional)",
                     "Admin perangkat hanya mempersulit uninstall: aplikasi tidak bisa dihapus sebelum admin dicabut di Pengaturan. Di luar waktu kunci kamu tetap bisa mencabutnya. Ini alat disiplin diri, bukan pengaman anti-bongkar.",
                     "Aktifkan admin perangkat",
-                    true
+                ),
+            ]
+        );
+        assert_eq!(
+            copy(&onboarding_rows(&[true; 6], Loc::EN)),
+            vec![
+                (
+                    "accessibility",
+                    "Accessibility permission",
+                    "Prayer Reminder uses the Accessibility service for one thing only: knowing which app and window is on screen (including floating windows and split screen), so the apps you lock can be closed at prayer time. This app does not read your screen content, typing or messages, and accessibility data is sent nowhere. If the switch is greyed out (Android 13 and later): open App info › three-dot menu at the top right › Allow restricted settings, then come back here.",
+                    "I understand, open Accessibility settings",
+                ),
+                (
+                    "notifications",
+                    "Notifications",
+                    "For the countdown to the prayer and to the lock start.",
+                    "Allow notifications",
+                ),
+                (
+                    "location",
+                    "Location",
+                    "To pick the right city schedule. Your location is sent nowhere except rough coordinates to the prayer-time service.",
+                    "Allow location",
+                ),
+                (
+                    "background_location",
+                    "Location all the time",
+                    "So the schedule follows you when you travel, even while the app is closed. Choose “Allow all the time”.",
+                    "Open location settings",
+                ),
+                (
+                    "battery",
+                    "No battery restriction",
+                    "Some phones stop apps in the background. Without this, the lock can quietly stop working.",
+                    "Allow running in the background",
+                ),
+                (
+                    "device_admin",
+                    "Make uninstalling harder (optional)",
+                    "Device admin only makes uninstalling harder: the app cannot be removed until admin is revoked in Settings. Outside lock times you can still revoke it. This is a self-discipline tool, not tamper protection.",
+                    "Turn on device admin",
                 ),
             ]
         );
@@ -252,22 +474,32 @@ mod tests {
         let state = [true, true, true, true, false, false];
         let keys = |rows: Vec<StepRow>| rows.iter().map(|r| r.key).collect::<Vec<_>>();
         assert_eq!(
-            keys(screen_rows(&state, true, Popup::NotXiaomi)),
-            keys(onboarding_rows(&state))
+            keys(screen_rows(&state, true, Popup::NotXiaomi, Loc::ID)),
+            keys(onboarding_rows(&state, Loc::ID))
         );
-        let rows = screen_rows(&state, false, Popup::NotXiaomi);
+        let rows = screen_rows(&state, false, Popup::NotXiaomi, Loc::ID);
         assert_eq!(rows.len(), 7);
-        assert_eq!(rows[5], EXACT_ALARM_ROW);
+        assert_eq!(rows[5], exact_alarm_row(Loc::ID));
+        assert!(!rows[5].done);
         assert_eq!(rows[6].key, "device_admin");
         assert_eq!(
-            (rows[5].title, rows[5].body, rows[5].button),
-            (
-                "Alarm tepat waktu",
-                "Izin alarm tepat sedang mati. Tanpa ini, notifikasi bisa terlambat berganti saat kunci mulai atau selesai. Penguncian aplikasi tetap berjalan.",
-                "Izinkan alarm tepat"
-            )
+            copy(&[exact_alarm_row(Loc::ID), exact_alarm_row(Loc::EN)]),
+            [
+                (
+                    "exact_alarm",
+                    "Alarm tepat waktu",
+                    "Izin alarm tepat sedang mati. Tanpa ini, notifikasi bisa terlambat berganti saat kunci mulai atau selesai. Penguncian aplikasi tetap berjalan.",
+                    "Izinkan alarm tepat"
+                ),
+                (
+                    "exact_alarm",
+                    "Exact alarms",
+                    "Exact alarms are off. Without them the notification may change late when a lock starts or ends. App locking keeps working.",
+                    "Allow exact alarms"
+                ),
+            ]
         );
-        assert!(STEPS.contains(&EXACT_ALARM_ROW.key) && STEPS.contains(&"app_info"));
+        assert!(STEPS.contains(&"exact_alarm") && STEPS.contains(&"app_info"));
     }
 
     #[test]
@@ -275,33 +507,50 @@ mod tests {
         let state = [true; 6];
         let keys = |rows: Vec<StepRow>| rows.iter().map(|r| r.key).collect::<Vec<_>>();
         assert_eq!(
-            keys(screen_rows(&state, true, Popup::NotXiaomi)),
-            keys(onboarding_rows(&state))
+            keys(screen_rows(&state, true, Popup::NotXiaomi, Loc::ID)),
+            keys(onboarding_rows(&state, Loc::ID))
         );
-        let rows = screen_rows(&state, false, Popup::Denied);
-        assert_eq!(rows[1], POPUP_ROW);
-        assert_eq!(rows[6], EXACT_ALARM_ROW);
+        let rows = screen_rows(&state, false, Popup::Denied, Loc::ID);
+        assert_eq!(rows[6], exact_alarm_row(Loc::ID));
+        assert!(!rows[1].done);
+        let denied = |loc| screen_rows(&state, true, Popup::Denied, loc)[1].clone();
+        let unknown = |loc| screen_rows(&state, true, Popup::Unknown, loc)[1].clone();
         assert_eq!(
-            (rows[1].key, rows[1].title, rows[1].body, rows[1].button),
-            (
-                "xiaomi_popup",
-                "Tampil di atas aplikasi lain (Xiaomi)",
-                "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Buka pengaturannya lalu izinkan pop-up di latar belakang.",
-                "Buka izin Xiaomi"
-            )
+            copy(&[denied(Loc::ID), unknown(Loc::ID)]),
+            [
+                (
+                    "xiaomi_popup",
+                    "Tampil di atas aplikasi lain (Xiaomi)",
+                    "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Buka pengaturannya lalu izinkan pop-up di latar belakang.",
+                    "Buka izin Xiaomi"
+                ),
+                (
+                    "xiaomi_popup",
+                    "Tampil di atas aplikasi lain (Xiaomi)",
+                    "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Status izin ini tidak bisa dibaca di HP ini, jadi periksa sendiri bahwa pop-up di latar belakang sudah diizinkan.",
+                    "Periksa izin Xiaomi"
+                ),
+            ]
         );
-        assert!(screen_rows(&state, true, Popup::Allowed)[1].done);
-        let unknown = &screen_rows(&state, true, Popup::Unknown)[1];
-        assert!(!unknown.done);
         assert_eq!(
-            (unknown.key, unknown.title, unknown.body, unknown.button),
-            (
-                "xiaomi_popup",
-                "Tampil di atas aplikasi lain (Xiaomi)",
-                "HP Xiaomi/Redmi/POCO (HyperOS/MIUI) menahan aplikasi yang membuka layar dari latar belakang. Tanpa izin “Tampilkan jendela pop-up saat berjalan di latar belakang” (HyperOS berbahasa Inggris: “Open new windows while running in the background”), layar kunci tidak bisa muncul: aplikasi yang terkunci hanya ditutup ke layar utama. Status izin ini tidak bisa dibaca di HP ini, jadi periksa sendiri bahwa pop-up di latar belakang sudah diizinkan.",
-                "Periksa izin Xiaomi"
-            )
+            copy(&[denied(Loc::EN), unknown(Loc::EN)]),
+            [
+                (
+                    "xiaomi_popup",
+                    "Show over other apps (Xiaomi)",
+                    "Xiaomi/Redmi/POCO phones (HyperOS/MIUI) hold back apps that open a screen from the background. Without the permission “Open new windows while running in the background” (Indonesian HyperOS: “Tampilkan jendela pop-up saat berjalan di latar belakang”), the lock screen cannot appear: a locked app is only sent to the home screen. Open its settings and allow pop-ups in the background.",
+                    "Open Xiaomi permission"
+                ),
+                (
+                    "xiaomi_popup",
+                    "Show over other apps (Xiaomi)",
+                    "Xiaomi/Redmi/POCO phones (HyperOS/MIUI) hold back apps that open a screen from the background. Without the permission “Open new windows while running in the background” (Indonesian HyperOS: “Tampilkan jendela pop-up saat berjalan di latar belakang”), the lock screen cannot appear: a locked app is only sent to the home screen. This phone does not let the app read the permission, so check yourself that pop-ups in the background are allowed.",
+                    "Check Xiaomi permission"
+                ),
+            ]
         );
+        assert!(screen_rows(&state, true, Popup::Allowed, Loc::ID)[1].done);
+        assert!(!unknown(Loc::ID).done);
         assert!(STEPS.contains(&"xiaomi_popup"));
     }
 
@@ -315,31 +564,288 @@ mod tests {
         assert!(!needs_attention(&ok, Popup::NotXiaomi));
     }
 
+    /// Static labels are bound from the catalog (`Tr` global in app.slint) (P5: asserted here).
     #[test]
-    fn device_admin_texts_for_kotlin() {
-        assert_eq!(kotlin_text("device_admin"), Some(ADMIN_BODY));
-        assert_eq!(
-            kotlin_text("admin_disable"),
-            Some("Mencabut admin membuat aplikasi ini mudah dihapus. Yakin?")
-        );
-        assert_eq!(kotlin_text("location"), None);
-    }
-
-    /// Static labels live in the Slint files (P5: asserted here).
-    #[test]
-    fn slint_labels() {
+    fn slint_labels_come_from_the_catalog() {
         let home = include_str!("../ui/home.slint");
-        assert!(home.contains("\"Izin belum lengkap — Atur\""));
-        assert!(home.contains("\"Izin aplikasi\""));
-        let page = include_str!("../ui/onboarding.slint");
-        for s in [
-            "\"Izin aplikasi\"",
-            "\"Kembali\"",
-            "\"Sudah diatur\"",
-            "\"Buka Info aplikasi\"",
+        for p in [
+            "Tr.app-name",
+            "Tr.needs-setup",
+            "Tr.history",
+            "Tr.settings",
+            "Tr.permissions",
         ] {
-            assert!(page.contains(s), "{s}");
+            assert!(home.contains(p), "{p}");
+        }
+        let page = include_str!("../ui/onboarding.slint");
+        for p in ["Tr.back", "Tr.permissions", "Tr.done", "Tr.open-app-info"] {
+            assert!(page.contains(p), "{p}");
         }
         assert!(page.contains("root.request(\"app_info\")"));
+        let lock = include_str!("../ui/lock.slint");
+        assert!(lock.contains("Tr.take-photo"));
+        let all = [
+            home,
+            page,
+            lock,
+            include_str!("../ui/settings.slint"),
+            include_str!("../ui/history.slint"),
+        ];
+        // No hard-coded label text: every `text: "..."` literal is a symbol, not a word.
+        for f in all {
+            for line in f.lines().filter(|l| l.contains("text: \"")) {
+                let lit = line.split("text: \"").nth(1).unwrap();
+                assert!(lit.starts_with('−') || lit.starts_with('+'), "{line}");
+            }
+        }
+        assert_eq!(
+            [
+                K::NeedsSetup,
+                K::Permissions,
+                K::Done,
+                K::OpenAppInfo,
+                K::Back,
+                K::TakePhoto
+            ]
+            .map(|k| Loc::ID.t(k)),
+            [
+                "Izin belum lengkap — Atur",
+                "Izin aplikasi",
+                "Sudah diatur",
+                "Buka Info aplikasi",
+                "Kembali",
+                "Foto bukti sholat"
+            ]
+        );
+        assert_eq!(
+            [
+                K::NeedsSetup,
+                K::Permissions,
+                K::Done,
+                K::OpenAppInfo,
+                K::Back,
+                K::TakePhoto
+            ]
+            .map(|k| Loc::EN.t(k)),
+            [
+                "Permissions incomplete — Set up",
+                "App permissions",
+                "Done",
+                "Open App info",
+                "Back",
+                "Prayer photo proof"
+            ]
+        );
+    }
+
+    // --- R3: first-run sequence ---
+
+    const NONE: [bool; 6] = [false; 6];
+
+    fn keys(m: &[(Auto, bool)]) -> Vec<Auto> {
+        m.iter().map(|&(s, _)| s).collect()
+    }
+
+    #[test]
+    fn missing_steps_in_order_with_required_flag() {
+        let m = missing(&NONE, false, Popup::Denied);
+        assert_eq!(
+            m,
+            [
+                (Auto::Notifications, true),
+                (Auto::Location, true),
+                (Auto::BackgroundLocation, false),
+                (Auto::Accessibility, true),
+                (Auto::XiaomiPopup, true),
+                (Auto::Battery, false),
+                (Auto::ExactAlarm, false),
+            ]
+        );
+        assert_eq!(
+            missing(&NONE, true, Popup::Unknown)[4],
+            (Auto::XiaomiPopup, false)
+        );
+        assert!(missing(&[true; 6], true, Popup::Allowed).is_empty());
+        assert!(
+            missing(
+                &[true, true, true, true, true, false],
+                true,
+                Popup::NotXiaomi
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            Auto::ALL.map(Auto::key),
+            [
+                "notifications",
+                "location",
+                "background_location",
+                "accessibility",
+                "xiaomi_popup",
+                "battery",
+                "exact_alarm"
+            ]
+        );
+        assert!(Auto::ALL.iter().all(|s| STEPS.contains(&s.key())));
+    }
+
+    /// Walks a fresh install: system dialogs directly, pop-ups for the rest, resumes continue.
+    #[test]
+    fn first_run_walks_every_step_once() {
+        let mut f = FirstRun::new(Progress::default());
+        let mut m = missing(&NONE, false, Popup::Denied);
+        assert_eq!(f.next(&m), Some(Action::Request(Auto::Notifications)));
+        assert_eq!(f.next(&m), None, "waits for the resume");
+        m.remove(0); // granted in the system dialog
+        f.resumed(&m);
+        assert_eq!(f.next(&m), Some(Action::Request(Auto::Location)));
+        f.resumed(&m); // denied: still missing
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::BackgroundLocation)));
+        assert_eq!(f.prompting(), Some(Auto::BackgroundLocation));
+        f.answered(false); // Nanti
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
+        f.answered(true); // Saya mengerti, buka
+        assert_eq!(f.next(&m), None, "waits for the return from settings");
+        m.retain(|&(s, _)| s != Auto::Accessibility);
+        f.resumed(&m);
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::XiaomiPopup)));
+        f.answered(false);
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Battery)));
+        f.answered(false);
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::ExactAlarm)));
+        f.answered(false);
+        assert!(!f.progress.done);
+        assert_eq!(f.next(&m), None);
+        assert!(f.progress.done, "first run finished");
+        assert_eq!(f.progress.declines, [0, 1, 1, 0, 1, 1, 1]);
+    }
+
+    /// Next app open: required steps again, optional ones until declined twice.
+    #[test]
+    fn later_opens_ask_required_and_optional_until_declined_twice() {
+        let m = missing(
+            &[false, true, true, false, false, true],
+            true,
+            Popup::NotXiaomi,
+        );
+        assert_eq!(
+            keys(&m),
+            [Auto::BackgroundLocation, Auto::Accessibility, Auto::Battery]
+        );
+        let progress = Progress {
+            done: true,
+            declines: [0, 0, 2, 1, 0, 1, 0],
+        };
+        let mut f = FirstRun::new(progress);
+        // Background location was declined twice: skipped; accessibility is required.
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
+        f.answered(false);
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Battery)));
+        f.answered(false);
+        assert_eq!(f.next(&m), None);
+        assert_eq!(f.progress.declines, [0, 0, 2, 2, 0, 2, 0]);
+        // Another open: battery is now out, accessibility asked again.
+        let mut f = FirstRun::new(f.progress);
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
+        f.answered(false);
+        assert_eq!(f.next(&m), None);
+    }
+
+    /// After the first run only a missing required step re-enters the sequence.
+    #[test]
+    fn optional_only_does_not_reenter_after_first_run() {
+        let m = missing(
+            &[true, true, true, false, false, true],
+            true,
+            Popup::NotXiaomi,
+        );
+        let mut done = FirstRun::new(Progress {
+            done: true,
+            declines: [0; 7],
+        });
+        assert_eq!(done.next(&m), None);
+        let mut first = FirstRun::new(Progress::default());
+        assert_eq!(
+            first.next(&m),
+            Some(Action::Prompt(Auto::BackgroundLocation))
+        );
+    }
+
+    #[test]
+    fn interrupted_prompt_is_asked_again_without_decline() {
+        let m = missing(
+            &[false, true, true, true, true, true],
+            true,
+            Popup::NotXiaomi,
+        );
+        let mut f = FirstRun::new(Progress::default());
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
+        f.interrupted();
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
+        assert_eq!(f.progress.declines, [0; 7]);
+        // A stray answer with no pop-up open changes nothing.
+        f.interrupted();
+        f.answered(true);
+        assert_eq!(f.next(&m), Some(Action::Prompt(Auto::Accessibility)));
+    }
+
+    #[test]
+    fn progress_roundtrip_and_garbage() {
+        let p = Progress {
+            done: true,
+            declines: [0, 1, 2, 0, 0, 3, 0],
+        };
+        assert_eq!(p.encode(), "1 0,1,2,0,0,3,0");
+        assert_eq!(Progress::parse(&p.encode()), p);
+        assert_eq!(Progress::parse(""), Progress::default());
+        assert_eq!(Progress::parse("1 0,1"), Progress::default());
+        assert_eq!(Progress::parse("x y"), Progress::default());
+    }
+
+    #[test]
+    fn prompt_texts_both_languages() {
+        let p = |s, loc| prompt(s, Popup::Denied, loc).unwrap();
+        assert_eq!(prompt(Auto::Notifications, Popup::NotXiaomi, Loc::ID), None);
+        assert_eq!(prompt(Auto::Location, Popup::NotXiaomi, Loc::EN), None);
+        let a = p(Auto::Accessibility, Loc::ID);
+        assert_eq!(
+            (a.title, a.ok, a.later),
+            ("Izin Aksesibilitas", "Saya mengerti, buka", "Nanti")
+        );
+        assert_eq!(a.body, Loc::ID.t(K::A11yBody)); // the full prominent disclosure
+        let a = p(Auto::Accessibility, Loc::EN);
+        assert_eq!(
+            (a.title, a.ok, a.later),
+            ("Accessibility permission", "I understand, open", "Later")
+        );
+        assert!(a.body.contains("does not read your screen content"));
+        let b = p(Auto::BackgroundLocation, Loc::ID);
+        assert_eq!(
+            (b.title, b.body, b.ok, b.later),
+            (
+                "Lokasi sepanjang waktu",
+                "Agar jadwal ikut berganti saat kamu bepergian walau aplikasi tidak dibuka. Pilih “Izinkan sepanjang waktu”.",
+                "Lanjut",
+                "Nanti"
+            )
+        );
+        let b = p(Auto::Battery, Loc::EN);
+        assert_eq!(
+            (b.title, b.body, b.ok, b.later),
+            (
+                "No battery restriction",
+                "Some phones stop apps in the background. Without this, the lock can quietly stop working.",
+                "Continue",
+                "Later"
+            )
+        );
+        assert_eq!(p(Auto::ExactAlarm, Loc::ID).title, "Alarm tepat waktu");
+        assert_eq!(p(Auto::XiaomiPopup, Loc::EN).body, Loc::EN.t(K::PopupBody));
+        assert_eq!(
+            prompt(Auto::XiaomiPopup, Popup::Unknown, Loc::ID)
+                .unwrap()
+                .body,
+            Loc::ID.t(K::PopupUnknownBody)
+        );
     }
 }

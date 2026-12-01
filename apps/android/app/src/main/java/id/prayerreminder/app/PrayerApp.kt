@@ -2,8 +2,6 @@ package id.prayerreminder.app
 
 import android.app.Application
 import android.app.Activity
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.os.Bundle
 import android.provider.Settings
 
@@ -15,14 +13,15 @@ class PrayerApp : Application() {
             filesDir.absolutePath,
             Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID),
         )
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(Tick.CHANNEL_ID, getString(R.string.channel_prayer), NotificationManager.IMPORTANCE_LOW),
-        )
+        Shell.pushDevice(this)
         Net.start(this)
         Locator.start(this)
         // Resume = the user may just have granted location: start (idempotent) right away.
         registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(activity: Activity) = Locator.start(activity)
+            override fun onActivityResumed(activity: Activity) {
+                Locator.start(activity)
+                Shell.pushDevice(activity)
+            }
 
             override fun onActivityCreated(a: Activity, b: Bundle?) = Unit
             // App opened: status, alarm and allow-list catch up.
