@@ -98,8 +98,8 @@ Pengguna: "notifnya aku mau jadi gini" → node `6:54` "Pengingat Sholat · Expa
 | Keadaan | Ringkas (2:104) | Terbuka (6:54) |
 |---|---|---|
 | (a) sebelum kunci | "Subuh 04:06" + hitung mundur ke mulai kunci, "Kunci mulai 03:56 (10 mnt sebelum)" | nama, "Masuk 04:06 WIB", hitung mundur + "menuju mulai kunci", baris gembok "Kunci mulai 03:56 (10 mnt sebelum)"; tanpa progres, isi, tombol |
-| (b) kunci aktif, sebelum waktu | "Kunci aktif — Subuh 04:06" + hitung mundur ke waktu sholat, "Foto bukti bisa diambil saat waktu masuk." | persis 6:54: nama, "Masuk …", hitung mundur + "menuju waktu sholat", "Kunci aktif", progres mulai kunci → waktu sholat dengan "03:56 · Mulai kunci" / "04:06 · Waktu sholat", isi, tombol "Buka pengingat" (membuka aplikasi) |
-| (c) waktu masuk | "Waktunya Subuh", "Ketuk untuk foto bukti sholat" | "Waktunya Subuh", "Masuk …", "Kunci aktif", isi, tombol "Buka untuk mengambil foto" (aksi bukti lama: `CaptureActivity` → layar kunci → kamera); tanpa hitung mundur/progres |
+| (b) kunci aktif, sebelum waktu | "Kunci aktif — Subuh 04:06" + hitung mundur ke waktu sholat, "Foto bukti bisa diambil saat waktu masuk" (tanpa titik, 2:716) | persis 6:54: nama, "Masuk …", hitung mundur + "menuju waktu sholat", "Kunci aktif", progres mulai kunci → waktu sholat dengan "03:56 · Mulai kunci" / "04:06 · Waktu sholat", isi, tombol "Buka pengingat" (membuka aplikasi) |
+| (c) waktu masuk | "Waktunya Subuh", "Ketuk untuk foto bukti sholat", tautan "Buka untuk mengambil foto  ›" (kamera; tidak saat penjaga mati) | "Waktunya Subuh", "Masuk …", "Kunci aktif", isi, tombol "Buka untuk mengambil foto" (aksi bukti lama: `CaptureActivity` → layar kunci → kamera); tanpa hitung mundur/progres |
 | (d) uzur / tanpa kunci | nama + jam, "Tidak dikunci (…)" | nama, "Masuk …", hitung mundur + "menuju waktu sholat", isi = teks tanpa kunci |
 | (d) menunggu lokasi / tanpa data | teks lama | judul sebagai nama, isi = teks lama |
 | penjaga mati (semua keadaan) | teks = "Penjaga kunci mati — …" | baris gembok disembunyikan, isi = peringatan; tombol tetap |
@@ -118,9 +118,50 @@ Semua keadaan dicek terang dan gelap, ringkas dan terbuka: `qa-figma/6-54-sebelu
 ### Penyimpangan dari Figma
 
 1. **Header** (ikon jam, "Pengingat Sholat · sekarang", chevron) dan **latar kartu** `#EDF3E9` radius 28 digambar SystemUI (gaya `DecoratedCustomViewStyle`, wajib di targetSdk 35; latar berwarna hanya untuk notifikasi media/layanan latar depan). Header tampil "Pray1st · now" dengan ikon logo aplikasi; jadi SVG jam dan chevron Figma tidak dipakai (tidak disimpan sebagai drawable). Isi tidak menggambar kartu kedua; padding 20 dari sistem.
-2. **Huruf:** RemoteViews tidak bisa memakai Inter bawaan aplikasi → `sans-serif` sistem (Roboto); SemiBold/Medium → `sans-serif-medium`. Ukuran sama dalam sp (22/25/12/10/13); tinggi baris 1.4 tidak dipaksakan.
-3. **Hitung mundur:** `Chronometer` ("09:16", "1:04:29"), bukan "00:05:00" (sudah diterima sebelumnya).
+2. **Huruf:** RemoteViews tidak bisa memakai Inter bawaan aplikasi → `sans-serif` sistem; SemiBold → `textFontWeight` 600 (API 28+; `sans-serif-medium` di API 26–27), Medium → `sans-serif-medium`. Ukuran sama dalam sp (22/25/12/10/13); tinggi baris 1.4 tidak dipaksakan.
+3. **Hitung mundur:** `Chronometer` dengan format pengisi nol → "00:05:00", "04:19:39" seperti Figma (lihat "Device fidelity pass" di bawah).
 4. **Tombol aksi** ada di dalam isi kustom (pil tonal `#DDE9D9` radius 16, min 44 dp, efek tekan ripple), bukan tombol aksi sistem; tombol sistem dihapus agar tidak ganda.
 5. **Gelap** diturunkan dari token gelap: teks `#E4ECE7`, redup `#A2B2AA`, aksen `#8FD0B8`, jalur `#45524C`, pil `#23332D` (semua teks ≥ 4,5:1 di permukaan notifikasi gelap; isian vs jalur ≥ 3:1). Jalur terang `#C7D6C8` sesuai Figma (dekoratif; isian `#135C4B` vs jalur 5,2:1).
 6. **"Masuk 11:45 WIB"** memakai zona jadwal (`%Z`, mis. WIB/WITA/WIT); EN "Begins 11:45 AM WIB".
 7. **Keadaan selain 6:54** tidak ada di Figma terbuka; disusun dari 2:104 (tabel di atas).
+
+## Device fidelity pass (Infinix X6882)
+
+Pengguna, setelah memasang build rilis di HP sendiri: "yang tidak sesuai itu notifnya, untuk yang lainnya sudah". Jadi pass ini hanya notifikasi; layar lain tidak diubah. Perangkat: Infinix X6882, Android 14, XOS 14.5, 360 × 820 dp, bahasa sistem en-US (12 jam), bahasa aplikasi Bahasa Indonesia untuk perbandingan teks. Keadaan dicapai dengan build debug (`jump lock|proof|reset`); screenshot hanya di scratchpad (tidak di-commit).
+
+### Yang ditampilkan XOS sebelum perbaikan
+
+- Notifikasi ada di grup "Silent" (IMPORTANCE_LOW, tanpa heads-up). Bentuk ringkas XOS: ikon aplikasi di kolom kiri, tanpa baris kepala; bentuk terbuka: kepala "Pray1st • now" + chevron, isi digeser ±46 dp dari tepi kartu (sejajar teks kepala, bukan ikon seperti Figma), latar kartu putih/abu tembus pandang sistem.
+- Hitung mundur "4:57:41" / "09:08" (Figma "00:05:00").
+- Huruf SemiBold Figma tampil Medium (lebih tipis) pada nama sholat, hitung mundur, "Kunci aktif", tombol.
+- Ringkas (b) "Kunci aktif — Subuh 3:38 A…" terpotong di samping hitung mundur (lebar isi ±258 dp).
+- Ringkas: judul 16 sp (Figma 15), teks warna redup (Figma tinta `#183D33`), teks (b) dengan titik (Figma 2:716 tanpa titik).
+- Ringkas (c) tanpa tautan "Buka untuk mengambil foto ›" (Figma 2:724).
+- Ringkas penjaga mati: "Penjaga kunci mati — buka aplikasi untuk …" terpotong satu baris.
+
+### Perbaikan
+
+| Keadaan | Hasil di XOS setelahnya |
+|---|---|
+| (a) sebelum kunci | ringkas "Subuh 3:38 AM · 04:19:39 / Kunci mulai 3:28 AM (10 mnt sebelum)"; terbuka sesuai 6:54 kecuali bagian sistem — **cocok** |
+| (b) kunci aktif | ringkas "Kunci aktif — Subuh 3:38 AM" utuh (judul menyusut otomatis 15 → min 12 sp) + "00:09:20", teks tanpa titik; terbuka "00:09:18", progres, tombol tonal — **cocok** |
+| (c) waktu masuk | ringkas tiga baris + tautan "Buka untuk mengambil foto  ›" (membuka kamera lewat `CaptureActivity`, log "proof requested from the notification"); terbuka sesuai — **cocok** |
+| penjaga mati | ringkas: peringatan dua baris (tanpa tautan); terbuka: peringatan + tombol — **cocok** |
+| gelap | (b) terang/gelap dicek; warna token gelap terbaca — **cocok** |
+| EN (ikuti sistem, 12 jam) | (b) "Lock active — Fajr 3:38 AM" + "00:09:21", teks dua baris "The photo proof can be taken once the prayer time begins"; terbuka "Begins 3:38 AM WIB", "until prayer time", "3:28 AM · Lock starts", "Open reminder" — **cocok** |
+
+- **Format hitung mundur:** `Chronometer` hanya mencetak "14:00" (< 1 jam) dan "4:58:37" (< 10 jam). `view::countdown_format` memberi format `00:%s` / `0%s` / `%s` menurut sisa waktu saat diposting, dan `countdown_wakes` (10 jam dan 1 jam sebelum target) ikut menjadi `next_wake` alarm tepat, jadi notifikasi diposting ulang tepat saat panjangnya berubah (diuji: 59:59.999 / 1 j / 9:59:59.999 / 10 j; tick 10:30 → bangun 10:35). Batas: bila alarm terlambat, "059:59" bisa tampil sepanjang keterlambatan itu.
+- **Berat huruf:** `textFontWeight="600"` pada nama, hitung mundur, baris kunci, tombol, judul dan hitung mundur ringkas (XOS memakainya; tampak setebal Figma).
+- **Ringkas:** judul 15 sp `autoSizeTextType` 12–15 sp (tinggi tetap 20 sp), hitung mundur 16 sp, teks 13 sp tinta, maks. 2 baris; tautan 12 sp SemiBold `action` hanya bila `NotificationView::link` (bukti foto dan penjaga hidup). Tinggi ringkas XOS dibatasi sistem (±56 dp isi): tanpa padding huruf dan jarak 2–3 dp tiga baris muat; jarak 7 dp Figma tidak muat.
+- **Teks:** `NotifProofLaterShort` "Foto bukti bisa diambil saat waktu masuk" / "The photo proof can be taken once the prayer time begins" (ringkas, tanpa titik); isi terbuka tetap bertitik (6:78).
+
+Catatan XOS: setelah `install -r` dengan penjaga mati, "Hiber" XOS membekukan proses (`freeze uid … id.pray1st.app`) dan notifikasi hilang sampai aplikasi dibuka (siaran tertahan). Dengan Aksesibilitas aktif proses tidak dibekukan. Tidak diubah di pass ini; apakah pengecualian baterai (halaman 04) mencegahnya belum dicek.
+
+### Sisa penyimpangan (tidak bisa di Android/XOS)
+
+1. Latar kartu tonal `#EDF3E9`/`#E8EFE6`, radius 28, dan kepala "◷ Pengingat Sholat · sekarang" + chevron digambar SystemUI XOS: ikon logo aplikasi dalam lingkaran, "Pray1st • now" (nama aplikasi dan bahasa sistem), latar sistem tembus pandang.
+2. Isi terbuka digeser XOS ±46 dp (sejajar teks kepala); Figma 20 dp sejajar ikon. Margin negatif tidak dipakai: bisa terpotong di ROM lain.
+3. Ringkas tanpa baris kepala (ikon di kolom kiri) — tata letak sistem Android 12+.
+4. Huruf sistem, bukan Inter; tinggi baris 1.4 dan jarak 7 dp ringkas tidak dipaksakan.
+5. Pada ukuran huruf sistem besar, baris ketiga ringkas (c) bisa terpotong oleh batas tinggi sistem; bentuk terbuka tetap memuat semuanya.
+6. Tidak ada heads-up (saluran IMPORTANCE_LOW, tidak diubah). Tampilan di layar kunci HP tidak dicek: HP pribadi berkunci PIN, mengunci layar berarti tidak bisa melanjutkan QA.
