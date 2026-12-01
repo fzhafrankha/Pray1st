@@ -12,7 +12,8 @@ export component StepCard inherits Card {
     callback request(string);
     pad: Space.s4;
     spacing: Space.s2 - 1px;
-    if root.step.key == "accessibility" || root.step.key == "location" || root.step.key == "background_location" || root.step.key == "notifications": HorizontalLayout {
+    // "background_location" has no icon (Figma 2:20).
+    if root.step.key == "accessibility" || root.step.key == "location" || root.step.key == "notifications": HorizontalLayout {
         alignment: start;
         Image {
             source: root.step.key == "accessibility" ? @image-url("icons/shield.svg")

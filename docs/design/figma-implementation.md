@@ -14,7 +14,7 @@ Status QA: **terverifikasi** = dirender di emulator `Pixel_API_35` dan dibanding
 | 01 Selamat datang | Layar `Setup` halaman *welcome*, hanya sampai "Mulai menyiapkan" ditekan sekali | cocok; judul serif terbungkus 3 baris pada lebar 393 dp (Figma 412) | terverifikasi `01-sambutan.jpg` |
 | 02 Pengungkapan aksesibilitas | `Setup` halaman 1 — pengungkapan lengkap (3 paragraf = `A11yBody`, diuji) sebelum tombol yang membuka Pengaturan Aksesibilitas, "Buka Info aplikasi", kartu "Khusus layanan Aksesibilitas", tautan "Lewati dulu" | cocok + tautan lewati (Figma tidak punya jalan keluar) | terverifikasi `02-pengungkapan.jpg` |
 | 03 Izin utama | `Setup` halaman 2: Aksesibilitas, (Xiaomi), Lokasi, Notifikasi + "Lanjutkan" | cocok | terverifikasi `03-izin-utama-ditolak.jpg` (Aksesibilitas ditolak → tetap ada tombol), `03-izin-utama-en.jpg` |
-| 04 Izin tambahan | `Setup` halaman 3: lokasi sepanjang waktu, baterai, (alarm tepat API 31–32), admin perangkat + "Buka jadwal sholat" | cocok; kartu lokasi sepanjang waktu tetap berikon pin | terverifikasi `04-izin-tambahan-en.jpg` |
+| 04 Izin tambahan | `Setup` halaman 3: lokasi sepanjang waktu, baterai, (alarm tepat API 31–32), admin perangkat + "Buka jadwal sholat" | cocok; kartu lokasi sepanjang waktu tanpa ikon seperti frame `2:20` (ikon pin dihapus, keputusan pengguna) | terverifikasi `04-izin-tambahan-en.jpg` (sebelum ikon dihapus) |
 | 05 Menunggu lokasi | Beranda tanpa lokasi | cocok | terverifikasi `05-menunggu-lokasi.jpg` (gelombang sebelumnya) |
 | 06 Beranda | Beranda siap | cocok | terverifikasi `06-beranda.jpg`; 200 % `font200-beranda.jpg`, `font200-beranda-en.jpg` |
 | 07 Kunci sebelum waktu | Layar kunci | cocok | terverifikasi (gelombang sebelumnya) |
@@ -56,7 +56,7 @@ Tambahan: tema gelap `gelap-beranda.jpg`, notifikasi gelap `18-notif-gelap.jpg`.
 11. **Teks pengungkapan Aksesibilitas (02)** memakai kalimat aplikasi, bukan versi Figma yang lebih pendek: "aplikasi dan jendela mana yang sedang tampil di layar (termasuk jendela mengambang dan layar terpisah)" dan "data aksesibilitas tidak dikirim ke mana pun" (Figma: "tidak mengirim apa pun ke internet" — tidak tepat, koordinat kasar dikirim ke layanan jadwal). Tiga paragrafnya digabung = `A11yBody` (diuji).
 12. **"Lewati dulu"** di halaman 02: Figma tidak punya jalan keluar; tanpa itu pengguna yang menolak tidak bisa lanjut.
 13. **Nomor langkah** dihitung dari halaman sesi itu ("1 dari 2" bila Aksesibilitas sudah aktif), bukan selalu "dari 3".
-14. **Notifikasi (18):** latar kartu tonal "Kunci aktif" tidak bisa dibuat (Android hanya mewarnai notifikasi media/layanan latar depan); header "Pengingat Sholat · sekarang" dari sistem; hitung mundur memakai `Chronometer` (format "7:04:29"/"14:00", bukan "00:14:00"); tombol aksi digambar sistem (tanpa "›"), berwarna `action`. Bentuk ringkas di grup "Senyap" adalah baris tunggal sistem (`18-notif-ringkas.jpg`).
+14. **Notifikasi (18):** latar kartu tonal "Kunci aktif" tidak bisa dibuat (Android hanya mewarnai notifikasi media/layanan latar depan), jadi notifikasi memakai latar sistem (diterima pengguna); header "Pray1st · sekarang" dari sistem; hitung mundur memakai `Chronometer` (format "7:04:29"/"14:00", bukan "00:14:00"; diterima pengguna); tombol aksi digambar sistem (tanpa "›"), berwarna `action`. Bentuk ringkas di grup "Senyap" adalah baris tunggal sistem (`18-notif-ringkas.jpg`).
 15. **Layar 15** punya panah kembali seperti Aturan aplikasi; Back → Pengaturan.
 
 ## 4. Perubahan perilaku kecil (ditemukan saat QA)
@@ -75,8 +75,8 @@ Tambahan: tema gelap `gelap-beranda.jpg`, notifikasi gelap `18-notif-gelap.jpg`.
 
 ## 5. Pertanyaan untuk pengguna
 
-Q1–Q7 sudah diputuskan pengguna dan dibangun (lihat §1 dan §4). Tersisa:
+Q1–Q7 sudah diputuskan pengguna dan dibangun (lihat §1 dan §4). Keputusan terakhir dari tinjauan Figma:
 
-- **Notifikasi kunci aktif:** latar tonal Figma tidak bisa (lihat §3 no. 14). Cukup begini?
-- **Hitung mundur notifikasi** "7:04:29"/"14:00" (format `Chronometer` sistem) dan bukan "00:14:00". Cukup?
-- **Lokasi sepanjang waktu** di halaman 04 masih berikon pin (Figma tanpa ikon). Hapus ikonnya?
+- **Notifikasi kunci aktif:** tetap memakai latar sistem pada API yang tidak mengizinkan latar tonal (lihat §3 no. 14). Diterima.
+- **Hitung mundur notifikasi:** format `Chronometer` Android ("7:04:29"/"14:00"), bukan "00:14:00". Diterima.
+- **Lokasi sepanjang waktu** di halaman 04: ikon pin dihapus, sama dengan frame Figma `2:20` (`ui/onboarding.slint`).
