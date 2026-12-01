@@ -154,7 +154,7 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_refreshIntervalMs(
     })
 }
 
-/// `[minTimeMs, minDistanceM, gpsTimeoutMs]` for the Kotlin `Locator`.
+/// `[minTimeMs, minDistanceM, gpsTimeoutMs, gpsOneShotMs]` for the Kotlin `Locator`.
 /// Panic default: null (Kotlin then does not register).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_id_prayerreminder_app_Native_locationRequest(
@@ -164,7 +164,12 @@ pub extern "system" fn Java_id_prayerreminder_app_Native_locationRequest(
     guard("locationRequest", std::ptr::null_mut(), || {
         let a = AndroidConfig::embedded();
         let (time_ms, dist_m) = location_request(&Config::embedded(), &a);
-        let vals = [time_ms, dist_m, a.location.gps_timeout_secs * 1000];
+        let vals = [
+            time_ms,
+            dist_m,
+            a.location.gps_timeout_secs * 1000,
+            a.location.gps_one_shot_secs * 1000,
+        ];
         let Ok(arr) = env.new_long_array(vals.len() as i32) else {
             return std::ptr::null_mut();
         };

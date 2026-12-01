@@ -28,6 +28,7 @@ pub struct RefreshConfig {
 pub struct LocationTuning {
     pub min_interval_mins: i64,
     pub gps_timeout_secs: i64,
+    pub gps_one_shot_secs: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -81,6 +82,11 @@ impl AndroidConfig {
                 "location.gps_timeout_secs harus > 0".into(),
             ));
         }
+        if c.location.gps_one_shot_secs <= 0 {
+            return Err(ConfigError::Invalid(
+                "location.gps_one_shot_secs harus > 0".into(),
+            ));
+        }
         if c.debug.jump_margin_secs <= 0 {
             return Err(ConfigError::Invalid(
                 "debug.jump_margin_secs harus > 0".into(),
@@ -117,6 +123,7 @@ mod tests {
             ("refresh_every_mins = 60", "refresh_every_mins = 0"),
             ("min_interval_mins = 15", "min_interval_mins = 0"),
             ("gps_timeout_secs = 90", "gps_timeout_secs = 0"),
+            ("gps_one_shot_secs = 30", "gps_one_shot_secs = 0"),
         ] {
             let bad = include_str!("../config/android.toml").replace(from, to);
             assert!(AndroidConfig::from_toml_str(&bad).is_err(), "{from}");

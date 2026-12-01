@@ -12,7 +12,7 @@ object Native {
 
     external fun setLocation(lat: Double, lon: Double)
 
-    /** `[minTimeMs, minDistanceM, gpsTimeoutMs]` from config; null if the native side failed. */
+    /** `[minTimeMs, minDistanceM, gpsTimeoutMs, gpsOneShotMs]` from config; null if the native side failed. */
     external fun locationRequest(): LongArray?
 
     /** Re-read schedules now (fetches whatever is missing or failed). */
