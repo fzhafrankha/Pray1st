@@ -41,6 +41,9 @@ struct Shell {
     overlay: Cell<Overlay>,
     /// The prayer locked at the last tick (lock start / end detection).
     locked: Cell<Option<PrayerKey>>,
+    /// The locked prayer the windows show (set by `refresh`): an "I have prayed" press proves
+    /// this one only.
+    shown: Cell<Option<PrayerKey>>,
     /// The last "I have prayed", for the Proof screen.
     receipt: RefCell<Option<Receipt>>,
     /// When a locked app was last pushed away (see `PUSH_GRACE`).
@@ -69,6 +72,7 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
         ticks: Cell::new(0),
         overlay: Cell::new(Overlay::Hidden),
         locked: Cell::new(None),
+        shown: Cell::new(None),
         receipt: RefCell::new(None),
         pushed: Cell::new(None),
         tray: RefCell::new(None),
@@ -435,7 +439,10 @@ fn go(shell: &Shell, screen: Screen) {
 /// accepted"; a refusal is shown on the lock window.
 fn prayed(shell: &Shell, jamak: bool) {
     let app = shell.app;
-    match app.press_done(jamak, app.now()) {
+    let Some(shown) = shell.shown.get() else {
+        return log::info!("proof button: no lock shown");
+    };
+    match app.press_done(shown, jamak, app.now()) {
         Ok(r) => {
             *shell.receipt.borrow_mut() = Some(r);
             shell.lock.set_error("".into());
@@ -755,6 +762,10 @@ fn refresh(shell: &Shell) {
 
 fn set_lock(shell: &Shell, snap: &Snapshot, now: DateTime<Utc>, loc: Loc) {
     let (w, l) = (&shell.main, &shell.lock);
+    shell.shown.set(match snap.phase {
+        LockPhase::Locked { key, .. } => Some(key),
+        LockPhase::Free => None,
+    });
     let Some(d) = dview::desk_lock(snap, now, loc) else {
         return;
     };

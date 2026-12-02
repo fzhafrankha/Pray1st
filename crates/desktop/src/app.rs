@@ -192,9 +192,16 @@ impl App {
         true
     }
 
-    /// "I have prayed": records the locked prayer (and its jamak partner) and lifts the lock
-    /// on this computer. `Err` is the message to show.
-    pub fn press_done(&self, jamak: bool, now: DateTime<Utc>) -> Result<Receipt, K> {
+    /// "I have prayed" for `shown`, the prayer the pressed button belonged to: records it (and
+    /// its jamak partner) and lifts the lock on this computer. A press never proves another
+    /// prayer: when the lock moved on (window boundary, a second click after the first proof)
+    /// it is refused. `Err` is the message to show.
+    pub fn press_done(
+        &self,
+        shown: PrayerKey,
+        jamak: bool,
+        now: DateTime<Utc>,
+    ) -> Result<Receipt, K> {
         let mut e = self.engine();
         let key = match e.snapshot(now) {
             Ok(s) => match s.phase {
@@ -203,6 +210,9 @@ impl App {
             },
             Err(err) => return Err(desktop_unlock_message(&UnlockError::Store(err))),
         };
+        if key != shown {
+            return Err(K::DProofMoved);
+        }
         e.press_done(jamak, now)
             .map_err(|err| desktop_unlock_message(&err))?;
         log::info!(
@@ -276,7 +286,7 @@ impl App {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use pray1st_core::AppRule;
     use pray1st_core::testutil::{FakeHttp, wib};
@@ -300,7 +310,7 @@ mod tests {
     #[test]
     fn prayed_before_time_is_refused_with_desktop_text() {
         let a = crate::testsupport::desktop_app_jakarta(&temp_dir("prayed-early"));
-        let k = a.press_done(false, wib(1, 11, 40)).unwrap_err();
+        let k = a.press_done(dzuhur(), false, wib(1, 11, 40)).unwrap_err();
         assert_eq!(
             Loc::ID.t(k),
             "Waktu sholat belum masuk. Tombol bisa ditekan setelah waktunya tiba."
@@ -309,14 +319,14 @@ mod tests {
             Loc::EN.t(k),
             "Prayer time has not begun. The button works once the time has come."
         );
-        let k = a.press_done(false, wib(1, 9, 0)).unwrap_err();
+        let k = a.press_done(dzuhur(), false, wib(1, 9, 0)).unwrap_err();
         assert_eq!(Loc::ID.t(k), "Tidak ada kunci yang aktif.");
     }
 
     #[test]
     fn prayed_after_time_records_and_frees() {
         let a = crate::testsupport::desktop_app_jakarta(&temp_dir("prayed"));
-        let r = a.press_done(true, wib(1, 11, 50)).unwrap();
+        let r = a.press_done(dzuhur(), true, wib(1, 11, 50)).unwrap();
         assert_eq!(r.key.prayer, pray1st_core::Prayer::Dzuhur);
         assert!(r.jamak);
         assert_eq!(
@@ -326,6 +336,52 @@ mod tests {
         // Ashar went with the jamak.
         let s = a.engine().snapshot(wib(1, 15, 20)).unwrap();
         assert_eq!(s.phase, LockPhase::Free);
+    }
+
+    /// Today's Dzuhur in the Jakarta fixture.
+    pub(crate) fn dzuhur() -> PrayerKey {
+        PrayerKey {
+            date: chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            prayer: pray1st_core::Prayer::Dzuhur,
+        }
+    }
+
+    /// Regression (plan 3 wave 2 report): one click must record only the prayer it was shown
+    /// for. A repeated press after the proof, or a press that lands after the lock moved on
+    /// to the next prayer, records nothing.
+    #[test]
+    fn one_press_proves_only_the_shown_prayer() {
+        let a = crate::testsupport::desktop_app_jakarta(&temp_dir("one-press"));
+        let records = |a: &App| {
+            a.engine()
+                .store()
+                .records_between(dzuhur().date, dzuhur().date)
+                .unwrap()
+                .into_iter()
+                .filter(|(_, st)| *st != pray1st_core::Status::Terlewat)
+                .count()
+        };
+        a.press_done(dzuhur(), false, wib(1, 11, 50)).unwrap();
+        assert_eq!(
+            a.press_done(dzuhur(), false, wib(1, 11, 50)),
+            Err(K::NotLocked)
+        );
+        assert_eq!(records(&a), 1);
+        // 15:10 Dzuhur's window ends and Ashar's prayer time begins; Ashar is unproven.
+        let b = crate::testsupport::desktop_app_jakarta(&temp_dir("one-press-moved"));
+        let k = b.press_done(dzuhur(), false, wib(1, 15, 10)).unwrap_err();
+        assert_eq!(
+            (Loc::ID.t(k), Loc::EN.t(k)),
+            (
+                "Kunci sudah berganti ke sholat berikutnya. Tekan lagi setelah sholat itu.",
+                "The lock moved on to the next prayer. Press again after that prayer."
+            )
+        );
+        assert_eq!(records(&b), 0);
+        assert!(matches!(
+            b.engine().snapshot(wib(1, 15, 10)).unwrap().phase,
+            LockPhase::Locked { key, .. } if key.prayer == pray1st_core::Prayer::Ashar
+        ));
     }
 
     #[test]

@@ -586,7 +586,9 @@ mod tests {
         let a = crate::testsupport::desktop_app_jakarta(&pray1st_ui::testsupport::temp_dir(
             "proof-footer",
         ));
-        let r = a.press_done(false, wib(1, 11, 50)).unwrap();
+        let r = a
+            .press_done(crate::app::tests::dzuhur(), false, wib(1, 11, 50))
+            .unwrap();
         let (_, lines) = desk_proof(
             &r,
             &a.engine().snapshot(wib(1, 11, 50)).unwrap(),

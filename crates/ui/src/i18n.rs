@@ -421,6 +421,7 @@ catalog! {
     DLockBeforeBody => "Aplikasi pilihanmu dijeda. Tombol bisa ditekan setelah waktunya tiba.", "Your chosen apps are paused. The button works once the time has come.";
     DLockAfterBody => "Tombol ini hanya membuka kunci di perangkat ini dan mencatat sholatmu di riwayat.", "This button only unlocks this computer and records your prayer in your history.";
     DProofNotOpen => "Waktu sholat belum masuk. Tombol bisa ditekan setelah waktunya tiba.", "Prayer time has not begun. The button works once the time has come.";
+    DProofMoved => "Kunci sudah berganti ke sholat berikutnya. Tekan lagi setelah sholat itu.", "The lock moved on to the next prayer. Press again after that prayer.";
     DProofUnlocked => "Kunci dibuka di perangkat ini.", "This computer is unlocked.";
     DReturnTitle => "Kembali dengan tenang", "Return with peace";
     DReturnBody => "Aplikasi pilihanmu bisa digunakan lagi.", "Your chosen apps can be used again.";
