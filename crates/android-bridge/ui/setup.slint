@@ -1,6 +1,6 @@
-import { Tr } from "tr.slint";
-import { Theme, Space, Size, Type } from "theme.slint";
-import { AppHeader, Button, ButtonKind, Card, LinkButton, Page, Para } from "components.slint";
+import { Tr } from "@pray1st/tr.slint";
+import { Theme, Space, Size, Type } from "@pray1st/theme.slint";
+import { AppHeader, Button, ButtonKind, Card, LinkButton, Page, Para } from "@pray1st/components.slint";
 import { StepCard, StepUi } from "onboarding.slint";
 
 // onboarding::Page.
@@ -53,7 +53,7 @@ export component SetupScreen inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     Image {
-                        source: @image-url("icons/clock-xl.svg");
+                        source: @image-url("../../ui/slint/icons/clock-xl.svg");
                         width: Size.icon-welcome;
                         height: Size.icon-welcome;
                         colorize: Theme.on-tonal;
@@ -91,7 +91,7 @@ export component SetupScreen inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     Image {
-                        source: @image-url("icons/shield-lg.svg");
+                        source: @image-url("../../ui/slint/icons/shield-lg.svg");
                         width: Size.icon-shield-lg;
                         height: Size.icon-shield-lg;
                         colorize: Theme.primary;

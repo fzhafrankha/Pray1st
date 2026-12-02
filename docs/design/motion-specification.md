@@ -99,7 +99,7 @@ Tidak ada. Slint tidak menyediakan haptik, dan arah tidak memintanya. Bila nanti
 
 ## 6. Catatan implementasi
 
-- **Lokasi token:** `crates/android-bridge/ui/theme.slint` → `global Motion { instant, fast, fade, reduce-motion }`.
+- **Lokasi token:** `crates/ui/slint/theme.slint` → `global Motion { instant, fast, fade, reduce-motion }`.
 - **Pustaka:** tidak ada yang baru; hanya `animate` dan `states` bawaan Slint.
 - **Pola Slint (keadaan tekan):**
 

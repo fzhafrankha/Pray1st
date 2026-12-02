@@ -794,7 +794,7 @@ mod tests {
         ] {
             assert!(settings.contains(p), "{p}");
         }
-        let components = include_str!("../ui/components.slint");
+        let components = include_str!("../../ui/slint/components.slint");
         for p in ["Tr.back", "Tr.decrease", "Tr.increase", "Tr.home-tab"] {
             assert!(components.contains(p), "{p}");
         }

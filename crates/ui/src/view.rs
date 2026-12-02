@@ -6,7 +6,7 @@ use pray1st_core::{Countdown, LockPhase, Prayer, PrayerKey, Snapshot, Status};
 
 use crate::history::{date_long, date_text, status_key};
 use crate::i18n::{K, Loc};
-use crate::proof;
+use crate::proof_text;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -63,7 +63,7 @@ pub fn prayer_name(p: Prayer) -> &'static str {
 }
 
 /// Clock zone of the region's schedule (UTC when there is none).
-fn snap_tz(snap: &Snapshot) -> Tz {
+pub fn snap_tz(snap: &Snapshot) -> Tz {
     snap.today.as_ref().map_or(Tz::UTC, |d| d.tz)
 }
 
@@ -73,7 +73,7 @@ fn lead_mins(c: &Countdown, until_lock: Duration) -> i64 {
 }
 
 /// "15:10 WIB": the clock time with the zone abbreviation of `tz` ("+03" where there is none).
-fn clock_zone(loc: Loc, t: DateTime<Utc>, tz: Tz) -> String {
+pub fn clock_zone(loc: Loc, t: DateTime<Utc>, tz: Tz) -> String {
     format!("{} {}", loc.clock(t, tz), t.with_timezone(&tz).format("%Z"))
 }
 
@@ -188,7 +188,7 @@ pub fn lock_notice(k: K, loc: Loc) -> LockNotice {
             loc.t(K::PhotoNotUsable),
             loc.t(K::PhotoHint),
         ),
-        k if proof::is_error(k) => (NoticeKind::Error, loc.t(K::PhotoNotUsable), ""),
+        k if proof_text::is_error(k) => (NoticeKind::Error, loc.t(K::PhotoNotUsable), ""),
         _ => (NoticeKind::Info, "", ""),
     };
     LockNotice {
@@ -258,7 +258,7 @@ pub struct HomeView {
 }
 
 /// "KOTA JAKARTA" -> "Kota Jakarta" (the myquran names are capitals).
-fn title_case(s: &str) -> String {
+pub fn title_case(s: &str) -> String {
     s.split(' ')
         .map(|w| {
             let mut c = w.chars();
@@ -642,6 +642,14 @@ pub fn countdown_format(remaining: Duration) -> &'static str {
 /// When [`countdown_format`] changes for a countdown to `to`.
 pub fn countdown_wakes(to: DateTime<Utc>) -> [DateTime<Utc>; 2] {
     [to - Duration::hours(10), to - Duration::hours(1)]
+}
+
+/// Other apps' media stay paused (Android audio focus, desktop pause + repause) from the prayer
+/// time of the locked prayer until it is proven or its lock window ends (user decision). The
+/// rule follows the lock phase: nothing in uzur, for a prayer recorded jamak or before the
+/// prayer time (the lock starts earlier).
+pub fn media_hold(phase: &LockPhase, now: DateTime<Utc>) -> bool {
+    matches!(phase, LockPhase::Locked { prayer_start, .. } if *prayer_start <= now)
 }
 
 /// When the service must next wake (alarm): the next lock start, prayer time or lock end,
@@ -1385,6 +1393,37 @@ mod tests {
         for s in [Screen::Setup, Screen::Proof, Screen::Uzur] {
             assert_eq!(screen_for(&locked.phase, s), Screen::Lock);
         }
+    }
+
+    #[test]
+    fn media_hold_spans_prayer_time_to_proof_or_end() {
+        let mut e = phone_engine();
+        let mut hold = |t| media_hold(&e.snapshot(t).unwrap().phase, t);
+        assert!(!hold(wib(1, 11, 40))); // lock on, prayer time not yet
+        assert!(hold(wib(1, 11, 45)));
+        assert!(hold(wib(1, 14, 0))); // still unproven
+        assert!(hold(wib(1, 15, 20))); // Dzuhur missed at 15:10, Ashar due from then
+        assert!(!hold(wib(2, 1, 0))); // Isya ended at midnight
+        let mut e = phone_engine();
+        e.submit_checked_photo(Ok(true), false, wib(1, 11, 50))
+            .unwrap();
+        assert!(!media_hold(
+            &e.snapshot(wib(1, 11, 51)).unwrap().phase,
+            wib(1, 11, 51)
+        ));
+        let mut e = phone_engine();
+        e.set_uzur(true, wib(1, 9, 0)).unwrap();
+        assert!(!media_hold(
+            &e.snapshot(wib(1, 12, 0)).unwrap().phase,
+            wib(1, 12, 0)
+        ));
+        let mut e = phone_engine();
+        e.submit_checked_photo(Ok(true), true, wib(1, 11, 50))
+            .unwrap(); // jamak Ashar
+        assert!(!media_hold(
+            &e.snapshot(wib(1, 15, 30)).unwrap().phase,
+            wib(1, 15, 30)
+        ));
     }
 
     #[test]

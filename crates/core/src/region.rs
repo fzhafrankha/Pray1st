@@ -145,6 +145,36 @@ impl RegionResolver {
     }
 }
 
+impl RegionResolver {
+    /// Indonesian kab/kota whose name contains `query` (any case); names starting with it
+    /// (ignoring "KOTA " / "KAB. ") first, then by name; at most `limit`. Empty query: none.
+    pub fn search(&self, query: &str, limit: usize) -> Vec<KabKota> {
+        let q = query.trim().to_uppercase();
+        if q.is_empty() {
+            return Vec::new();
+        }
+        let bare = |k: &KabKota| -> String {
+            let l = k.lokasi.as_str();
+            l.strip_prefix("KOTA ")
+                .or_else(|| l.strip_prefix("KAB. "))
+                .unwrap_or(l)
+                .to_string()
+        };
+        let mut hits: Vec<(bool, String, &KabKota)> = self
+            .kabkota
+            .iter()
+            .filter(|k| k.lokasi.contains(&q))
+            .map(|k| (!bare(k).starts_with(&q), bare(k), k))
+            .collect();
+        hits.sort_by(|a, b| (a.0, &a.1, &a.2.lokasi).cmp(&(b.0, &b.1, &b.2.lokasi)));
+        hits.into_iter().take(limit).map(|h| h.2.clone()).collect()
+    }
+
+    pub fn by_id(&self, id: &str) -> Option<KabKota> {
+        self.kabkota.iter().find(|k| k.id == id).cloned()
+    }
+}
+
 impl Default for RegionResolver {
     fn default() -> Self {
         Self::new()

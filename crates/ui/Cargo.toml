@@ -1,0 +1,21 @@
+[package]
+name = "pray1st-ui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "pray1st_ui"
+
+[features]
+# Engine fixtures (`testsupport`) for the shells' own tests.
+testsupport = ["pray1st-core/testutil"]
+
+[dependencies]
+pray1st-core = { path = "../core" }
+chrono = "0.4"
+chrono-tz = "0.10"
+log = "0.4"
+
+[dev-dependencies]
+pray1st-core = { path = "../core", features = ["testutil"] }

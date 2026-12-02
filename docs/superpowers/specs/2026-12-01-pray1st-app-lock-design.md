@@ -128,6 +128,8 @@ Konfigurasi (bukan literal di kode): URL API, peta negara → metode (default ID
 - **Android: aplikasi Pengaturan sistem ikut dikunci** selama jendela kunci (satu-satunya cara mencegah Accessibility dimatikan); konsekuensi: Wi-Fi dsb. tidak bisa diubah selama kunci.
 - **Laptop**: proses tingkat pengguna dengan autostart dan restart otomatis; tidak ada service admin/watchdog (tujuan disiplin diri, bukan anti-hacker).
 
+**Media** (keputusan pengguna 2026-12-02): sejak waktu sholat masuk sampai sholat itu dibuktikan (foto di HP, "Saya sudah sholat" di laptop) atau jendela kuncinya berakhir, **semua media** (musik, video, podcast, media browser, pemutaran latar) dijeda, dan dijeda lagi bila mulai lagi; tidak pernah dilanjutkan otomatis; tidak saat uzur atau untuk sholat yang tercatat jamak. Android: Pray1st memegang audio focus (`AUDIOFOCUS_GAIN`, `USAGE_MEDIA`) dan memintanya lagi saat pemutar mengambilnya (dibatasi `media.refocus_min_secs`), tanpa izin baru. macOS: MediaRemote PAUSE lalu jeda ulang tiap `media.repause_secs`; Windows: GSMTC `TryPauseAsync`; Linux: MPRIS `Pause`. Batasan: pemutar yang mengabaikan audio focus (Android) atau tidak memakai kontrol media OS (desktop) tetap berbunyi; panggilan telepon tidak diganggu.
+
 **Layar kunci:**
 ```
 ┌──────────────────────────┐
@@ -145,7 +147,7 @@ Konfigurasi (bukan literal di kode): URL API, peta negara → metode (default ID
 |---|---|---|
 | Android | AccessibilityService (shim Kotlin → JNI ke `core`) | Tampilkan layar kunci / kembali ke Home |
 | Windows | Hook/polling jendela foreground (crate `windows`) | Minimize/tutup proses + jendela kunci layar penuh topmost |
-| macOS | `NSWorkspace.frontmostApplication` (crate `objc2`), butuh izin Accessibility | Sembunyikan/tutup aplikasi + jendela kunci |
+| macOS | `NSWorkspace.frontmostApplication` (crate `objc2`), butuh izin Accessibility | Sembunyikan/tutup aplikasi + jendela kunci; selama jendela kunci tampil Dock dan menu bar disembunyikan dan Cmd-Tab dinonaktifkan (Force Quit, log out, matikan tetap ada); aplikasi yang selalu boleh dibuka lewat tombol "Tetap bisa dibuka" di jendela kunci |
 | Linux X11 | `_NET_ACTIVE_WINDOW` | Seperti Windows |
 | Linux Wayland | Tidak bisa tahu jendela aktif | **Jendela layar penuh yang menutupi semua** selama kunci (keputusan saya: versi terbatas, masih bisa dipindah; WA Desktop ikut tertutup — WA tetap ada di HP) |
 
@@ -205,7 +207,7 @@ Dipilih: **C + backend Go**, keputusan pengguna. Risiko terbesar ada di integras
 
 - Kemenag tidak punya API publik resmi; myquran adalah pihak ketiga yang bisa mati → fallback wajib.
 - Rilis pertama Android disebar sebagai **APK langsung**, jadi kebijakan Play Store (AccessibilityService non-aksesibilitas, Device Admin, lokasi latar belakang) belum mengikat; penyesuaian Play Store menyusul.
-- macOS butuh izin Accessibility dari pengguna; Linux Wayland terbatas.
+- macOS butuh izin Accessibility dari pengguna; Linux Wayland terbatas. Di macOS Mission Control tidak bisa diblokir (aplikasi terkunci yang dipilih di sana disembunyikan lagi oleh penegak); jeda media macOS memakai API privat MediaRemote yang bisa berhenti bekerja di versi berikutnya.
 - Semua nilai yang bisa disetel (X menit default, URL API, peta metode, ambang foto, interval sinkron, lama cache) hidup di satu konfigurasi, bukan literal di logika.
 
 ## 9. Diserahkan ke builder

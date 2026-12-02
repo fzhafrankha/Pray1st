@@ -6,7 +6,7 @@
 - **Tanggal:** 2026-12-01
 - **Berdasarkan:** Pilihan A "Waktu Tenang", disetujui 2026-12-01 (`approval.md`)
 - **Sumber kebenaran:** `docs/design/tokens.json` (warna, dicek skrip kontras) + dokumen ini (huruf, jarak, bentuk, ukuran, gerak)
-- **Diimplementasikan di (Fase 9):** `crates/android-bridge/ui/theme.slint` (satu file, beberapa `global`). Cermin kecil di Android: `apps/android/app/src/main/res/values/colors.xml` dan `values-night/colors.xml` (hanya warna aksen dialog dan ikon; lihat §8).
+- **Diimplementasikan di (Fase 9):** `crates/ui/slint/theme.slint` (satu file, beberapa `global`). Cermin kecil di Android: `apps/android/app/src/main/res/values/colors.xml` dan `values-night/colors.xml` (hanya warna aksen dialog dan ikon; lihat §8).
 
 > Aturan: komponen dan layar hanya memakai token di bawah. Literal warna, ukuran huruf, jarak, atau durasi di dalam komponen dianggap cacat. Nilai baru masuk ke sini dulu, dengan peran dan alasan.
 
@@ -228,12 +228,14 @@ Token durasi dan easing: `motion-specification.md` §1. Ringkas: `instant` 80 ms
 ### 8.1 Tata letak file
 
 ```
-crates/android-bridge/ui/
+crates/ui/slint/            # bersama (pray1st-ui), diimpor sebagai @pray1st/…
   theme.slint        # BARU: global Theme (warna), Space, Radius, Size, Type, Motion + import font
   fonts/             # BARU: PlusJakartaSans-{Regular,Medium,SemiBold}.ttf + OFL.txt
   components.slint   # BARU: PrimaryButton, SecondaryButton, Switch, Stepper, ListRow,
                      #       StatusBadge, DigitBox (+ Countdown, Banner, Segmented, TopBar, DayLine)
-  app.slint, home.slint, lock.slint, settings.slint, history.slint, onboarding.slint, tr.slint
+  tr.slint
+crates/android-bridge/ui/
+  app.slint, home.slint, lock.slint, settings.slint, history.slint, onboarding.slint
 ```
 
 ### 8.2 Bentuk `theme.slint`

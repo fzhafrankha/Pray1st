@@ -1,0 +1,567 @@
+// Desktop Home (Figma 21:2 locked, 23:494 free/offline, 23:535 guard off). Data in `Desk`,
+// set from Rust (src/dview.rs); labels in DTr.
+import { Theme, Space, Radius, Size, Type } from "@pray1st/theme.slint";
+import { Countdown } from "@pray1st/components.slint";
+import { DTr, Glyph, Panel, DeskOverline, DeskButton, DeskButtonKind } from "shell.slint";
+
+export enum HomeMode { free, locked, guard-off, loading }
+export enum RowBadge { done, active, next, scheduled, plain }
+export enum StepState { done, current, todo }
+
+export struct DeskRowUi { name: string, time: string, status: string, badge: RowBadge }
+export struct StepUi { title: string, body: string, state: StepState }
+
+export global Desk {
+    in property <HomeMode> mode;
+    in property <bool> offline;
+    in property <string> place;
+    in property <string> place-overline;
+    in property <string> source;
+    in property <string> sunrise-line;
+    in property <string> all-times-in;
+    in property <[DeskRowUi]> rows;
+    // Free (frame 14 / 15).
+    in property <string> next-name;
+    in property <string> next-time;
+    in property <int> countdown-s: -1;
+    in property <string> lock-line;
+    // Locked (frame 21:2).
+    in property <string> rem-name;
+    in property <string> rem-prayer-at;
+    in property <int> rem-countdown-s: -1;
+    in property <string> rem-countdown-label;
+    in property <string> rem-line;
+    in property <int> rem-progress;
+    in property <string> rem-progress-start;
+    in property <string> rem-progress-end;
+    in property <string> rem-window-end;
+    in property <[StepUi]> steps;
+    in property <bool> prayed-enabled;
+    in property <string> prayed-caption;
+    callback open-lock();
+    callback prayed();
+    callback manage-rules();
+    callback restart-guard();
+    callback login-steps();
+}
+
+component Badge inherits Rectangle {
+    in property <string> text;
+    in property <bool> strong;
+    height: Size.badge-height;
+    border-radius: Radius.small + 1px;
+    background: root.strong ? Theme.nav-selected : transparent;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.text;
+            font-size: Type.tiny * 1rem;
+            font-weight: root.strong ? Type.semibold : Type.regular;
+            color: root.strong ? Theme.primary : Theme.muted-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// Figma "Active reminder" (tonal, while locked).
+component ReminderPanel inherits Panel {
+    fill: Theme.tonal;
+    pad: 32px;
+    spacing: 0px;
+    HorizontalLayout {
+        spacing: 10px;
+        Glyph { size: 18px; source: @image-url("../../ui/slint/icons/clock.svg"); colorize: Theme.muted-foreground; y: 4px; }
+        DeskOverline { text: DTr.reminder-overline; vertical-alignment: center; horizontal-stretch: 1; }
+        Rectangle {
+            width: 126px;
+            height: 28px;
+            border-radius: Radius.pill;
+            background: Theme.nav-selected;
+            Text {
+                text: DTr.lock-on;
+                font-size: Type.caption * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.primary;
+            }
+        }
+    }
+    Rectangle { height: 14px; }
+    HorizontalLayout {
+        spacing: Space.s4;
+        VerticalLayout {
+            spacing: Space.s2;
+            alignment: start;
+            Text {
+                text: Desk.rem-name;
+                font-size: Type.d-prayer * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.foreground;
+            }
+            Text {
+                text: Desk.rem-prayer-at;
+                font-size: Type.body * 1rem;
+                color: Theme.muted-foreground;
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: start;
+            spacing: 0px;
+            if Desk.rem-countdown-s >= 0: HorizontalLayout {
+                alignment: end;
+                Countdown {
+                    seconds: Desk.rem-countdown-s;
+                    size: Type.d-countdown * 1rem;
+                    ink: Theme.primary;
+                    weight: Type.semibold;
+                    a11y: Desk.rem-countdown-label;
+                }
+            }
+            Text {
+                text: Desk.rem-countdown-label;
+                font-size: Type.small * 1rem;
+                color: Theme.muted-foreground;
+                horizontal-alignment: right;
+            }
+        }
+    }
+    Rectangle { height: 14px; }
+    HorizontalLayout {
+        spacing: 10px;
+        Glyph { size: 18px; source: @image-url("../../ui/slint/icons/lock.svg"); colorize: Theme.primary; }
+        Text {
+            text: Desk.rem-line;
+            font-size: Type.small * 1rem;
+            font-weight: Type.medium;
+            color: Theme.primary;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+    Rectangle { height: 18px; }
+    track := Rectangle {
+        height: Size.progress;
+        border-radius: Size.progress / 2;
+        background: Theme.progress-track;
+        Rectangle {
+            x: 0;
+            width: track.width * Desk.rem-progress / 1000;
+            height: parent.height;
+            border-radius: parent.border-radius;
+            background: Theme.primary;
+        }
+    }
+    Rectangle { height: 10px; }
+    HorizontalLayout {
+        Text { text: Desk.rem-progress-start; font-size: Type.tiny * 1rem; font-weight: Type.medium; color: Theme.muted-foreground; horizontal-stretch: 1; }
+        Text { text: Desk.rem-progress-end; font-size: Type.tiny * 1rem; font-weight: Type.medium; color: Theme.muted-foreground; horizontal-alignment: right; }
+    }
+    Rectangle { height: 28px; }
+    HorizontalLayout {
+        spacing: 20px;
+        DeskButton {
+            width: 202px;
+            text: DTr.open-reminder;
+            centered: false;
+            clicked => { Desk.open-lock(); }
+        }
+        Text {
+            text: Desk.rem-window-end;
+            font-size: Type.tiny * 1rem;
+            color: Theme.muted-foreground;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+component Step inherits HorizontalLayout {
+    in property <int> n;
+    in property <StepUi> step;
+    spacing: 12px;
+    Rectangle {
+        y: 2px;
+        width: Size.step-dot;
+        height: Size.step-dot;
+        border-radius: Size.step-dot / 2;
+        background: root.step.state == StepState.current ? Theme.primary : Theme.tonal;
+        Text {
+            text: root.step.state == StepState.done ? "✓" : root.n;
+            font-size: Type.caption * 1rem;
+            font-weight: Type.semibold;
+            color: root.step.state == StepState.current ? Theme.on-primary
+                : root.step.state == StepState.done ? Theme.primary : Theme.muted-foreground;
+        }
+    }
+    VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: root.step.title;
+            font-size: Type.small * 1rem;
+            font-weight: Type.semibold;
+            color: root.step.state == StepState.current ? Theme.primary : Theme.foreground;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.step.body;
+            font-size: Type.overline * 1rem;
+            color: Theme.muted-foreground;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Figma "Prayer preparation" (white, while locked).
+component PrepPanel inherits Panel {
+    spacing: 0px;
+    Text { text: DTr.prep-title; font-size: Type.d-card-title * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+    Rectangle { height: 6px; }
+    Text { text: DTr.prep-body; font-size: Type.small * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+    Rectangle { height: 16px; }
+    VerticalLayout {
+        spacing: 14px;
+        for s[i] in Desk.steps: Step { n: i + 1; step: s; }
+    }
+    Rectangle { height: 18px; }
+    DeskButton {
+        large: true;
+        height: 44px;
+        text: DTr.prayed;
+        kind: Desk.prayed-enabled ? DeskButtonKind.primary : DeskButtonKind.disabled;
+        clicked => { Desk.prayed(); }
+    }
+    Rectangle { height: 9px; }
+    Text {
+        text: Desk.prayed-caption;
+        font-size: Type.overline * 1rem;
+        font-weight: Type.medium;
+        color: Theme.muted-foreground;
+        horizontal-alignment: center;
+    }
+}
+
+// Figma "Today schedule" (locked: Masuk/Status columns).
+component SchedulePanel inherits Panel {
+    in property <bool> columns: true;
+    spacing: 0px;
+    HorizontalLayout {
+        Text { text: DTr.schedule-title; font-size: Type.d-section * 1rem; font-weight: Type.semibold; color: Theme.foreground; horizontal-stretch: 1; }
+        Text { text: Desk.source; font-size: Type.caption * 1rem; font-weight: Type.medium; color: Theme.muted-foreground; vertical-alignment: center; }
+    }
+    Rectangle { height: root.columns ? 26px : 20px; }
+    if root.columns: HorizontalLayout {
+        padding-left: 16px;
+        padding-bottom: 10px;
+        DeskOverline { text: DTr.col-prayer; font-size: Type.overline * 1rem; width: 242px; }
+        DeskOverline { text: DTr.col-time; font-size: Type.overline * 1rem; width: 184px; }
+        DeskOverline { text: DTr.col-status; font-size: Type.overline * 1rem; horizontal-stretch: 1; }
+    }
+    VerticalLayout {
+        spacing: 2px;
+        for r in Desk.rows: row := Rectangle {
+            property <bool> current: r.badge == RowBadge.active || r.badge == RowBadge.next;
+            height: Size.desk-row;
+            border-radius: Radius.small;
+            background: self.current ? Theme.tonal : transparent;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                Text {
+                    width: root.columns ? 242px : 236px;
+                    text: r.name;
+                    font-size: Type.body * 1rem;
+                    font-weight: row.current ? Type.semibold : Type.medium;
+                    color: Theme.foreground;
+                    vertical-alignment: center;
+                }
+                if root.columns: Text {
+                    width: 172px;
+                    text: r.time;
+                    font-size: Type.body * 1rem;
+                    font-weight: row.current ? Type.semibold : Type.medium;
+                    color: Theme.foreground;
+                    vertical-alignment: center;
+                }
+                if root.columns: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        alignment: start;
+                        Badge {
+                            width: min(Size.badge-width, self.preferred-width);
+                            text: r.status;
+                            strong: r.badge == RowBadge.active;
+                        }
+                    }
+                }
+                if !root.columns: Text {
+                    text: r.status;
+                    font-size: Type.caption * 1rem;
+                    color: Theme.muted-foreground;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                if !root.columns: Text {
+                    text: r.time;
+                    font-size: Type.body * 1rem;
+                    font-weight: Type.semibold;
+                    color: Theme.foreground;
+                    vertical-alignment: center;
+                    horizontal-alignment: right;
+                }
+            }
+        }
+    }
+    Rectangle { height: 16px; }
+    if root.columns: Rectangle { height: Size.hairline; background: Theme.divider; }
+    if root.columns: Rectangle { height: 11px; }
+    HorizontalLayout {
+        Text { text: Desk.sunrise-line; font-size: Type.tiny * 1rem; color: Theme.muted-foreground; horizontal-stretch: 1; }
+        if root.columns: Text { text: Desk.all-times-in; font-size: Type.tiny * 1rem; color: Theme.muted-foreground; }
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    height: Size.chip-row;
+    border-radius: 10px;
+    background: Theme.tonal;
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        Text { text: root.text; font-size: Type.caption * 1rem; font-weight: Type.medium; color: Theme.primary; vertical-alignment: center; }
+    }
+}
+
+// Figma "Lock details" (white, while locked).
+component FocusPanel inherits Panel {
+    spacing: 0px;
+    HorizontalLayout {
+        spacing: 12px;
+        Glyph { source: @image-url("../../ui/slint/icons/lock.svg"); colorize: Theme.primary; y: 3px; }
+        Text { text: DTr.focus-title; font-size: Type.d-card-title * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; horizontal-stretch: 1; }
+    }
+    Rectangle { height: 12px; }
+    Text { text: DTr.focus-body; font-size: Type.small * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+    Rectangle { height: 20px; }
+    Rectangle { height: Size.hairline; background: Theme.divider; }
+    Rectangle { height: 20px; }
+    Text { text: DTr.reachable-title; font-size: Type.body * 1rem; font-weight: Type.semibold; color: Theme.foreground; }
+    Rectangle { height: 8px; }
+    Text { text: DTr.reachable-short; font-size: Type.caption * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+    Rectangle { height: 16px; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Chip { text: DTr.whatsapp; }
+        Chip { text: DTr.chip-phone; }
+        Chip { text: DTr.chip-contacts; }
+    }
+    Rectangle { height: 26px; }
+    DeskButton {
+        height: 42px;
+        kind: DeskButtonKind.outline;
+        text: DTr.manage-rules;
+        clicked => { Desk.manage-rules(); }
+    }
+    Rectangle { height: 24px; }
+    Rectangle {
+        border-radius: Radius.small;
+        background: Theme.tonal;
+        HorizontalLayout {
+            padding: 14px;
+            spacing: 12px;
+            Glyph { size: 18px; source: @image-url("../../ui/slint/icons/clock.svg"); colorize: Theme.muted-foreground; }
+            Text { text: DTr.offline-saved; font-size: Type.tiny * 1rem; font-weight: Type.medium; color: Theme.muted-foreground; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+        }
+    }
+}
+
+// Figma "Next prayer offline" (hero, free).
+component NextPanel inherits Panel {
+    fill: Theme.hero;
+    spacing: 0px;
+    DeskOverline { text: DTr.next-overline; color: Theme.on-hero-muted; }
+    Rectangle { height: 22px; }
+    HorizontalLayout {
+        Text { text: Desk.next-name; font-size: Type.d-hero-name * 1rem; font-weight: Type.semibold; color: Theme.on-hero; horizontal-stretch: 1; }
+        Text { text: Desk.next-time; font-size: Type.d-hero-name * 1rem; font-weight: Type.semibold; color: Theme.on-hero; }
+    }
+    Rectangle { height: 12px; }
+    // Wrapped: the countdown's fixed width must not cap the panel's width.
+    if Desk.countdown-s >= 0: HorizontalLayout {
+        alignment: start;
+        Countdown {
+            seconds: Desk.countdown-s;
+            size: Type.d-hero-countdown * 1rem;
+            ink: Theme.on-hero;
+            weight: Type.semibold;
+            a11y: Desk.lock-line;
+        }
+    }
+    Rectangle { height: 16px; }
+    Text { text: Desk.lock-line; font-size: Type.body * 1rem; color: Theme.on-hero-muted; wrap: word-wrap; }
+}
+
+// Figma "Offline guardian" (white, free).
+component GuardPanel inherits Panel {
+    spacing: 0px;
+    Text { text: "✓ " + DTr.guard-on; font-size: Type.d-section * 1rem; font-weight: Type.semibold; color: Theme.primary; wrap: word-wrap; }
+    Rectangle { height: 40px; }
+    Text { text: DTr.guard-card-body; font-size: Type.body-lg * 1rem; line-height-factor: Type.lh-desk; color: Theme.muted-foreground; wrap: word-wrap; }
+    Rectangle { vertical-stretch: 1; min-height: 24px; }
+    Text { text: Desk.place; font-size: Type.small * 1rem; font-weight: Type.medium; color: Theme.primary; }
+}
+
+// Figma "Offline explanation" (tonal, free).
+component StayPanel inherits Panel {
+    fill: Theme.tonal;
+    spacing: 0px;
+    Text { text: DTr.stay-title; font-size: Type.d-banner * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+    Rectangle { height: 28px; }
+    Text { text: DTr.stay-body; font-size: Type.body-lg * 1rem; line-height-factor: Type.lh-desk; color: Theme.muted-foreground; wrap: word-wrap; }
+    Rectangle { height: 36px; }
+    Text { text: DTr.stay-note; font-size: Type.body * 1rem; line-height-factor: Type.lh-desk; color: Theme.muted-foreground; wrap: word-wrap; }
+}
+
+// Figma 15 "Guardian stopped alert" (warning container, full width).
+component GuardOffBanner inherits Rectangle {
+    in property <bool> wide;
+    border-radius: Radius.panel;
+    background: Theme.warning-container;
+    HorizontalLayout {
+        padding: 28px;
+        spacing: Space.s5;
+        VerticalLayout {
+            spacing: 10px;
+            horizontal-stretch: 1;
+            Text { text: DTr.guard-off-title; font-size: Type.d-banner * 1rem; font-weight: Type.semibold; color: Theme.warning; wrap: word-wrap; }
+            Text { text: DTr.guard-off-body; font-size: Type.body-lg * 1rem; color: Theme.warning; wrap: word-wrap; }
+            Text { text: DTr.guard-off-note; font-size: Type.small * 1rem; font-weight: Type.medium; color: Theme.warning; wrap: word-wrap; }
+        }
+        if root.wide: VerticalLayout {
+            alignment: center;
+            DeskButton { width: 302px; large: true; text: DTr.guard-restart; clicked => { Desk.restart-guard(); } }
+        }
+    }
+}
+
+// Figma 15 "Available prayer schedule".
+component AvailablePanel inherits Panel {
+    spacing: 0px;
+    DeskOverline { text: Desk.place-overline; }
+    Rectangle { height: 34px; }
+    Text { text: Desk.next-name + " · " + Desk.next-time; font-size: Type.d-title * 1rem; font-weight: Type.semibold; color: Theme.foreground; }
+    Rectangle { height: 20px; }
+    if Desk.countdown-s >= 0: HorizontalLayout {
+        alignment: start;
+        Countdown {
+            seconds: Desk.countdown-s;
+            size: Type.d-countdown-xl * 1rem;
+            ink: Theme.primary;
+            weight: Type.semibold;
+            a11y: DTr.until-prayer;
+        }
+    }
+    Rectangle { height: 8px; }
+    Text { text: DTr.until-prayer; font-size: Type.body-lg * 1rem; color: Theme.muted-foreground; }
+    Rectangle { height: 40px; }
+    Rectangle {
+        border-radius: Radius.chip-lg;
+        background: Theme.tonal;
+        VerticalLayout {
+            padding: 24px;
+            padding-top: 18px;
+            spacing: 14px;
+            Text { text: DTr.perms-incomplete; font-size: Type.d-card-title * 1rem; font-weight: Type.semibold; color: Theme.foreground; }
+            Text { text: DTr.guard-needed; font-size: Type.body * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+        }
+    }
+    Rectangle { height: 40px; }
+    Text { text: DTr.guard-off-schedule; font-size: Type.small * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+}
+
+// Figma 15 "Guardian recovery steps" (desktop: restart the guard, start at login).
+component RecoveryPanel inherits Panel {
+    fill: Theme.tonal;
+    spacing: 0px;
+    Text { text: DTr.keep-running; font-size: Type.title-lg * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+    Rectangle { height: 40px; }
+    Text { text: DTr.check-guard; font-size: Type.title-sm * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+    Rectangle { height: 12px; }
+    Text { text: DTr.check-guard-body; font-size: Type.body * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+    Rectangle { height: 24px; }
+    DeskButton { large: true; text: DTr.guard-restart; clicked => { Desk.restart-guard(); } }
+    Rectangle { height: 40px; }
+    Text { text: DTr.login-step; font-size: Type.title-sm * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+    Rectangle { height: 12px; }
+    Text { text: DTr.login-step-body; font-size: Type.body * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+    Rectangle { height: 24px; }
+    DeskButton { large: true; kind: DeskButtonKind.tonal; text: DTr.login-button; clicked => { Desk.login-steps(); } }
+}
+
+// Home body for the current `Desk.mode`; `two-col` from the body width.
+export component HomeBody inherits VerticalLayout {
+    in property <bool> two-col;
+    spacing: Space.s5;
+    if Desk.mode == HomeMode.locked && root.two-col: HorizontalLayout {
+        spacing: Space.s5;
+        ReminderPanel { horizontal-stretch: 1; }
+        PrepPanel { width: Size.panel-right; }
+    }
+    if Desk.mode == HomeMode.locked && root.two-col: HorizontalLayout {
+        spacing: Space.s5;
+        SchedulePanel { horizontal-stretch: 1; }
+        FocusPanel { width: Size.panel-right; }
+    }
+    if Desk.mode == HomeMode.locked && !root.two-col: VerticalLayout {
+        spacing: Space.s5;
+        ReminderPanel { }
+        PrepPanel { }
+        SchedulePanel { }
+        FocusPanel { }
+    }
+    if Desk.mode == HomeMode.free && Desk.offline: Panel {
+        fill: Theme.tonal;
+        spacing: 8px;
+        pad: 18px;
+        pad-x: 28px;
+        Text { text: DTr.offline-title; font-size: Type.d-section * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+        Text { text: DTr.offline-body; font-size: Type.small * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+    }
+    if Desk.mode == HomeMode.free && root.two-col: HorizontalLayout {
+        spacing: Space.s5;
+        NextPanel { horizontal-stretch: 1; }
+        GuardPanel { width: Size.panel-right; }
+    }
+    if Desk.mode == HomeMode.free && root.two-col: HorizontalLayout {
+        spacing: Space.s5;
+        SchedulePanel { horizontal-stretch: 1; columns: false; }
+        StayPanel { width: Size.panel-right; }
+    }
+    if Desk.mode == HomeMode.free && !root.two-col: VerticalLayout {
+        spacing: Space.s5;
+        NextPanel { }
+        GuardPanel { }
+        SchedulePanel { columns: false; }
+        StayPanel { }
+    }
+    if Desk.mode == HomeMode.guard-off: GuardOffBanner { wide: root.two-col; }
+    if Desk.mode == HomeMode.guard-off && root.two-col: HorizontalLayout {
+        spacing: Space.s5;
+        AvailablePanel { horizontal-stretch: 1; }
+        RecoveryPanel { width: Size.panel-right; }
+    }
+    if Desk.mode == HomeMode.guard-off && !root.two-col: VerticalLayout {
+        spacing: Space.s5;
+        AvailablePanel { }
+        RecoveryPanel { }
+    }
+    if Desk.mode == HomeMode.loading: Panel {
+        Text { text: DTr.loading; font-size: Type.body * 1rem; color: Theme.muted-foreground; }
+    }
+}

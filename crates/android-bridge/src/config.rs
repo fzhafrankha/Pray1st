@@ -10,7 +10,13 @@ pub struct AndroidConfig {
     pub location: LocationTuning,
     pub guard: GuardConfig,
     pub notification: NotificationConfig,
+    pub media: MediaConfig,
     pub debug: DebugConfig,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct MediaConfig {
+    pub refocus_min_secs: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -123,6 +129,11 @@ impl AndroidConfig {
                 "notification.progress_refresh_secs harus > 0".into(),
             ));
         }
+        if c.media.refocus_min_secs <= 0 {
+            return Err(ConfigError::Invalid(
+                "media.refocus_min_secs harus > 0".into(),
+            ));
+        }
         if c.debug.jump_margin_secs <= 0 {
             return Err(ConfigError::Invalid(
                 "debug.jump_margin_secs harus > 0".into(),
@@ -161,6 +172,7 @@ mod tests {
             ("gps_timeout_secs = 90", "gps_timeout_secs = 0"),
             ("gps_one_shot_secs = 30", "gps_one_shot_secs = 0"),
             ("progress_refresh_secs = 60", "progress_refresh_secs = 0"),
+            ("refocus_min_secs = 2", "refocus_min_secs = 0"),
         ] {
             let bad = include_str!("../config/android.toml").replace(from, to);
             assert!(AndroidConfig::from_toml_str(&bad).is_err(), "{from}");

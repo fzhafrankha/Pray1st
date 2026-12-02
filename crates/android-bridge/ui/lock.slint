@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
-import { Tr } from "tr.slint";
-import { Theme, Space, Size, Type } from "theme.slint";
-import { AppHeader, Button, ButtonKind, Card, CheckRow, Countdown, Notice, NoticeTone } from "components.slint";
+import { Tr } from "@pray1st/tr.slint";
+import { Theme, Space, Size, Type } from "@pray1st/theme.slint";
+import { AppHeader, Button, ButtonKind, Card, CheckRow, Countdown, Notice, NoticeTone } from "@pray1st/components.slint";
 
 // What the lock screen says about the last photo (view::NoticeKind).
 export enum LockNotice { none, info, error, timeout }
@@ -54,7 +54,7 @@ export component LockScreen inherits Rectangle {
                     HorizontalLayout {
                         alignment: root.problem ? start : center;
                         Image {
-                            source: root.problem ? @image-url("icons/camera.svg") : @image-url("icons/lock.svg");
+                            source: root.problem ? @image-url("../../ui/slint/icons/camera.svg") : @image-url("../../ui/slint/icons/lock.svg");
                             width: Size.icon-focus;
                             height: Size.icon-focus;
                             colorize: Theme.lock-muted;
@@ -112,7 +112,7 @@ export component LockScreen inherits Rectangle {
                     on-lock: true;
                     tone: NoticeTone.error;
                     has-icon: true;
-                    icon: @image-url("icons/alert.svg");
+                    icon: @image-url("../../ui/slint/icons/alert.svg");
                     title: root.notice-title;
                     text: root.notice-text;
                     hint: root.notice-hint;
@@ -121,7 +121,7 @@ export component LockScreen inherits Rectangle {
                     on-lock: true;
                     tone: NoticeTone.warning;
                     has-icon: true;
-                    icon: @image-url("icons/clock-lg.svg");
+                    icon: @image-url("../../ui/slint/icons/clock-lg.svg");
                     title: root.notice-title;
                     text: root.notice-text;
                     hint: root.notice-hint;

@@ -540,3 +540,31 @@ fn prayer_started_before_first_install_never_locks() {
             .unwrap()
     );
 }
+
+#[test]
+fn kabkota_search_and_lookup() {
+    let r = pray1st_core::kabkota_search("jakarta", 8);
+    assert_eq!(r[0].lokasi, "KOTA JAKARTA");
+    assert!(r.len() <= 8);
+    assert!(
+        pray1st_core::kabkota_search("JAKARTA", 8)
+            .iter()
+            .any(|k| k.id == "1301")
+    );
+    assert_eq!(
+        pray1st_core::kabkota_by_id("1301").unwrap().lokasi,
+        "KOTA JAKARTA"
+    );
+    assert!(pray1st_core::kabkota_search("zzzz", 8).is_empty());
+    assert!(pray1st_core::kabkota_search("  ", 8).is_empty());
+    // Prefix matches (ignoring KOTA/KAB.) first, then by name; the limit holds.
+    let b: Vec<String> = pray1st_core::kabkota_search("bandung", 8)
+        .into_iter()
+        .map(|k| k.lokasi)
+        .collect();
+    assert_eq!(
+        b[..3],
+        ["KAB. BANDUNG", "KOTA BANDUNG", "KAB. BANDUNG BARAT"]
+    );
+    assert_eq!(pray1st_core::kabkota_search("a", 3).len(), 3);
+}

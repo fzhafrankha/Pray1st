@@ -1,0 +1,442 @@
+// Desktop Settings (Figma 23:371), App rules (23:412) and Uzur mode (23:453). Every change is
+// saved at once (no "Simpan pengaturan" button); during a lock the controls are disabled and
+// the core refuses changes anyway. Data in `SetData`, `RulesData`, `UzurData`; labels in DTr.
+import { Theme, Space, Radius, Size, Type } from "@pray1st/theme.slint";
+import { Switch } from "@pray1st/components.slint";
+import { DTr, Panel, DeskOverline, DeskButton, DeskButtonKind } from "shell.slint";
+
+export struct LeadRow { name: string, value: string }
+export struct RuleRow { id: string, label: string, note: string, on: bool, fixed: string }
+export struct TimeRow { name: string, time: string, current: bool }
+
+export global SetData {
+    in property <[LeadRow]> leads;
+    // A lock is on: lead minutes and rules cannot change.
+    in property <bool> locked;
+    // "Atur tiap sholat · Maksimal 120 menit".
+    in property <string> lead-help;
+    // The last refusal or failure, else "".
+    in property <string> message;
+    in property <[string]> languages;
+    in property <int> language;
+    in property <bool> perms-ok;
+    in property <string> perms-title;
+    callback step(int, int);
+    callback choose-language(int);
+    callback rules();
+    callback uzur();
+    callback perms();
+}
+
+export global RulesData {
+    in property <[RuleRow]> rows;
+    // The installed apps are still being read.
+    in property <bool> loading;
+    in property <string> policy-locked;
+    in property <string> policy-free;
+    callback toggle(string, bool);
+    callback search(string);
+}
+
+export global UzurData {
+    in property <bool> on;
+    // Turning it on is refused while locked (turning it off never is).
+    in property <bool> can-toggle;
+    in property <string> place;
+    in property <[TimeRow]> times;
+    callback set(bool);
+}
+
+// Figma "Minute stepper": white box with − value +.
+component MinuteStepper inherits Rectangle {
+    in property <string> value;
+    in property <string> label;
+    in property <bool> enabled;
+    callback step(int);
+    width: 204px;
+    height: 42px;
+    border-radius: 10px;
+    background: root.enabled ? Theme.surface : Theme.disabled-background;
+    border-width: Size.hairline;
+    border-color: Theme.progress-track;
+    accessible-role: AccessibleRole.spinbox;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-enabled: root.enabled;
+    accessible-action-increment => { if (root.enabled) { root.step(1); } }
+    accessible-action-decrement => { if (root.enabled) { root.step(-1); } }
+    HorizontalLayout {
+        alignment: space-between;
+        for d in [-1, 1]: Rectangle {
+            width: 50px;
+            Text {
+                text: d < 0 ? "−" : "+";
+                font-size: 18px;
+                font-weight: Type.medium;
+                color: root.enabled ? Theme.primary : Theme.disabled-foreground;
+                accessible-role: AccessibleRole.none;
+            }
+            TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                clicked => { root.step(d); }
+            }
+        }
+    }
+    Text {
+        text: root.value;
+        font-size: Type.small * 1rem;
+        font-weight: Type.semibold;
+        color: root.enabled ? Theme.foreground : Theme.disabled-foreground;
+        accessible-role: AccessibleRole.none;
+    }
+}
+
+component Title inherits Text {
+    font-weight: Type.semibold;
+    color: Theme.foreground;
+    wrap: word-wrap;
+}
+
+component Body inherits Text {
+    font-size: Type.body * 1rem;
+    color: Theme.muted-foreground;
+    wrap: word-wrap;
+}
+
+component Message inherits Text {
+    font-size: Type.small * 1rem;
+    font-weight: Type.medium;
+    color: Theme.error;
+    wrap: word-wrap;
+}
+
+component LeadPanel inherits Panel {
+    spacing: 0px;
+    Title { text: DTr.lead-header; font-size: 23px; }
+    Rectangle { height: 14px; }
+    Body { text: SetData.lead-help; }
+    Rectangle { height: 26px; }
+    VerticalLayout {
+        spacing: 12px;
+        for r[i] in SetData.leads: Rectangle {
+            height: 56px;
+            border-radius: Radius.small;
+            background: Math.mod(i, 2) == 0 ? Theme.tonal : transparent;
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 16px;
+                alignment: space-between;
+                Text { text: r.name; font-size: Type.body-lg * 1rem; font-weight: Type.medium; color: Theme.foreground; vertical-alignment: center; }
+                VerticalLayout {
+                    alignment: center;
+                    MinuteStepper {
+                        value: r.value;
+                        label: r.name;
+                        enabled: !SetData.locked;
+                        step(d) => { SetData.step(i, d); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component OutsideLockPanel inherits Panel {
+    fill: Theme.tonal;
+    spacing: 0px;
+    Title { text: DTr.outside-lock; font-size: Type.d-section * 1rem; }
+    Rectangle { height: 16px; }
+    Body { text: DTr.settings-locked; }
+    if SetData.message != "": Rectangle { height: 16px; }
+    if SetData.message != "": Message { text: SetData.message; }
+}
+
+component LanguagePanel inherits Panel {
+    spacing: 0px;
+    Title { text: DTr.language-header; font-size: Type.d-section * 1rem; }
+    Rectangle { height: 20px; }
+    HorizontalLayout {
+        spacing: 12px;
+        for l[i] in SetData.languages: DeskButton {
+            horizontal-stretch: 1;
+            text: l;
+            kind: SetData.language == i ? DeskButtonKind.primary : DeskButtonKind.outline;
+            clicked => { SetData.choose-language(i); }
+        }
+    }
+}
+
+// Right column card: title, one line, one tonal action (frame 11).
+component LinkPanel inherits Panel {
+    in property <string> title;
+    in property <string> body;
+    in property <string> action;
+    callback clicked();
+    spacing: 0px;
+    Title { text: root.title; font-size: 19px; }
+    Rectangle { height: 22px; }
+    Body { text: root.body; }
+    Rectangle { height: 40px; }
+    DeskButton { large: true; kind: DeskButtonKind.tonal; text: root.action; clicked => { root.clicked(); } }
+}
+
+component Links inherits VerticalLayout {
+    spacing: Space.s5;
+    LinkPanel { title: DTr.app-rules; body: DTr.app-rules-help; action: DTr.manage-apps; clicked => { SetData.rules(); } }
+    LinkPanel { title: DTr.uzur-mode; body: DTr.uzur-help; action: DTr.open-uzur; clicked => { SetData.uzur(); } }
+    LinkPanel { title: SetData.perms-title; body: DTr.perms-manage; action: DTr.manage-perms; clicked => { SetData.perms(); } }
+}
+
+export component SettingsBody inherits VerticalLayout {
+    in property <bool> two-col;
+    if root.two-col: HorizontalLayout {
+        spacing: Space.s5;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Space.s5;
+            alignment: start;
+            LeadPanel { }
+            OutsideLockPanel { }
+            LanguagePanel { }
+        }
+        Links { width: Size.panel-right; alignment: start; }
+    }
+    if !root.two-col: VerticalLayout {
+        spacing: Space.s5;
+        LeadPanel { }
+        OutsideLockPanel { }
+        LanguagePanel { }
+        Links { }
+    }
+}
+
+// --- App rules (frame 12) ---
+
+component SearchApps inherits Rectangle {
+    height: Size.desk-button-lg;
+    border-radius: Radius.small;
+    background: Theme.tonal;
+    border-width: input.has-focus ? Size.focus-ring : 0px;
+    border-color: Theme.primary;
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        input := TextInput {
+            vertical-alignment: center;
+            font-size: Type.body * 1rem;
+            color: Theme.foreground;
+            single-line: true;
+            accessible-role: AccessibleRole.text-input;
+            accessible-label: DTr.search-apps;
+            edited => { RulesData.search(self.text); }
+        }
+    }
+    Text {
+        x: 18px;
+        height: parent.height;
+        text: DTr.search-apps;
+        visible: input.text == "";
+        font-size: Type.body * 1rem;
+        color: Theme.muted-foreground;
+        vertical-alignment: center;
+        accessible-role: AccessibleRole.none;
+    }
+}
+
+component RulesPanel inherits Panel {
+    spacing: 0px;
+    Title { text: DTr.rules-headline; font-size: 19px; }
+    Rectangle { height: 10px; }
+    Body { text: DTr.rules-free; }
+    Rectangle { height: 22px; }
+    SearchApps { }
+    Rectangle { height: 22px; }
+    if SetData.message != "": Message { text: SetData.message; }
+    if RulesData.loading: Body { text: DTr.loading; }
+    if !RulesData.loading && RulesData.rows.length == 0: Body { text: DTr.no-app-match; }
+    for r[i] in RulesData.rows: VerticalLayout {
+        if i > 0: Rectangle { height: Size.hairline; background: Theme.divider; }
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: Space.s3;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text { text: r.label; font-size: Type.title-sm * 1rem; font-weight: Type.semibold; color: Theme.foreground; overflow: elide; }
+                Text { text: r.note; font-size: Type.caption * 1rem; color: Theme.muted-foreground; }
+            }
+            if r.fixed != "": Text {
+                text: r.fixed;
+                font-size: Type.caption * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.primary;
+                vertical-alignment: center;
+            }
+            if r.fixed == "": Text {
+                text: r.on ? DTr.on : DTr.off;
+                font-size: Type.caption * 1rem;
+                font-weight: Type.medium;
+                color: r.on ? Theme.primary : Theme.muted-foreground;
+                vertical-alignment: center;
+            }
+            if r.fixed == "": Switch {
+                checked: r.on;
+                enabled: !SetData.locked;
+                label: r.label;
+                toggled(on) => { RulesData.toggle(r.id, on); }
+            }
+        }
+    }
+    Rectangle { height: 22px; }
+    Text { text: DTr.rules-saved; font-size: Type.caption * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+}
+
+component SystemPanel inherits Panel {
+    fill: Theme.tonal;
+    spacing: 0px;
+    Title { text: DTr.system-title; font-size: 26px; }
+    Rectangle { height: 26px; }
+    Body { text: DTr.system-body; font-size: Type.body-lg * 1rem; }
+    Rectangle { height: 30px; }
+    Text { text: DTr.system-reach; font-size: Type.body * 1rem; font-weight: Type.medium; color: Theme.primary; wrap: word-wrap; }
+}
+
+component PolicyPanel inherits Panel {
+    spacing: 0px;
+    Title { text: DTr.policy-title; font-size: Type.headline * 1rem; }
+    Rectangle { height: 26px; }
+    Body {
+        text: RulesData.policy-locked + (RulesData.policy-locked != "" && RulesData.policy-free != "" ? " " : "") + RulesData.policy-free;
+        font-size: Type.body-lg * 1rem;
+    }
+    Rectangle { height: 26px; }
+    Body { text: DTr.policy-settings; }
+    Rectangle { height: 26px; }
+    Text { text: DTr.policy-outside; font-size: Type.small * 1rem; font-weight: Type.medium; color: Theme.primary; wrap: word-wrap; }
+}
+
+export component RulesBody inherits VerticalLayout {
+    in property <bool> two-col;
+    if root.two-col: HorizontalLayout {
+        spacing: Space.s5;
+        RulesPanel { horizontal-stretch: 1; }
+        VerticalLayout {
+            width: 364px;
+            spacing: Space.s5;
+            alignment: start;
+            SystemPanel { }
+            PolicyPanel { }
+        }
+    }
+    if !root.two-col: VerticalLayout {
+        spacing: Space.s5;
+        RulesPanel { }
+        SystemPanel { }
+        PolicyPanel { }
+    }
+}
+
+// --- Uzur mode (frame 13) ---
+
+component UzurPanel inherits Panel {
+    fill: Theme.tonal;
+    pad: 32px;
+    spacing: 0px;
+    HorizontalLayout {
+        DeskOverline { text: UzurData.on ? DTr.uzur-on-overline : DTr.uzur-off-overline; font-size: Type.caption * 1rem; color: Theme.primary; vertical-alignment: center; horizontal-stretch: 1; }
+        Switch {
+            checked: UzurData.on;
+            enabled: UzurData.can-toggle;
+            label: DTr.uzur-mode;
+            toggled(on) => { UzurData.set(on); }
+        }
+    }
+    Rectangle { height: 36px; }
+    Title { text: DTr.uzur-on-title; font-size: 36px; }
+    Rectangle { height: 26px; }
+    Text { text: UzurData.on ? DTr.uzur-on-body : DTr.uzur-help; font-size: Type.title * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+    Rectangle { height: 48px; }
+    if SetData.message != "": Message { text: SetData.message; }
+    if SetData.message != "": Rectangle { height: 16px; }
+    DeskButton {
+        large: true;
+        kind: UzurData.can-toggle ? DeskButtonKind.primary : DeskButtonKind.disabled;
+        text: UzurData.on ? DTr.uzur-off : DTr.uzur-on;
+        clicked => { UzurData.set(!UzurData.on); }
+    }
+}
+
+component ChangesPanel inherits Panel {
+    spacing: 0px;
+    Title { text: DTr.uzur-changes-title; font-size: Type.headline * 1rem; }
+    Rectangle { height: 26px; }
+    VerticalLayout {
+        spacing: 20px;
+        for t in [DTr.uzur-change-1, DTr.uzur-change-2, DTr.uzur-change-3]: Text {
+            text: "✓  " + t;
+            font-size: Type.body-lg * 1rem;
+            font-weight: Type.medium;
+            color: Theme.primary;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component TimesPanel inherits Panel {
+    spacing: 0px;
+    Title { text: DTr.schedule-runs; font-size: Type.headline * 1rem; }
+    Rectangle { height: 14px; }
+    Text { text: UzurData.place; font-size: Type.small * 1rem; color: Theme.muted-foreground; }
+    Rectangle { height: 22px; }
+    VerticalLayout {
+        spacing: 8px;
+        for t in UzurData.times: Rectangle {
+            height: Size.desk-row;
+            border-radius: Radius.small;
+            background: t.current ? Theme.tonal : transparent;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                Text { text: t.name; font-size: Type.body * 1rem; font-weight: Type.medium; color: Theme.foreground; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: t.time; font-size: Type.body * 1rem; font-weight: Type.semibold; color: Theme.primary; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+component BeforePanel inherits Panel {
+    fill: Theme.warning-container;
+    spacing: 0px;
+    Title { text: DTr.before-title; font-size: Type.d-section * 1rem; color: Theme.warning; }
+    Rectangle { height: 22px; }
+    Text { text: DTr.uzur-changes-note; font-size: Type.body * 1rem; color: Theme.warning; wrap: word-wrap; }
+    Rectangle { height: 26px; }
+    Text { text: DTr.uzur-off-note; font-size: Type.small * 1rem; font-weight: Type.medium; color: Theme.warning; wrap: word-wrap; }
+}
+
+export component UzurBody inherits VerticalLayout {
+    in property <bool> two-col;
+    if root.two-col: VerticalLayout {
+        spacing: Space.s5;
+        HorizontalLayout {
+            spacing: Space.s5;
+            UzurPanel { horizontal-stretch: 1; }
+            TimesPanel { width: Size.panel-right; }
+        }
+        HorizontalLayout {
+            spacing: Space.s5;
+            ChangesPanel { horizontal-stretch: 1; }
+            BeforePanel { width: Size.panel-right; }
+        }
+    }
+    if !root.two-col: VerticalLayout {
+        spacing: Space.s5;
+        UzurPanel { }
+        TimesPanel { }
+        ChangesPanel { }
+        BeforePanel { }
+    }
+}

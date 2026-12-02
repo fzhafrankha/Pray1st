@@ -1,6 +1,6 @@
-import { Tr } from "tr.slint";
-import { Theme, Space, Radius, Size, Type } from "theme.slint";
-import { AppHeader, Button, ButtonKind, Card, Countdown, NavCard, Notice, NoticeTone, Overline, Page, Para } from "components.slint";
+import { Tr } from "@pray1st/tr.slint";
+import { Theme, Space, Radius, Size, Type } from "@pray1st/theme.slint";
+import { AppHeader, Button, ButtonKind, Card, Countdown, NavCard, Notice, NoticeTone, Overline, Page, Para } from "@pray1st/components.slint";
 
 export enum HomeState { no-location, loading, ready }
 export enum Phase { free, soon, locked, uzur, no-lock }
@@ -106,7 +106,7 @@ export component HomeScreen inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 Image {
-                    source: @image-url("icons/pin-lg.svg");
+                    source: @image-url("../../ui/slint/icons/pin-lg.svg");
                     width: Size.icon-pin-lg;
                     height: Size.icon-pin-lg;
                     colorize: Theme.on-tonal;
@@ -156,7 +156,7 @@ export component HomeScreen inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 Image {
-                    source: @image-url("icons/pin.svg");
+                    source: @image-url("../../ui/slint/icons/pin.svg");
                     width: Size.icon-md;
                     height: Size.icon-md;
                     colorize: Theme.primary;

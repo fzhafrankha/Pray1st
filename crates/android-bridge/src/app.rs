@@ -13,7 +13,8 @@ use crate::config::AndroidConfig;
 use crate::i18n::{K, Loc, device_loc};
 use crate::proof::{self, ProofOutcome};
 use crate::view::{
-    NotificationView, countdown_format, countdown_wakes, next_wake, notification_view, prayer_name,
+    NotificationView, countdown_format, countdown_wakes, media_hold, next_wake, notification_view,
+    prayer_name,
 };
 
 pub static APP: OnceLock<App> = OnceLock::new();
@@ -317,6 +318,8 @@ impl App {
                     next_wake,
                     refresh_in,
                     countdown_format: to.map_or("%s", |t| countdown_format(t - now)),
+                    media_hold: media_hold(&s.phase, now),
+                    refocus_min: Duration::seconds(self.cfg.media.refocus_min_secs),
                 }
             }
             Err(e) => {
@@ -376,6 +379,10 @@ pub struct ServiceState {
     pub refresh_in: Option<Duration>,
     /// The chronometer format (`countdown_format`): "00:%s", "0%s" or "%s".
     pub countdown_format: &'static str,
+    /// Hold the audio focus so other apps' media stay paused (`view::media_hold`).
+    pub media_hold: bool,
+    /// The focus is asked for again at most this often while held.
+    pub refocus_min: Duration,
 }
 
 impl ServiceState {
@@ -390,6 +397,9 @@ impl ServiceState {
             next_wake,
             refresh_in: None,
             countdown_format: "%s",
+            // shortcut: no data, no hold (a store error does not keep media paused).
+            media_hold: false,
+            refocus_min: Duration::zero(),
         }
     }
 
@@ -397,8 +407,9 @@ impl ServiceState {
     /// none), nextWakeMs, action ("" = none), name, prayerAt, countdownLabel, lockLine,
     /// progressPermille (-1 = none), progressStart, progressEnd, body, proof ("1" = the action
     /// takes the photo proof, else it opens the app), refreshInMs (-1 = none), countdownFormat,
-    /// link ("1" = the collapsed view shows the action as a link)]`.
-    pub fn lines(self) -> [String; 17] {
+    /// link ("1" = the collapsed view shows the action as a link), mediaHold ("1" = hold the
+    /// audio focus), refocusMinMs]`.
+    pub fn lines(self) -> [String; 19] {
         let ms = |t: DateTime<Utc>| t.timestamp_millis().to_string();
         let v = self.view;
         [
@@ -420,6 +431,8 @@ impl ServiceState {
                 .map_or("-1".into(), |d| d.num_milliseconds().to_string()),
             self.countdown_format.into(),
             if v.link { "1" } else { "" }.into(),
+            if self.media_hold { "1" } else { "" }.into(),
+            self.refocus_min.num_milliseconds().to_string(),
         ]
     }
 }
@@ -436,7 +449,9 @@ pub fn lock_decision(r: Option<Result<bool, StoreError>>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testsupport::{jakarta_app, temp_dir};
+    use crate::history::load_history;
+    use crate::i18n::Loc;
+    use crate::testsupport::{MQ_URL, MYQURAN, jakarta_app, temp_dir};
     use pray1st_core::testutil::{FakeHttp, wib};
 
     #[test]
@@ -651,9 +666,14 @@ mod tests {
                 "",
                 "60000",
                 "00:%s",
-                ""
+                "",
+                "",
+                "2000"
             ]
         );
+        // From the prayer time the media hold is on until the photo proof.
+        let l = a.service_tick(wib(1, 11, 50), true).lines();
+        assert_eq!((l[17].as_str(), l[18].as_str()), ("1", "2000"));
         // 1 h 5 min before the lock: "01:05:00", and a wake when it turns "59:59".
         let st = a.service_tick(wib(1, 10, 30), true);
         assert_eq!(st.countdown_format, "0%s");
@@ -665,6 +685,7 @@ mod tests {
             (none[9].as_str(), none[13].as_str(), none[14].as_str()),
             ("-1", "", "-1")
         );
+        assert_eq!(none[17], "");
         let none = ServiceState::fallback(wib(1, 12, 0), Loc::EN).lines();
         assert_eq!(none[..3], ["Pray1st", "", "-1"]);
     }
@@ -678,5 +699,34 @@ mod tests {
         assert!(a.refresh_if_due(t + Duration::minutes(60)));
         // Clock set back (TIME_SET / debug reset): refresh rather than wait an extra hour.
         assert!(a.refresh_if_due(t));
+    }
+
+    #[test]
+    fn load_history_mid_day_start_and_no_history() {
+        let dir = temp_dir("history-load");
+        let a = App::new(
+            &dir,
+            "phone",
+            Box::new(FakeHttp::with(MQ_URL, MYQURAN)),
+            wib(1, 0, 0),
+        )
+        .unwrap();
+        // Region but no location fix yet: no history.
+        assert!(
+            load_history(&mut a.engine(), wib(1, 9, 0), 3, &dir, Loc::ID)
+                .unwrap()
+                .is_empty()
+        );
+        a.engine()
+            .set_location(-6.2088, 106.8456, wib(1, 12, 0))
+            .unwrap();
+        let rows = load_history(&mut a.engine(), wib(1, 12, 5), 3, &dir, Loc::ID).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].date, "Selasa, 1 Desember 2026");
+        let st: Vec<_> = rows[0].cells.iter().map(|c| c.status).collect();
+        assert_eq!(st, ["—", "—", "Belum", "Belum", "Belum"]);
+        let b = jakarta_app(&temp_dir("history-b"));
+        let rows = load_history(&mut b.engine(), wib(1, 9, 0), 3, &dir, Loc::ID).unwrap();
+        assert_eq!(rows.len(), 1);
     }
 }

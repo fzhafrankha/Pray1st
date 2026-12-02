@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- macOS app icon from Figma 12:20: #135C4B rounded square (824 px on the 1024 grid) and the
+       cream glyph of docs/design/icon/figma-app-logo-glyph.svg at 62.5 % of the square. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#135C4B"/>
+  <g transform="translate(254.5 254.5) scale(1.609375)" fill="none" stroke="#F8F7F2" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M68 276V199C68 164 89 148 116 135C139 124 154 113 160 98C166 113 181 124 204 135C231 148 252 164 252 199V276H68Z"/>
+    <path d="M160 177V215L192 234"/>
+    <path d="M172 31C156 25 140 37 140 51C140 66 156 76 170 69C176 66 180 61 181 56C172 62 160 58 156 49C153 42 159 33 172 31Z" fill="#F8F7F2" stroke="none"/>
+  </g>
+</svg>

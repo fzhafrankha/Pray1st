@@ -1,6 +1,6 @@
-import { Tr } from "tr.slint";
-import { Theme, Space, Radius, Size, Type } from "theme.slint";
-import { AppHeader, Button, ButtonKind, Card, LinkButton, Page, Para } from "components.slint";
+import { Tr } from "@pray1st/tr.slint";
+import { Theme, Space, Radius, Size, Type } from "@pray1st/theme.slint";
+import { AppHeader, Button, ButtonKind, Card, LinkButton, Page, Para } from "@pray1st/components.slint";
 
 // "Proof accepted" (Figma 11): after an accepted photo, the receipt of the proof.
 export component ProofScreen inherits Rectangle {
@@ -32,7 +32,7 @@ export component ProofScreen inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     Image {
-                        source: @image-url("icons/check-lg.svg");
+                        source: @image-url("../../ui/slint/icons/check-lg.svg");
                         width: Size.icon-check-lg;
                         height: Size.icon-check-lg;
                         colorize: Theme.on-tonal;

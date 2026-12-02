@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 pray1st-core = { path = "../core" }
+pray1st-ui = { path = "../ui" }
 chrono = "0.4"
 chrono-tz = "0.10"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
@@ -27,3 +28,4 @@ slint-build = "=1.19.1"
 
 [dev-dependencies]
 pray1st-core = { path = "../core", features = ["testutil"] }
+pray1st-ui = { path = "../ui", features = ["testsupport"] }

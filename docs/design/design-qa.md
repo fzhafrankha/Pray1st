@@ -169,7 +169,7 @@ Tidak mengklaim kesesuaian WCAG.
 
 ## 13. Berkas yang diubah
 
-- `crates/android-bridge/ui/theme.slint`, `components.slint` (baru), `fonts/` (3 TTF + `OFL.txt`, baru)
+- `crates/ui/slint/theme.slint`, `components.slint` (baru), `fonts/` (dulu di `crates/android-bridge/ui/`) (3 TTF + `OFL.txt`, baru)
 - `crates/android-bridge/ui/{app,home,lock,settings,history,onboarding,tr}.slint`
 - `crates/android-bridge/src/{view,history,onboarding,app,proof,config,i18n}.rs`, `src/android/ui.rs`, `config/android.toml`
 - `apps/android/app/src/main/assets/licenses/PlusJakartaSans-OFL.txt` (baru)

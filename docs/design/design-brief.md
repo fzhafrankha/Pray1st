@@ -241,7 +241,7 @@ Teks hitung mundur dibentuk **di Slint** dari `countdown-s` (H:MM:SS, jam tanpa 
 
 ## 8. Inventaris komponen
 
-Semua di `crates/android-bridge/ui/components.slint`, memakai token saja. `std-widgets` `Button`, `CheckBox`, `Switch` tidak dipakai lagi.
+Semua di `crates/ui/slint/components.slint`, memakai token saja. `std-widgets` `Button`, `CheckBox`, `Switch` tidak dipakai lagi.
 
 | Komponen | Ada di proyek? | Varian | Keadaan | Catatan |
 |---|---|---|---|---|
@@ -379,7 +379,7 @@ Semua di `crates/android-bridge/ui/components.slint`, memakai token saja. `std-w
   - Upstream `tokotype/PlusJakartaSans` (`master`, commit `18d1cd2f7ea10481919d2f05c1f7064b7307fc26`): file statis di `fonts/ttf/`.
 - **Pilihan:** **tiga file statis** dari upstream, bukan variable. Alasan: dukungan sumbu variable di jalur teks Slint 1.19.1 (fontique 0.12) tidak terdokumentasi; file statis pasti jalan. Total ±387 KB (variable 176 KB) — selisih ±210 KB diterima demi kepastian.
 
-| Berkas (ke `crates/android-bridge/ui/fonts/`) | Berat | Ukuran | SHA-256 |
+| Berkas (ke `crates/ui/slint/fonts/`) | Berat | Ukuran | SHA-256 |
 |---|---|---|---|
 | `PlusJakartaSans-Regular.ttf` | 400 | 128 972 B | `bd6276d4060e3b1ebc45047469e0bb86b08f301ba681cdf1ceb6245ea10478d2` |
 | `PlusJakartaSans-Medium.ttf` | 500 | 129 180 B | `c77bab757d7402ec6d9341d5f7ddaafb2474e17026792697ba4624c7dc89caf7` |
@@ -388,7 +388,7 @@ Semua di `crates/android-bridge/ui/components.slint`, memakai token saja. `std-w
 
   URL unduh: `https://raw.githubusercontent.com/tokotype/PlusJakartaSans/18d1cd2f7ea10481919d2f05c1f7064b7307fc26/fonts/ttf/PlusJakartaSans-<Berat>.ttf` dan `…/OFL.txt`.
 - **Lisensi (diverifikasi):** `OFL.txt` = SIL Open Font License 1.1, "Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)". **Tidak ada Reserved Font Name.** Tabel `name` font juga memuat copyright (ID 0) dan deskripsi lisensi (ID 13). OFL mengizinkan membundel/menanam di perangkat lunak; font tidak boleh dijual sendirian.
-- **Kewajiban pemberitahuan OFL:** setiap salinan yang didistribusikan harus membawa pemberitahuan copyright + teks lisensi (berkas teks terpisah, atau metadata yang mudah dilihat pengguna). Rencana: (1) `crates/android-bridge/ui/fonts/OFL.txt` di repo di samping font; (2) salinan yang ikut APK: `apps/android/app/src/main/assets/licenses/PlusJakartaSans-OFL.txt`; (3) font tidak di-subset atau diubah (bila nanti di-subset, itu "Modified Version" — tetap OFL, nama boleh dipakai karena tanpa RFN). Bila kelak ada layar "Tentang", tampilkan atribusinya di sana.
+- **Kewajiban pemberitahuan OFL:** setiap salinan yang didistribusikan harus membawa pemberitahuan copyright + teks lisensi (berkas teks terpisah, atau metadata yang mudah dilihat pengguna). Rencana: (1) `crates/ui/slint/fonts/OFL.txt` di repo di samping font; (2) salinan yang ikut APK: `apps/android/app/src/main/assets/licenses/PlusJakartaSans-OFL.txt`; (3) font tidak di-subset atau diubah (bila nanti di-subset, itu "Modified Version" — tetap OFL, nama boleh dipakai karena tanpa RFN). Bila kelak ada layar "Tentang", tampilkan atribusinya di sana.
 - **Angka:** digit **proporsional bawaan** (Regular: 0 = 732, 1 = 371 per 1000 unit; Medium dan SemiBold serupa). `tnum` ada di GSUB tetapi tidak bisa dinyalakan dari Slint → `DigitBox`.
 - **Glyph:** tersedia `·`, `—`, `…`, `−`, `“ ”`, `›`, `○`; **tidak ada** `✓` dan `✕` → path.
 - **Nama keluarga:** Regular ID 1 "Plus Jakarta Sans"; Medium/SemiBold ID 1 "Plus Jakarta Sans Medium/SemiBold" dengan ID 16 "Plus Jakarta Sans". fontique 0.12.0 (versi di `Cargo.lock`) memakai ID 16 lebih dulu, jadi ketiganya terdaftar sebagai keluarga "Plus Jakarta Sans" dengan berat 400/500/600. **Cek di Fase 9:** layar uji yang menampilkan ketiga berat berdampingan; bila tidak, cadangan = keluarga ID 1 per berat di token `Type`.

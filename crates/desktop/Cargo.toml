@@ -1,0 +1,52 @@
+[package]
+name = "pray1st-desktop"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "pray1st_desktop"
+
+[[bin]]
+name = "pray1st-desktop"
+path = "src/main.rs"
+
+[dependencies]
+chrono = "0.4"
+chrono-tz = "0.10"
+dirs = "6"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+log = "0.4"
+plist = "1"
+pray1st-core = { path = "../core" }
+pray1st-ui = { path = "../ui" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1"
+slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
+toml = "1"
+tray-icon = "0.27.0"
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[dev-dependencies]
+pray1st-core = { path = "../core", features = ["testutil"] }
+pray1st-ui = { path = "../ui", features = ["testsupport"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace", "NSWindow", "NSView", "NSScreen", "NSGraphics"] }
+objc2-core-location = { version = "0.3", default-features = false, features = ["std", "block2", "CLLocationManager", "CLLocationManagerDelegate", "CLLocation", "CLError"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSLocale", "NSDateFormatter", "NSString", "NSArray", "NSFormatter", "NSProcessInfo", "NSNotification", "NSOperation", "NSDictionary", "NSGeometry", "NSEnumerator", "NSBundle", "NSError", "NSURL"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotification", "UNNotificationSettings", "UNNotificationTrigger", "UNNotificationSound"] }
+raw-window-handle = "0.6"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+notify-rust = "4"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Media_Control"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
