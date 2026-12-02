@@ -1353,8 +1353,14 @@ fn set_proof(
     p.set_overline(v.overline.into());
     p.set_when(v.when.into());
     p.set_statuses(v.statuses.into());
-    p.set_next_name(h.next_name.clone().into());
-    p.set_next_time(h.next_time.clone().into());
+    // The card's big line fits a clock only: "besok"/"tomorrow" joins the name line.
+    let name = if h.next_day.is_empty() {
+        h.next_name.clone()
+    } else {
+        format!("{} · {}", h.next_name, h.next_day)
+    };
+    p.set_next_name(name.into());
+    p.set_next_time(h.next_clock.clone().into());
     p.set_next_lock(v.next_lock.into());
     let partner = match r.key.prayer {
         pray1st_core::Prayer::Dzuhur => Some(pray1st_core::Prayer::Ashar),
