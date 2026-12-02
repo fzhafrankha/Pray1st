@@ -1,0 +1,54 @@
+# Desktop shell tuning surface (core tunables stay in crates/core/config/default.toml).
+
+[ui]
+# Slint screen and tray refresh period.
+tick_ms = 1000
+# Settings screen: one -/+ press changes a prayer's lock lead time by this many minutes.
+lead_step_minutes = 5
+# History screen: how many days (newest first) are listed.
+history_days = 30
+# Home marks the lock line from this many minutes before the lock starts.
+lock_soon_mins = 10
+# The OS language and 12/24-hour setting are read again every this many ticks.
+sysloc_every_ticks = 60
+
+[schedule]
+# A schedule URL whose background fetch failed is not retried before this many minutes.
+retry_failed_after_mins = 15
+# Schedule refresh period of the in-process tick.
+refresh_interval_mins = 60
+
+[debug]
+# Debug-build clock jumps (`--cmd "jump …"`) land this far past (or before, for prelock) the target.
+jump_margin_secs = 30
+
+# Apps per OS. They replace core's Android lists before the Engine starts. `always_allowed`:
+# never locked (Pray1st, communication, the system shell, accessibility tools, System Settings —
+# user decision 4); `never_allowed`: always locked (none, user decision 4).
+[apps.macos]
+always_allowed = [
+    "id.pray1st.desktop", "net.whatsapp.WhatsApp", "desktop.WhatsApp", "com.apple.FaceTime",
+    "com.apple.AddressBook", "com.apple.finder", "com.apple.dock", "com.apple.loginwindow",
+    "com.apple.systemuiserver", "com.apple.controlcenter", "com.apple.notificationcenterui",
+    "com.apple.Spotlight", "com.apple.SecurityAgent", "com.apple.CoreServicesUIAgent",
+    "com.apple.UserNotificationCenter", "com.apple.VoiceOver", "com.apple.ScreenSaver.Engine",
+    "com.apple.systempreferences",
+]
+never_allowed = []
+
+[apps.windows]
+always_allowed = [
+    "pray1st-desktop.exe", "whatsapp.exe", "whatsapp.root.exe", "explorer.exe", "lockapp.exe",
+    "logonui.exe", "searchhost.exe", "searchapp.exe", "startmenuexperiencehost.exe",
+    "shellexperiencehost.exe", "textinputhost.exe", "phoneexperiencehost.exe", "narrator.exe",
+    "magnify.exe", "osk.exe", "systemsettings.exe",
+]
+never_allowed = []
+
+[apps.linux]
+always_allowed = [
+    "pray1st-desktop", "whatsapp-for-linux", "whatsdesk", "gnome-shell", "plasmashell",
+    "org.gnome.nautilus", "nautilus", "dolphin", "orca", "onboard", "gnome-control-center",
+    "systemsettings",
+]
+never_allowed = []

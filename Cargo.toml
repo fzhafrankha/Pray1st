@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/ui", "crates/android-bridge", "tools/kabkota-gen"]
+members = ["crates/core", "crates/ui", "crates/android-bridge", "crates/desktop", "tools/kabkota-gen"]
 
 [profile.release]
 opt-level = "z"

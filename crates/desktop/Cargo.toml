@@ -1,0 +1,34 @@
+[package]
+name = "pray1st-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "pray1st_desktop"
+
+[[bin]]
+name = "pray1st-desktop"
+path = "src/main.rs"
+
+[dependencies]
+chrono = "0.4"
+chrono-tz = "0.10"
+dirs = "6"
+log = "0.4"
+pray1st-core = { path = "../core" }
+pray1st-ui = { path = "../ui" }
+serde = { version = "1.0.229", features = ["derive"] }
+slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
+toml = "1"
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[dev-dependencies]
+pray1st-core = { path = "../core", features = ["testutil"] }
+pray1st-ui = { path = "../ui", features = ["testsupport"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSLocale", "NSDateFormatter", "NSString", "NSArray", "NSFormatter"] }

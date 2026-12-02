@@ -396,6 +396,9 @@ catalog! {
         "Xiaomi/Redmi/POCO phones (HyperOS/MIUI) hold back apps that open a screen from the background. Without the permission “Open new windows while running in the background” (Indonesian HyperOS: “Tampilkan jendela pop-up saat berjalan di latar belakang”), the lock screen cannot appear: a locked app is only sent to the home screen. This phone does not let the app read the permission, so check yourself that pop-ups in the background are allowed.";
     PopupButton => "Buka izin Xiaomi", "Open Xiaomi permission";
     PopupUnknownButton => "Periksa izin Xiaomi", "Check Xiaomi permission";
+    // Desktop (plan 3). macOS location prompt (Info.plist / InfoPlist.strings carry a copy).
+    DLocUsage => "Pray1st memakai lokasimu untuk memilih jadwal sholat kota/kabupaten.",
+        "Pray1st uses your location to pick your city’s prayer schedule.";
 }
 
 /// Kotlin-shown texts by key (`Native.text`): Device Admin texts, app name, channel name.
