@@ -37,7 +37,7 @@ pub struct NotifyConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct MediaConfig {
     pub pause_at_prayer: bool,
-    pub late_grace_secs: i64,
+    pub repause_secs: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -104,7 +104,7 @@ impl DesktopConfig {
             ),
             ("notify.before_lock_mins", c.notify.before_lock_mins),
             ("notify.late_grace_secs", c.notify.late_grace_secs),
-            ("media.late_grace_secs", c.media.late_grace_secs),
+            ("media.repause_secs", c.media.repause_secs),
             ("location.os_timeout_secs", c.location.os_timeout_secs),
             ("location.ip_refresh_mins", c.location.ip_refresh_mins),
             ("location.search_limit", c.location.search_limit as i64),
@@ -165,6 +165,8 @@ mod tests {
         let bad = src.replace("jump_margin_secs = 30", "jump_margin_secs = 0");
         assert!(DesktopConfig::from_toml_str(&bad).is_err());
         let bad = src.replace("late_grace_secs = 120", "late_grace_secs = 0");
+        assert!(DesktopConfig::from_toml_str(&bad).is_err());
+        let bad = src.replace("repause_secs = 3", "repause_secs = 0");
         assert!(DesktopConfig::from_toml_str(&bad).is_err());
         let bad = src.replace("https://get.geojs.io", "http://get.geojs.io");
         assert!(DesktopConfig::from_toml_str(&bad).is_err());

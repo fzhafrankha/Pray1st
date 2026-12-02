@@ -4283,6 +4283,8 @@ dependencies = [
  "slint-build",
  "toml",
  "tray-icon",
+ "windows",
+ "zbus 5.19.0",
 ]
 
 [[package]]

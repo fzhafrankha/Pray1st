@@ -15,7 +15,7 @@ use crate::dview::{self, GuardStatus, RowBadge as Rb, StepState as Ss};
 use crate::enforce::{self, Enforcer, FrontApp, Transition, front_kind, transition};
 use crate::instance::{self, Command};
 use crate::location::{self, LocSource, OsLocState, ip_due, parse_geojs, rounded};
-use crate::media::MediaPauser;
+use crate::media::MediaHold;
 use crate::notify::{self, Notifier, PermState};
 use crate::overlay::{Front, Overlay, OverlayEvent, next_overlay, place_overlay};
 use crate::prefs::Prefs;
@@ -51,7 +51,7 @@ struct Shell {
     /// Created once the event loop runs.
     tray: RefCell<Option<Tray>>,
     notifier: RefCell<Notifier>,
-    media: RefCell<MediaPauser>,
+    media: RefCell<MediaHold>,
     /// The OS location permission as last reported.
     os_loc: Cell<OsLocState>,
     started: Instant,
@@ -85,7 +85,7 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
         pushed: Cell::new(None),
         tray: RefCell::new(None),
         notifier: RefCell::new(Notifier::default()),
-        media: RefCell::new(MediaPauser::default()),
+        media: RefCell::new(MediaHold::default()),
         os_loc: Cell::new(OsLocState::Unknown),
         started: Instant::now(),
         last_ip: Cell::new(None),
@@ -880,21 +880,11 @@ fn tick(shell: &Shell) {
         log::info!("notify: {:?}", n.kind);
         notify::post(n);
     }
-    if shell
+    let media = shell
         .media
         .borrow_mut()
-        .tick(&snap.phase, now, &app.cfg.media)
-    {
-        // Off the main thread and outside the Engine mutex.
-        let spawned = std::thread::Builder::new().name("media".into()).spawn(|| {
-            if std::panic::catch_unwind(crate::media::pause_all).is_err() {
-                log::error!("media: pause panicked");
-            }
-        });
-        if let Err(e) = spawned {
-            log::error!("media: no thread: {e}");
-        }
-    }
+        .tick(&snap.phase, now, &app.cfg.media);
+    crate::media::run(media);
     let phase = snap.phase;
     let key = match phase {
         LockPhase::Locked { key, .. } => Some(key),

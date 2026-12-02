@@ -25,10 +25,11 @@ before_lock_mins = 10
 late_grace_secs = 120
 
 [media]
-# Pause every media player once when the prayer time of a locked prayer begins (never resumed).
+# Pause every media player when the prayer time of a locked prayer begins and keep them paused
+# until the prayer is proven or its lock window ends (never resumed).
 pause_at_prayer = true
-# A prayer time more than this many seconds ago (e.g. after sleep) does not pause anymore.
-late_grace_secs = 120
+# During that span, playback that started again is paused again within this many seconds.
+repause_secs = 3
 
 [location]
 # Without an OS fix this many seconds after start (or with location denied) the IP estimate

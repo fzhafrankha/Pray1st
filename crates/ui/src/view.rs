@@ -644,6 +644,14 @@ pub fn countdown_wakes(to: DateTime<Utc>) -> [DateTime<Utc>; 2] {
     [to - Duration::hours(10), to - Duration::hours(1)]
 }
 
+/// Other apps' media stay paused (Android audio focus, desktop pause + repause) from the prayer
+/// time of the locked prayer until it is proven or its lock window ends (user decision). The
+/// rule follows the lock phase: nothing in uzur, for a prayer recorded jamak or before the
+/// prayer time (the lock starts earlier).
+pub fn media_hold(phase: &LockPhase, now: DateTime<Utc>) -> bool {
+    matches!(phase, LockPhase::Locked { prayer_start, .. } if *prayer_start <= now)
+}
+
 /// When the service must next wake (alarm): the next lock start, prayer time or lock end,
 /// or the periodic schedule refresh, whichever is first. Always after `now`.
 pub fn next_wake(snap: &Snapshot, now: DateTime<Utc>, refresh_every: Duration) -> DateTime<Utc> {
@@ -1385,6 +1393,37 @@ mod tests {
         for s in [Screen::Setup, Screen::Proof, Screen::Uzur] {
             assert_eq!(screen_for(&locked.phase, s), Screen::Lock);
         }
+    }
+
+    #[test]
+    fn media_hold_spans_prayer_time_to_proof_or_end() {
+        let mut e = phone_engine();
+        let mut hold = |t| media_hold(&e.snapshot(t).unwrap().phase, t);
+        assert!(!hold(wib(1, 11, 40))); // lock on, prayer time not yet
+        assert!(hold(wib(1, 11, 45)));
+        assert!(hold(wib(1, 14, 0))); // still unproven
+        assert!(hold(wib(1, 15, 20))); // Dzuhur missed at 15:10, Ashar due from then
+        assert!(!hold(wib(2, 1, 0))); // Isya ended at midnight
+        let mut e = phone_engine();
+        e.submit_checked_photo(Ok(true), false, wib(1, 11, 50))
+            .unwrap();
+        assert!(!media_hold(
+            &e.snapshot(wib(1, 11, 51)).unwrap().phase,
+            wib(1, 11, 51)
+        ));
+        let mut e = phone_engine();
+        e.set_uzur(true, wib(1, 9, 0)).unwrap();
+        assert!(!media_hold(
+            &e.snapshot(wib(1, 12, 0)).unwrap().phase,
+            wib(1, 12, 0)
+        ));
+        let mut e = phone_engine();
+        e.submit_checked_photo(Ok(true), true, wib(1, 11, 50))
+            .unwrap(); // jamak Ashar
+        assert!(!media_hold(
+            &e.snapshot(wib(1, 15, 30)).unwrap().phase,
+            wib(1, 15, 30)
+        ));
     }
 
     #[test]
