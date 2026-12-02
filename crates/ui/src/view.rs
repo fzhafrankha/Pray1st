@@ -258,7 +258,7 @@ pub struct HomeView {
 }
 
 /// "KOTA JAKARTA" -> "Kota Jakarta" (the myquran names are capitals).
-fn title_case(s: &str) -> String {
+pub fn title_case(s: &str) -> String {
     s.split(' ')
         .map(|w| {
             let mut c = w.chars();

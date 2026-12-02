@@ -30,6 +30,17 @@ pause_at_prayer = true
 # A prayer time more than this many seconds ago (e.g. after sleep) does not pause anymore.
 late_grace_secs = 120
 
+[location]
+# Without an OS fix this many seconds after start (or with location denied) the IP estimate
+# is used, unless an area was chosen manually.
+os_timeout_secs = 30
+# IP geolocation: HTTPS GET without any data sent; the service only sees the IP address.
+ip_url = "https://get.geojs.io/v1/ip/geo.json"
+# The IP estimate is refreshed this often.
+ip_refresh_mins = 360
+# City/regency search: at most this many results.
+search_limit = 8
+
 [debug]
 # Debug-build clock jumps (`--cmd "jump …"`) land this far past (or before, for prelock) the target.
 jump_margin_secs = 30

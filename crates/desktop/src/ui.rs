@@ -14,9 +14,11 @@ use crate::app::{App, Receipt};
 use crate::dview::{self, GuardStatus, RowBadge as Rb, StepState as Ss};
 use crate::enforce::{self, Enforcer, FrontApp, Transition, front_kind, transition};
 use crate::instance::{self, Command};
+use crate::location::{self, LocSource, OsLocState, ip_due, parse_geojs, rounded};
 use crate::media::MediaPauser;
 use crate::notify::{self, Notifier, PermState};
 use crate::overlay::{Front, Overlay, OverlayEvent, next_overlay, place_overlay};
+use crate::prefs::Prefs;
 use crate::tray::{Tray, TrayAction, tray_view};
 
 slint::include_modules!();
@@ -47,6 +49,13 @@ struct Shell {
     tray: RefCell<Option<Tray>>,
     notifier: RefCell<Notifier>,
     media: RefCell<MediaPauser>,
+    /// The OS location permission as last reported.
+    os_loc: Cell<OsLocState>,
+    started: Instant,
+    /// When the IP estimate was last requested.
+    last_ip: Cell<Option<Instant>>,
+    /// The Location screen was opened by the app (no region), not by the location chip.
+    auto_location: Cell<bool>,
 }
 
 pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
@@ -65,6 +74,10 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
         tray: RefCell::new(None),
         notifier: RefCell::new(Notifier::default()),
         media: RefCell::new(MediaPauser::default()),
+        os_loc: Cell::new(OsLocState::Unknown),
+        started: Instant::now(),
+        last_ip: Cell::new(None),
+        auto_location: Cell::new(false),
     });
     // Closing the main window only hides it; the process keeps running (tray, later tasks).
     shell
@@ -97,6 +110,7 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
     shell.guard.set(guard);
     SHELL.with(|w| *w.borrow_mut() = Rc::downgrade(&shell));
     start_notifications();
+    start_location(&shell);
     refresh(&shell);
     shell.main.show()?;
     let s = shell.clone();
@@ -143,6 +157,171 @@ fn start_tray(shell: &Rc<Shell>) {
         },
     )));
     refresh(shell);
+}
+
+fn prefs_path(app: &App) -> std::path::PathBuf {
+    app.data.join("prefs.toml")
+}
+
+/// A stored manual area first, then the OS location (asks once when undecided).
+fn start_location(shell: &Rc<Shell>) {
+    let app = shell.app;
+    if let Some(id) = Prefs::load(&prefs_path(app)).manual_kabkota {
+        apply_manual(app, &id);
+    }
+    location::start(
+        Box::new(move |(lat, lon)| {
+            if let Err(e) = app.set_location(lat, lon, LocSource::Os, app.now()) {
+                log::warn!("location: os rejected: {e}");
+            }
+        }),
+        Box::new({
+            let weak = Rc::downgrade(shell);
+            move |st| {
+                log::info!("location: permission {st:?}");
+                if let Some(s) = weak.upgrade() {
+                    s.os_loc.set(st);
+                }
+                if st == OsLocState::Unknown {
+                    location::request();
+                }
+            }
+        }),
+    );
+}
+
+/// Sets the stored/chosen kab/kota as the location (its centroid).
+fn apply_manual(app: &App, id: &str) -> bool {
+    let Some(k) = pray1st_core::kabkota_by_id(id) else {
+        log::warn!("location: unknown kabkota {id}");
+        return false;
+    };
+    match app.set_location(k.lat, k.lon, LocSource::Manual, app.now()) {
+        Ok(_) if app.loc_source() == Some(LocSource::Manual) => {
+            log::info!("location: manual {id}");
+            true
+        }
+        // The OS location of this session wins; the choice is kept for when it is gone.
+        Ok(_) => {
+            log::info!("location: manual {id} kept for later (os wins)");
+            false
+        }
+        Err(e) => {
+            log::warn!("location: manual rejected: {e}");
+            false
+        }
+    }
+}
+
+fn wire_location(shell: &Rc<Shell>) {
+    let d = shell.main.global::<LocData>();
+    d.on_allow(|| {
+        guarded("loc-allow", || {
+            location::request();
+            let url = location::settings_url();
+            // Denied before: only System Settings can change it.
+            if let Some(s) = SHELL.with(|w| w.borrow().upgrade())
+                && s.os_loc.get() == OsLocState::Denied
+                && !url.is_empty()
+                && let Err(e) = std::process::Command::new("open").arg(url).spawn()
+            {
+                log::warn!("location: settings not opened: {e}");
+            }
+        })
+    });
+    let s = shell.clone();
+    d.on_search(move |q| {
+        guarded("loc-search", || {
+            let rows: Vec<LocRow> =
+                pray1st_core::kabkota_search(&q, s.app.cfg.location.search_limit)
+                    .into_iter()
+                    .map(|k| LocRow {
+                        id: k.id.into(),
+                        name: pray1st_ui::view::title_case(&k.lokasi).into(),
+                    })
+                    .collect();
+            s.main
+                .global::<LocData>()
+                .set_results(ModelRc::new(VecModel::from(rows)));
+        })
+    });
+    let s = shell.clone();
+    d.on_pick(move |id| {
+        guarded("loc-pick", || {
+            let app = s.app;
+            if pray1st_core::kabkota_by_id(&id).is_none() {
+                return;
+            }
+            apply_manual(app, &id);
+            let path = prefs_path(app);
+            let mut p = Prefs::load(&path);
+            p.manual_kabkota = Some(id.to_string());
+            if let Err(e) = p.save(&path) {
+                log::warn!("prefs not saved: {e}");
+            }
+            app.refresh_schedules(app.now());
+            let d = s.main.global::<LocData>();
+            d.set_results(ModelRc::default());
+            go(&s, Screen::Home);
+        })
+    });
+}
+
+/// The IP estimate in the background when no OS fix and no manual choice (never under the
+/// Engine mutex; only a GET).
+fn ip_if_due(shell: &Shell) {
+    let app = shell.app;
+    let src = app.loc_source();
+    let cfg = &app.cfg.location;
+    // Denied or unavailable: no need to wait for the OS.
+    let since_start = match shell.os_loc.get() {
+        OsLocState::Denied | OsLocState::Unavailable => {
+            chrono::Duration::seconds(cfg.os_timeout_secs)
+        }
+        _ => chrono::Duration::from_std(shell.started.elapsed()).unwrap_or_default(),
+    };
+    let last = shell
+        .last_ip
+        .get()
+        .map(|t| chrono::Duration::from_std(t.elapsed()).unwrap_or_default());
+    let due = ip_due(
+        src == Some(LocSource::Os),
+        src == Some(LocSource::Manual),
+        since_start,
+        last,
+        cfg,
+    );
+    if !due {
+        return;
+    }
+    shell.last_ip.set(Some(Instant::now()));
+    let url = cfg.ip_url.clone();
+    let timeout = app.core_cfg.schedule.http_timeout_secs;
+    let spawned = std::thread::Builder::new()
+        .name("ip-location".into())
+        .spawn(move || {
+            use pray1st_core::HttpGet;
+            let run = std::panic::AssertUnwindSafe(|| {
+                match pray1st_core::UreqHttp::new(timeout)
+                    .get(&url)
+                    .map(|b| parse_geojs(&b))
+                {
+                    Ok(Some(f)) => {
+                        if let Err(e) = app.set_location(f.0, f.1, LocSource::Ip, app.now()) {
+                            log::warn!("location: ip rejected {}: {e}", rounded(f));
+                        }
+                    }
+                    Ok(None) => log::warn!("location: ip answer unreadable"),
+                    Err(e) => log::info!("location: ip failed: {e}"),
+                }
+            });
+            if std::panic::catch_unwind(run).is_err() {
+                log::error!("location: ip panicked");
+            }
+        });
+    if let Err(e) = spawned {
+        log::error!("location: no thread: {e}");
+    }
 }
 
 /// Notification clicks open Pray1st; asks for permission once (the dialog comes from the
@@ -214,6 +393,14 @@ fn wire(shell: &Rc<Shell>) {
     let w = &shell.main;
     let s = shell.clone();
     w.on_navigate(move |screen| guarded("navigate", || go(&s, screen)));
+    let s = shell.clone();
+    w.on_chip_clicked(move || {
+        guarded("chip", || {
+            s.auto_location.set(false);
+            go(&s, Screen::Location);
+        })
+    });
+    wire_location(shell);
     let desk = w.global::<Desk>();
     let s = shell.clone();
     desk.on_manage_rules(move || guarded("manage-rules", || go(&s, Screen::Rules)));
@@ -358,6 +545,7 @@ fn tick(shell: &Shell) {
         pray1st_ui::i18n::set_device(&lang, h24);
     }
     app.refresh_if_due(app.now());
+    ip_if_due(shell);
     let now = app.now();
     let snap = match app.engine().snapshot(now) {
         Ok(s) => s,
@@ -434,7 +622,8 @@ fn run_command(shell: &Shell, line: &str) {
         }
         Some(Command::Loc(lat, lon)) => {
             let now = app.now();
-            let r = app.engine().set_location(lat, lon, now);
+            // As if the OS reported it (wins over manual and IP).
+            let r = app.set_location(lat, lon, LocSource::Os, now);
             log::info!("debug loc {lat:.2},{lon:.2} -> {:?}", r.map(|_| ()));
             app.refresh_schedules(now);
         }
@@ -512,8 +701,11 @@ fn refresh(shell: &Shell) {
 
     // Home without a region is the Location screen, and back once there is one.
     let screen = match (w.get_screen(), h.state) {
-        (Screen::Home, Hs::NoLocation) => Screen::Location,
-        (Screen::Location, Hs::Loading | Hs::Ready) => Screen::Home,
+        (Screen::Home, Hs::NoLocation) => {
+            shell.auto_location.set(true);
+            Screen::Location
+        }
+        (Screen::Location, Hs::Loading | Hs::Ready) if shell.auto_location.get() => Screen::Home,
         (s, _) => s,
     };
     w.set_screen(screen);
@@ -521,7 +713,24 @@ fn refresh(shell: &Shell) {
     w.set_page_title(title.into());
     w.set_page_subtitle(sub.into());
     w.set_date_line(h.date_line.clone().into());
-    let (place, time) = dview::location_chip(&snap, now, false, loc);
+    let src = app.loc_source();
+    let (place, time) = dview::location_chip(&snap, now, src == Some(LocSource::Ip), loc);
+    let note = match src {
+        Some(LocSource::Ip) => loc.t(K::DIpApprox).to_string(),
+        Some(LocSource::Manual) => loc.f(K::DManualActive, &[&h.place]),
+        _ => String::new(),
+    };
+    let ld = w.global::<LocData>();
+    ld.set_note(note.into());
+    let (title, sub) = match snap.region {
+        Some(_) => (place.clone(), time.clone()),
+        None => (
+            loc.t(K::WaitingLocation).to_string(),
+            loc.t(K::AllowLocation).to_string(),
+        ),
+    };
+    ld.set_title(title.into());
+    ld.set_sub(sub.into());
     w.set_chip_place(place.into());
     w.set_chip_time(time.into());
     let side = dview::side_guard(guard, snap.today.is_some(), loc);
@@ -751,6 +960,18 @@ fn set_labels(t: &DTr<'_>, loc: Loc) {
     t.set_waiting_location(s(K::WaitingLocation));
     t.set_allow_location(s(K::AllowLocation));
     t.set_location_hint(s(K::LocationHint));
+    t.set_loc_button(s(K::LocButton));
+    t.set_manual_or(s(K::DManualOr));
+    t.set_city_search(s(K::DCitySearch));
+    t.set_location_footnote(s(K::LocationFootnote));
+    t.set_privacy_title(s(K::LocationPrivacyTitle));
+    t.set_privacy_body(s(K::DLocPrivacyBody));
+    t.set_privacy_note(s(K::DLocPrivacyNote));
+    t.set_after_title(s(K::DAfterLocTitle));
+    t.set_after_1(s(K::DAfterLoc1));
+    t.set_after_2(s(K::DAfterLoc2));
+    t.set_after_3(s(K::DAfterLoc3));
+    t.set_after_note(s(K::DAfterLocNote));
     t.set_loading(s(K::LoadingSchedule));
     t.set_lock_overline(up(K::LockOverline));
     t.set_proof_card(s(K::DProofCard));

@@ -17,9 +17,10 @@ pub use config::Config;
 pub use countdown::Countdown;
 pub use engine::{
     AppRule, Engine, LocationError, LockPhase, RegionChange, SettingsError, Snapshot, UnlockError,
+    kabkota_by_id, kabkota_search,
 };
 pub use http::{HttpError, HttpGet, UreqHttp};
 pub use model::{DaySchedule, Prayer};
 pub use records::{DeviceIdentity, DeviceKind, Language, PrayerKey, Settings, Status};
-pub use region::Region;
+pub use region::{KabKota, Region};
 pub use store::Store;

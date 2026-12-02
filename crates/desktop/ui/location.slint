@@ -1,0 +1,168 @@
+// Desktop Location screen (Figma 23:84 "Menunggu lokasi"): waiting for the OS location, the
+// manual city/regency search, privacy and next steps. Data in `LocData`; labels in DTr.
+import { Theme, Space, Radius, Size, Type } from "@pray1st/theme.slint";
+import { DTr, Glyph, Panel, DeskButton, DeskButtonKind } from "shell.slint";
+
+export struct LocRow { id: string, name: string }
+
+export global LocData {
+    // Waiting texts without a region; the place and its local time once there is one.
+    in property <string> title;
+    in property <string> sub;
+    // DIpApprox / DManualActive, or empty.
+    in property <string> note;
+    in property <[LocRow]> results;
+    callback allow();
+    callback search(string);
+    callback pick(string);
+}
+
+component Centered inherits Text {
+    horizontal-alignment: center;
+    wrap: word-wrap;
+}
+
+component SearchField inherits Rectangle {
+    height: Size.loc-search-height;
+    border-radius: Radius.small;
+    background: Theme.tonal;
+    border-width: input.has-focus ? Size.focus-ring : 0px;
+    border-color: Theme.primary;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        input := TextInput {
+            vertical-alignment: center;
+            font-size: Type.body * 1rem;
+            color: Theme.foreground;
+            single-line: true;
+            accessible-role: AccessibleRole.text-input;
+            accessible-label: DTr.city-search;
+            edited => { LocData.search(self.text); }
+        }
+    }
+    // Placeholder while empty.
+    Text {
+        x: 20px;
+        text: DTr.city-search;
+        visible: input.text == "";
+        font-size: Type.body * 1rem;
+        color: Theme.muted-foreground;
+        vertical-alignment: center;
+        height: parent.height;
+        accessible-role: AccessibleRole.none;
+    }
+}
+
+component ResultRow inherits Rectangle {
+    in property <LocRow> item;
+    height: Size.desk-row;
+    border-radius: Radius.small;
+    background: touch.pressed ? Theme.tonal-pressed : touch.has-hover ? Theme.tonal : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.item.name;
+    accessible-action-default => { LocData.pick(root.item.id); }
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        Text {
+            text: root.item.name;
+            font-size: Type.body * 1rem;
+            font-weight: Type.medium;
+            color: Theme.foreground;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { LocData.pick(root.item.id); }
+    }
+}
+
+component WaitPanel inherits Panel {
+    pad: 64px;
+    pad-x: 48px;
+    spacing: 0px;
+    HorizontalLayout {
+        alignment: center;
+        Glyph { size: Size.icon-pin-xl; source: @image-url("../../ui/slint/icons/pin-lg.svg"); colorize: Theme.primary; }
+    }
+    Rectangle { height: 42px; }
+    Centered { text: LocData.title; font-size: Type.d-title * 1rem; font-weight: Type.semibold; color: Theme.foreground; }
+    Rectangle { height: 16px; }
+    Centered { text: LocData.sub; font-size: Type.title * 1rem; color: Theme.muted-foreground; }
+    Rectangle { height: 16px; }
+    Centered { text: DTr.location-hint; font-size: Type.body * 1rem; color: Theme.muted-foreground; }
+    Rectangle { height: 40px; }
+    HorizontalLayout {
+        alignment: center;
+        DeskButton { width: Size.loc-button-width; large: true; text: DTr.loc-button; clicked => { LocData.allow(); } }
+    }
+    Rectangle { height: 48px; }
+    Centered { text: DTr.manual-or; font-size: Type.small * 1rem; font-weight: Type.medium; color: Theme.muted-foreground; }
+    Rectangle { height: 20px; }
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            preferred-width: Size.loc-search-width;
+            max-width: Size.loc-search-width;
+            spacing: 4px;
+            SearchField { }
+            for r in LocData.results: ResultRow { item: r; }
+            if LocData.note != "": Text {
+                text: LocData.note;
+                font-size: Type.caption * 1rem;
+                color: Theme.primary;
+                wrap: word-wrap;
+            }
+        }
+    }
+    Rectangle { height: 56px; }
+    Centered { text: DTr.location-footnote; font-size: Type.small * 1rem; color: Theme.muted-foreground; }
+}
+
+component PrivacyPanel inherits Panel {
+    fill: Theme.tonal;
+    pad: 32px;
+    spacing: 0px;
+    Text { text: DTr.privacy-title; font-size: Type.d-privacy-title * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+    Rectangle { height: 30px; }
+    Text { text: DTr.privacy-body; font-size: Type.body-lg * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+    Rectangle { height: 30px; }
+    Text { text: DTr.privacy-note; font-size: Type.small * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+}
+
+component AfterPanel inherits Panel {
+    spacing: 0px;
+    Text { text: DTr.after-title; font-size: Type.d-section * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+    for t in [DTr.after-1, DTr.after-2, DTr.after-3]: VerticalLayout {
+        padding-top: 44px;
+        Text { text: t; font-size: Type.body-lg * 1rem; font-weight: Type.medium; color: Theme.foreground; wrap: word-wrap; }
+    }
+    Rectangle { height: 50px; }
+    Text { text: DTr.after-note; font-size: Type.small * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+}
+
+// Two columns at >= Size.two-col-min body width, otherwise one.
+export component LocationBody inherits VerticalLayout {
+    in property <bool> two-col;
+    if root.two-col: HorizontalLayout {
+        spacing: Space.s5;
+        alignment: stretch;
+        WaitPanel { horizontal-stretch: 1; }
+        VerticalLayout {
+            width: Size.panel-right;
+            spacing: Space.s5;
+            alignment: start;
+            PrivacyPanel { }
+            AfterPanel { }
+        }
+    }
+    if !root.two-col: VerticalLayout {
+        spacing: Space.s5;
+        WaitPanel { }
+        PrivacyPanel { }
+        AfterPanel { }
+    }
+}

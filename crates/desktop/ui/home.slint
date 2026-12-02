@@ -565,11 +565,3 @@ export component HomeBody inherits VerticalLayout {
         Text { text: DTr.loading; font-size: Type.body * 1rem; color: Theme.muted-foreground; }
     }
 }
-
-// Home without a region (frame 23:84; the city search comes with plan task 8).
-export component LocationBody inherits Panel {
-    spacing: Space.s3;
-    Glyph { size: 56px; source: @image-url("../../ui/slint/icons/pin-lg.svg"); colorize: Theme.primary; }
-    Text { text: DTr.waiting-location; font-size: Type.d-section * 1rem; font-weight: Type.semibold; color: Theme.foreground; }
-    Text { text: DTr.allow-location; font-size: Type.body * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
-}

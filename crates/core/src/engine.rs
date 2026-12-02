@@ -15,7 +15,7 @@ use crate::records::{
     DeviceIdentity, DeviceKind, Language, PrayerKey, ProofKind, Settings, Status, UnlockEvent,
     final_status, is_unlocked, proof_time,
 };
-use crate::region::{Region, RegionResolver, distance_km};
+use crate::region::{KabKota, Region, RegionResolver, distance_km};
 use crate::schedule::ScheduleService;
 use crate::store::{Store, StoreError};
 
@@ -24,6 +24,15 @@ static RESOLVER: OnceLock<RegionResolver> = OnceLock::new();
 
 fn resolver() -> &'static RegionResolver {
     RESOLVER.get_or_init(RegionResolver::new)
+}
+
+/// Manual area choice (desktop): Indonesian kab/kota by name, see `RegionResolver::search`.
+pub fn kabkota_search(query: &str, limit: usize) -> Vec<KabKota> {
+    resolver().search(query, limit)
+}
+
+pub fn kabkota_by_id(id: &str) -> Option<KabKota> {
+    resolver().by_id(id)
 }
 
 #[derive(Debug, Clone, PartialEq)]

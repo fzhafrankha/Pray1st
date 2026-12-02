@@ -15,9 +15,12 @@ pub fn desktop_app_jakarta(dir: &Path) -> App {
         wib(1, 0, 0),
     )
     .unwrap();
-    // Plan task 8 replaces this with `App::set_location(.., LocSource::Os, ..)`.
-    a.engine()
-        .set_location(-6.2088, 106.8456, wib(1, 0, 0))
-        .unwrap();
+    a.set_location(
+        -6.2088,
+        106.8456,
+        crate::location::LocSource::Os,
+        wib(1, 0, 0),
+    )
+    .unwrap();
     a
 }

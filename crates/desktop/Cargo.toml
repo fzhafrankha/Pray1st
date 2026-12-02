@@ -20,6 +20,7 @@ log = "0.4"
 pray1st-core = { path = "../core" }
 pray1st-ui = { path = "../ui" }
 serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1"
 slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
 toml = "1"
 tray-icon = "0.27.0"
@@ -35,6 +36,7 @@ pray1st-ui = { path = "../ui", features = ["testsupport"] }
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace", "NSWindow", "NSView", "NSScreen", "NSGraphics"] }
+objc2-core-location = { version = "0.3", default-features = false, features = ["std", "block2", "CLLocationManager", "CLLocationManagerDelegate", "CLLocation", "CLError"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSLocale", "NSDateFormatter", "NSString", "NSArray", "NSFormatter", "NSProcessInfo", "NSNotification", "NSOperation", "NSDictionary", "NSGeometry", "NSEnumerator", "NSBundle", "NSError"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotification", "UNNotificationSettings", "UNNotificationTrigger", "UNNotificationSound"] }
 raw-window-handle = "0.6"

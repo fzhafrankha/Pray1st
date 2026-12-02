@@ -8,6 +8,7 @@ pub struct DesktopConfig {
     pub schedule: RefreshConfig,
     pub notify: NotifyConfig,
     pub media: MediaConfig,
+    pub location: LocationConfig,
     pub debug: DebugConfig,
     pub apps: AppsByOs,
 }
@@ -37,6 +38,14 @@ pub struct NotifyConfig {
 pub struct MediaConfig {
     pub pause_at_prayer: bool,
     pub late_grace_secs: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LocationConfig {
+    pub os_timeout_secs: i64,
+    pub ip_url: String,
+    pub ip_refresh_mins: i64,
+    pub search_limit: usize,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -96,10 +105,18 @@ impl DesktopConfig {
             ("notify.before_lock_mins", c.notify.before_lock_mins),
             ("notify.late_grace_secs", c.notify.late_grace_secs),
             ("media.late_grace_secs", c.media.late_grace_secs),
+            ("location.os_timeout_secs", c.location.os_timeout_secs),
+            ("location.ip_refresh_mins", c.location.ip_refresh_mins),
+            ("location.search_limit", c.location.search_limit as i64),
             ("debug.jump_margin_secs", c.debug.jump_margin_secs),
         ];
         if let Some((name, _)) = numbers.iter().find(|(_, v)| *v <= 0) {
             return Err(ConfigError::Invalid(format!("{name} harus > 0")));
+        }
+        if !c.location.ip_url.starts_with("https://") {
+            return Err(ConfigError::Invalid(
+                "location.ip_url harus https://".into(),
+            ));
         }
         for (os, apps) in [
             ("macos", &c.apps.macos),
@@ -148,6 +165,8 @@ mod tests {
         let bad = src.replace("jump_margin_secs = 30", "jump_margin_secs = 0");
         assert!(DesktopConfig::from_toml_str(&bad).is_err());
         let bad = src.replace("late_grace_secs = 120", "late_grace_secs = 0");
+        assert!(DesktopConfig::from_toml_str(&bad).is_err());
+        let bad = src.replace("https://get.geojs.io", "http://get.geojs.io");
         assert!(DesktopConfig::from_toml_str(&bad).is_err());
         let (head, _) = src.split_once("[apps.linux]").unwrap();
         let bad = format!("{head}[apps.linux]\nalways_allowed = []\nnever_allowed = []\n");

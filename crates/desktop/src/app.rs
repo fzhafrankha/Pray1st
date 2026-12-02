@@ -6,8 +6,8 @@ use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use pray1st_core::engine::UnlockError;
 use pray1st_core::store::StoreError;
 use pray1st_core::{
-    Config, DeviceIdentity, DeviceKind, Engine, HttpGet, Language, LockPhase, PrayerKey,
-    SettingsError, Store,
+    Config, DeviceIdentity, DeviceKind, Engine, HttpGet, Language, LocationError, LockPhase,
+    PrayerKey, RegionChange, SettingsError, Store,
 };
 use pray1st_ui::clock::{Clock, DebugJump, debug_target};
 use pray1st_ui::i18n::{K, Loc, device_loc};
@@ -15,6 +15,7 @@ use pray1st_ui::proof_text::unlock_message;
 use pray1st_ui::view::prayer_name;
 
 use crate::config::DesktopConfig;
+use crate::location::{LocSource, may_replace, rounded};
 
 pub struct App {
     pub cfg: DesktopConfig,
@@ -27,6 +28,8 @@ pub struct App {
     language: Mutex<Language>,
     /// Stored uzur mode, cached for the same reason.
     uzur: Mutex<bool>,
+    /// Which source set the location in this session (`None`: only a stored one).
+    loc_source: Mutex<Option<LocSource>>,
     /// Stored lock lead minutes per prayer (tray line), cached for the same reason.
     lead_minutes: Mutex<[u32; 5]>,
 }
@@ -114,6 +117,7 @@ impl App {
             language: Mutex::new(language),
             uzur: Mutex::new(uzur),
             lead_minutes: Mutex::new(lead_minutes),
+            loc_source: Mutex::new(None),
         })
     }
 
@@ -211,6 +215,35 @@ impl App {
             at: now,
             jamak,
         })
+    }
+
+    /// Sets the location from `src` unless a better source already did (OS > manual > IP);
+    /// an ignored source gives `Ok(Unchanged)` without touching the Engine.
+    pub fn set_location(
+        &self,
+        lat: f64,
+        lon: f64,
+        src: LocSource,
+        now: DateTime<Utc>,
+    ) -> Result<RegionChange, LocationError> {
+        let mut cur = lock(&self.loc_source);
+        if !may_replace(*cur, src) {
+            return Ok(RegionChange::Unchanged);
+        }
+        let r = self.engine().set_location(lat, lon, now)?;
+        *cur = Some(src);
+        if src != LocSource::Manual {
+            log::info!(
+                "location: {} {}",
+                if src == LocSource::Os { "os" } else { "ip" },
+                rounded((lat, lon))
+            );
+        }
+        Ok(r)
+    }
+
+    pub fn loc_source(&self) -> Option<LocSource> {
+        *lock(&self.loc_source)
     }
 
     /// Whether the app `id` must be pushed away now; `Err` is a store failure (the caller

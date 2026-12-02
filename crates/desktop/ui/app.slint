@@ -2,12 +2,13 @@
 import { ScrollView, Palette } from "std-widgets.slint";
 import { Theme, Space, Size, Type } from "@pray1st/theme.slint";
 import { DTr, Screen, SideNav, PageHeader, Panel } from "shell.slint";
-import { Desk, HomeBody, LocationBody, HomeMode, RowBadge, StepState, DeskRowUi, StepUi } from "home.slint";
+import { Desk, HomeBody, HomeMode, RowBadge, StepState, DeskRowUi, StepUi } from "home.slint";
+import { LocData, LocRow, LocationBody } from "location.slint";
 
 import { ProofData, ProofBody } from "proof.slint";
 import { LockWindow } from "lock.slint";
 
-export { DTr, Desk, ProofData, Screen, HomeMode, RowBadge, StepState, DeskRowUi, StepUi, LockWindow }
+export { DTr, Desk, LocData, LocRow, ProofData, Screen, HomeMode, RowBadge, StepState, DeskRowUi, StepUi, LockWindow }
 
 export component AppWindow inherits Window {
     in-out property <Screen> screen: Screen.home;
@@ -74,7 +75,10 @@ export component AppWindow inherits Window {
                         width: body.inner;
                         two-col: body.inner >= Size.two-col-min;
                     }
-                    if root.screen == Screen.location: LocationBody { width: body.inner; }
+                    if root.screen == Screen.location: LocationBody {
+                        width: body.inner;
+                        two-col: body.inner >= Size.two-col-min;
+                    }
                     if root.screen == Screen.proof: ProofBody {
                         width: body.inner;
                         two-col: body.inner >= Size.two-col-min;

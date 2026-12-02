@@ -6,6 +6,7 @@ pub mod config;
 pub mod dview;
 pub mod enforce;
 pub mod instance;
+pub mod location;
 pub mod logger;
 pub mod media;
 pub mod notify;
