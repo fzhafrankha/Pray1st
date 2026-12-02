@@ -8,7 +8,8 @@ files = [app]
 symlinks = {"Applications": "/Applications"}
 icon = defines["icon"]  # noqa: F821
 background = defines["background"]  # noqa: F821
-hide_extensions = ["Pray1st.app"]
+# No hide_extensions: it sets com.apple.FinderInfo on the bundle, which breaks
+# `codesign --verify --strict` (Gatekeeper may call the app damaged). Finder hides ".app" by default.
 
 default_view = "icon-view"
 show_status_bar = False
