@@ -17,6 +17,7 @@ chrono-tz = "0.10"
 dirs = "6"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 log = "0.4"
+plist = "1"
 pray1st-core = { path = "../core" }
 pray1st-ui = { path = "../ui" }
 serde = { version = "1.0.229", features = ["derive"] }

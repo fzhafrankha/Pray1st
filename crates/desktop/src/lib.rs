@@ -2,6 +2,7 @@
 //! window and (later tasks) tray, notifications and enforcement. Decisions live in host-tested
 //! modules; `ui.rs` is Slint glue.
 pub mod app;
+pub mod apps;
 pub mod config;
 pub mod dview;
 pub mod enforce;

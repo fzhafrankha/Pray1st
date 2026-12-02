@@ -1,0 +1,189 @@
+// Desktop History (Figma 23:330 "Riwayat sholat"): one panel per day, newest first, and the
+// range, today's summary and the privacy note on the right. Button proofs only: no thumbnails.
+// Data in `HistData` (src/ui.rs); labels in DTr.
+import { Theme, Space, Radius, Size, Type } from "@pray1st/theme.slint";
+import { DTr, Panel, DeskOverline } from "shell.slint";
+
+// `tone`: 0 = recorded (primary), 1 = neutral, 2 = missed (warning).
+export struct HistCell { prayer: string, detail: string, status: string, tone: int, current: bool, label: string }
+export struct HistDay { date: string, today: bool, cells: [HistCell] }
+export struct SumRow { count: string, label: string }
+
+export global HistData {
+    in property <[HistDay]> days;
+    in property <[SumRow]> summary;
+    // "30 hari terakhir".
+    in property <string> range;
+}
+
+component Cell inherits Text {
+    in property <int> tone;
+    font-size: Type.small * 1rem;
+    font-weight: Type.medium;
+    color: root.tone == 0 ? Theme.primary : root.tone == 2 ? Theme.warning : Theme.muted-foreground;
+    vertical-alignment: center;
+}
+
+// Today (frame 10, top panel): prayer, recorded time, status.
+component TodayPanel inherits Panel {
+    in property <HistDay> day;
+    in property <bool> columns;
+    spacing: 0px;
+    Text { text: root.day.date; font-size: Type.d-section * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+    Rectangle { height: 22px; }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-bottom: 12px;
+        DeskOverline { text: DTr.col-prayer; font-size: Type.overline * 1rem; width: root.columns ? 236px : 160px; }
+        DeskOverline { text: DTr.col-recorded; font-size: Type.overline * 1rem; width: root.columns ? 220px : 120px; }
+        DeskOverline { text: DTr.col-status; font-size: Type.overline * 1rem; horizontal-stretch: 1; }
+    }
+    VerticalLayout {
+        spacing: 4px;
+        for c in root.day.cells: Rectangle {
+            height: 44px;
+            border-radius: Radius.small;
+            background: c.current ? Theme.tonal : transparent;
+            accessible-role: AccessibleRole.text;
+            accessible-label: c.label;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                Text {
+                    width: root.columns ? 236px : 160px;
+                    text: c.prayer;
+                    font-size: Type.body * 1rem;
+                    font-weight: c.current ? Type.semibold : Type.medium;
+                    color: Theme.foreground;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
+                Text {
+                    width: root.columns ? 220px : 120px;
+                    text: c.detail;
+                    font-size: Type.small * 1rem;
+                    color: Theme.muted-foreground;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.none;
+                }
+                Cell { text: c.status; tone: c.tone; horizontal-stretch: 1; accessible-role: AccessibleRole.none; }
+            }
+        }
+    }
+    Rectangle { height: 32px; }
+    Text { text: DTr.journal-note; font-size: Type.caption * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+}
+
+// An earlier day: prayer (or jamak pair) and status only.
+component DayPanel inherits Panel {
+    in property <HistDay> day;
+    in property <bool> columns;
+    spacing: 0px;
+    Text { text: root.day.date; font-size: Type.d-section * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+    Rectangle { height: 16px; }
+    for c in root.day.cells: HorizontalLayout {
+        height: 49px;
+        padding-left: 16px;
+        accessible-role: AccessibleRole.text;
+        accessible-label: c.label;
+        Text {
+            width: root.columns ? 456px : 280px;
+            text: c.prayer;
+            font-size: Type.body * 1rem;
+            font-weight: Type.medium;
+            color: Theme.foreground;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+        Cell { text: c.status; tone: c.tone == 0 ? 1 : c.tone; horizontal-stretch: 1; accessible-role: AccessibleRole.none; }
+    }
+}
+
+component RangePanel inherits Panel {
+    fill: Theme.tonal;
+    spacing: 0px;
+    Text { text: DTr.range-title; font-size: Type.title * 1rem; font-weight: Type.semibold; color: Theme.foreground; }
+    Rectangle { height: 22px; }
+    Rectangle {
+        height: Size.desk-button-lg;
+        border-radius: Radius.small;
+        background: Theme.surface;
+        Text {
+            x: 16px;
+            text: HistData.range;
+            font-size: Type.body * 1rem;
+            font-weight: Type.medium;
+            color: Theme.foreground;
+        }
+    }
+    Rectangle { height: 22px; }
+    Text { text: DTr.history-local; font-size: Type.caption * 1rem; color: Theme.muted-foreground; }
+}
+
+component SummaryPanel inherits Panel {
+    spacing: 0px;
+    Text { text: DTr.summary-title; font-size: Type.d-card-title * 1rem; font-weight: Type.semibold; color: Theme.foreground; }
+    Rectangle { height: 22px; }
+    VerticalLayout {
+        spacing: 10px;
+        for r in HistData.summary: HorizontalLayout {
+            spacing: 6px;
+            accessible-role: AccessibleRole.text;
+            accessible-label: r.count + " " + r.label;
+            Text { width: 60px; text: r.count; font-size: 24px; font-weight: Type.semibold; color: Theme.primary; accessible-role: AccessibleRole.none; }
+            Text { text: r.label; font-size: Type.small * 1rem; color: Theme.muted-foreground; vertical-alignment: center; accessible-role: AccessibleRole.none; }
+        }
+    }
+}
+
+component JournalPanel inherits Panel {
+    fill: Theme.tonal;
+    spacing: 0px;
+    Text { text: DTr.journal-title; font-size: Type.title-lg * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+    Rectangle { height: 40px; }
+    Text { text: DTr.journal-body; font-size: Type.body * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+}
+
+component EmptyPanel inherits Panel {
+    spacing: 0px;
+    pad: 40px;
+    Text { text: DTr.no-history; font-size: Type.d-section * 1rem; font-weight: Type.semibold; color: Theme.foreground; }
+    Rectangle { height: 16px; }
+    Text { text: DTr.history-empty; font-size: Type.body * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+}
+
+component Days inherits VerticalLayout {
+    in property <bool> columns;
+    spacing: Space.s5;
+    alignment: start;
+    if HistData.days.length == 0: EmptyPanel { }
+    for d in HistData.days: VerticalLayout {
+        if d.today: TodayPanel { day: d; columns: root.columns; }
+        if !d.today: DayPanel { day: d; columns: root.columns; }
+    }
+}
+
+export component HistoryBody inherits VerticalLayout {
+    in property <bool> two-col;
+    if root.two-col: HorizontalLayout {
+        spacing: Space.s5;
+        alignment: stretch;
+        Days { horizontal-stretch: 1; columns: true; }
+        VerticalLayout {
+            width: 364px;
+            spacing: Space.s5;
+            alignment: start;
+            RangePanel { }
+            if HistData.summary.length > 0: SummaryPanel { }
+            JournalPanel { }
+        }
+    }
+    if !root.two-col: VerticalLayout {
+        spacing: Space.s5;
+        if HistData.summary.length > 0: SummaryPanel { }
+        Days { columns: false; }
+        RangePanel { }
+        JournalPanel { }
+    }
+}

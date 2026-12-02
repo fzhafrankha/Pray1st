@@ -2,7 +2,9 @@
 //! the schedule table and the lock preparation steps. Pure functions, tested on the host.
 use chrono::{DateTime, Duration, Utc};
 use pray1st_core::{LockPhase, Prayer, Snapshot};
-use pray1st_ui::i18n::{K, Loc};
+use pray1st_ui::history::{CellKind, HistoryDay};
+use pray1st_ui::i18n::{K, Lang, Loc};
+use pray1st_ui::settings_view::{AppRow, AppState};
 use pray1st_ui::view::{
     HomeView, LockView, ProofView, clock_zone, home_view, lock_view, proof_view, snap_tz,
 };
@@ -371,6 +373,59 @@ pub fn desk_proof(
     (view, lines)
 }
 
+/// "Ringkasan hari ini" (frame 10): how many of today's prayers are in each state, in the
+/// order OnTime, Jamak, Uzur, Missed, NotYet; states with none are left out.
+pub fn today_summary(day: &HistoryDay, loc: Loc) -> Vec<(usize, String)> {
+    [
+        (CellKind::OnTime, K::OnTime),
+        (CellKind::Jamak, K::Jamak),
+        (CellKind::Uzur, K::Uzur),
+        (CellKind::Missed, K::Missed),
+        (CellKind::NotYet, K::DNotYetTime),
+    ]
+    .into_iter()
+    .map(|(kind, k)| {
+        let n = day.cells.iter().filter(|c| c.kind == kind).count();
+        (n, loc.t(k).to_string())
+    })
+    .filter(|(n, _)| *n > 0)
+    .collect()
+}
+
+/// "A", "A dan B", "A, B, dan C", "A, B, C, dan 2 lainnya" (EN without the serial comma).
+pub fn join_names(names: &[&str], loc: Loc) -> String {
+    let and = loc.t(K::DAnd);
+    let comma = if loc.lang == Lang::Id { "," } else { "" };
+    let (shown, last) = match names {
+        [] => return String::new(),
+        [a] => return (*a).to_string(),
+        [a, b] => return format!("{a} {and} {b}"),
+        [a, b, c] => (vec![*a, *b], c.to_string()),
+        [a, b, c, rest @ ..] => (vec![*a, *b, *c], loc.f(K::DMore, &[&rest.len()])),
+    };
+    format!("{}{comma} {and} {last}", shown.join(", "))
+}
+
+/// "Sesuai pilihanmu" (frame 12): which apps pause and which stay usable; "" when none.
+pub fn policy_lines(rows: &[AppRow], loc: Loc) -> (String, String) {
+    let line = |state: AppState, k: K| {
+        let names: Vec<&str> = rows
+            .iter()
+            .filter(|r| r.state == state)
+            .map(|r| r.label.as_str())
+            .collect();
+        if names.is_empty() {
+            String::new()
+        } else {
+            loc.f(k, &[&join_names(&names, loc)])
+        }
+    };
+    (
+        line(AppState::Locked, K::DPolicyLocked),
+        line(AppState::Allowed, K::DPolicyFree),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -638,5 +693,73 @@ mod tests {
             "Pengingat sholat · sekarang"
         );
         assert_eq!(Loc::EN.t(K::DFocusTitle), "Focus stays protected");
+    }
+    #[test]
+    fn join_names_both_languages() {
+        assert_eq!(join_names(&["Chrome"], Loc::ID), "Chrome");
+        assert_eq!(
+            join_names(&["Chrome", "Instagram"], Loc::ID),
+            "Chrome dan Instagram"
+        );
+        assert_eq!(join_names(&["A", "B", "C"], Loc::ID), "A, B, dan C");
+        assert_eq!(
+            join_names(&["A", "B", "C", "D", "E"], Loc::ID),
+            "A, B, C, dan 2 lainnya"
+        );
+        assert_eq!(join_names(&["A", "B"], Loc::EN), "A and B");
+        assert_eq!(join_names(&["A", "B", "C"], Loc::EN), "A, B and C");
+        assert_eq!(
+            join_names(&["A", "B", "C", "D"], Loc::EN),
+            "A, B, C and 1 more"
+        );
+    }
+
+    #[test]
+    fn policy_lines_follow_rows() {
+        let mut e = linked_engine();
+        e.set_app_allowed("com.google.Maps", true, wib(1, 9, 0))
+            .unwrap();
+        let inst = [
+            ("com.google.Chrome", "Chrome"),
+            ("com.burbn.instagram", "Instagram"),
+            ("com.google.Maps", "Maps"),
+        ]
+        .map(|(a, b)| (a.to_string(), b.to_string()));
+        let rows =
+            pray1st_ui::settings_view::app_rows(&e, &inst, "id.pray1st.desktop", Loc::ID).unwrap();
+        assert_eq!(
+            policy_lines(&rows, Loc::ID),
+            (
+                "Chrome dan Instagram dijeda saat kunci aktif.".into(),
+                "Maps tetap bisa digunakan.".into()
+            )
+        );
+        assert_eq!(
+            policy_lines(&rows[..1], Loc::EN),
+            ("Chrome pause while the lock is on.".into(), String::new())
+        );
+    }
+
+    #[test]
+    fn summary_counts_today() {
+        let a =
+            crate::testsupport::desktop_app_jakarta(&pray1st_ui::testsupport::temp_dir("summary"));
+        a.press_done(crate::app::tests::dzuhur(), false, wib(1, 11, 50))
+            .unwrap();
+        let days = pray1st_ui::history::load_history(
+            &mut a.engine(),
+            wib(1, 12, 0),
+            30,
+            &a.data.join("journal"),
+            Loc::ID,
+        )
+        .unwrap();
+        let s = today_summary(&days[0], Loc::ID);
+        assert!(s.contains(&(1, "Tepat waktu".into())));
+        assert!(s.contains(&(3, "Belum masuk waktu".into()))); // Ashar, Maghrib, Isya
+        assert_eq!(
+            today_summary(&days[0], Loc::EN).last().unwrap().1,
+            "Not yet time"
+        );
     }
 }

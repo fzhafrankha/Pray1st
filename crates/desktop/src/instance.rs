@@ -86,6 +86,9 @@ pub enum Command {
     /// Debug builds only: mark one app id as allowed while locked (QA data sets lock only
     /// the test apps it chose).
     Allow(String),
+    /// Debug builds only: open a screen by name (`home`, `history`, `settings`, `rules`,
+    /// `uzur`, `welcome`, `setup`, `location`) for screenshots without clicking.
+    Screen(String),
 }
 
 pub fn parse_command(line: &str) -> Option<Command> {
@@ -120,6 +123,22 @@ pub fn parse_command(line: &str) -> Option<Command> {
         }
         "allow" if cfg!(debug_assertions) && !arg.trim().is_empty() && !arg.contains(' ') => {
             Some(Command::Allow(arg.trim().into()))
+        }
+        "screen"
+            if cfg!(debug_assertions)
+                && matches!(
+                    arg.trim(),
+                    "home"
+                        | "history"
+                        | "settings"
+                        | "rules"
+                        | "uzur"
+                        | "welcome"
+                        | "setup"
+                        | "location"
+                ) =>
+        {
+            Some(Command::Screen(arg.trim().into()))
         }
         _ => None,
     }
@@ -180,6 +199,11 @@ mod tests {
             debug(Command::Allow("com.google.Chrome".into()))
         );
         assert_eq!(parse_command("allow a b"), None);
+        assert_eq!(
+            parse_command("screen rules"),
+            debug(Command::Screen("rules".into()))
+        );
+        assert_eq!(parse_command("screen proof"), None);
         assert_eq!(parse_command("loc 200,0"), None);
         assert_eq!(parse_command("delete everything"), None);
     }

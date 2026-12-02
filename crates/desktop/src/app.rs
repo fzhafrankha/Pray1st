@@ -12,6 +12,7 @@ use pray1st_core::{
 use pray1st_ui::clock::{Clock, DebugJump, debug_target};
 use pray1st_ui::i18n::{K, Loc, device_loc};
 use pray1st_ui::proof_text::unlock_message;
+use pray1st_ui::settings_view::change_lead;
 use pray1st_ui::view::prayer_name;
 
 use crate::config::DesktopConfig;
@@ -150,6 +151,19 @@ impl App {
 
     pub fn lead_minutes(&self) -> [u32; 5] {
         *lock(&self.lead_minutes)
+    }
+
+    /// One -/+ press on the lead minutes of `Prayer::ALL[index]` (refused while locked).
+    pub fn change_lead(
+        &self,
+        index: usize,
+        delta: i32,
+        now: DateTime<Utc>,
+    ) -> Result<(), SettingsError> {
+        let mut e = self.engine();
+        change_lead(&mut e, index, delta, self.cfg.ui.lead_step_minutes, now)?;
+        *lock(&self.lead_minutes) = e.settings()?.lead_minutes;
+        Ok(())
     }
 
     pub fn set_uzur(&self, on: bool, now: DateTime<Utc>) -> Result<(), SettingsError> {
@@ -382,6 +396,18 @@ pub(crate) mod tests {
             b.engine().snapshot(wib(1, 15, 10)).unwrap().phase,
             LockPhase::Locked { key, .. } if key.prayer == pray1st_core::Prayer::Ashar
         ));
+    }
+
+    #[test]
+    fn lead_change_updates_the_tray_cache_and_is_refused_while_locked() {
+        let a = crate::testsupport::desktop_app_jakarta(&temp_dir("lead"));
+        a.change_lead(1, 2, wib(1, 9, 0)).unwrap();
+        assert_eq!(a.lead_minutes()[1], 20);
+        assert!(matches!(
+            a.change_lead(1, 1, wib(1, 11, 30)),
+            Err(SettingsError::Locked)
+        ));
+        assert_eq!(a.lead_minutes()[1], 20);
     }
 
     #[test]

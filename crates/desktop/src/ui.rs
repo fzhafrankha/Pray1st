@@ -59,6 +59,14 @@ struct Shell {
     last_ip: Cell<Option<Instant>>,
     /// The Location screen was opened by the app (no region), not by the location chip.
     auto_location: Cell<bool>,
+    /// The notification permission as last reported.
+    notif: Cell<PermState>,
+    /// Installed apps for the App rules screen: read once per visit on a background thread.
+    installed: RefCell<Option<Vec<(String, String)>>>,
+    apps_loading: Cell<bool>,
+    rules_query: RefCell<String>,
+    /// The last refused change on Settings / App rules / Uzur ("" when none).
+    message: RefCell<String>,
 }
 
 pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
@@ -82,6 +90,11 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
         started: Instant::now(),
         last_ip: Cell::new(None),
         auto_location: Cell::new(false),
+        notif: Cell::new(PermState::Unknown),
+        installed: RefCell::new(None),
+        apps_loading: Cell::new(false),
+        rules_query: RefCell::new(String::new()),
+        message: RefCell::new(String::new()),
     });
     // Closing the main window only hides it; the process keeps running (tray, later tasks).
     shell
@@ -340,9 +353,31 @@ fn start_notifications() {
     notify::permission(Box::new(|st| match st {
         PermState::Unknown => notify::request_permission(Box::new(|st| {
             log::info!("notify: {}", perm_word(st));
+            note_notif(st);
         })),
-        st => log::info!("notify: {}", perm_word(st)),
+        st => {
+            log::info!("notify: {}", perm_word(st));
+            note_notif(st);
+        }
     }));
+}
+
+/// Stores a permission answer (it arrives on some thread) on the main thread.
+fn note_notif(st: PermState) {
+    let post = slint::invoke_from_event_loop(move || {
+        if let Some(s) = SHELL.with(|w| w.borrow().upgrade()) {
+            s.notif.set(st);
+        }
+    });
+    if let Err(e) = post {
+        log::warn!("notify: state lost: {e}");
+    }
+}
+
+/// Asks the OS for the current notification permission again (it may change in System
+/// Settings while Pray1st runs).
+fn recheck_notif() {
+    notify::permission(Box::new(note_notif));
 }
 
 fn perm_word(st: PermState) -> &'static str {
@@ -405,6 +440,7 @@ fn wire(shell: &Rc<Shell>) {
         })
     });
     wire_location(shell);
+    wire_settings(shell);
     let desk = w.global::<Desk>();
     let s = shell.clone();
     desk.on_manage_rules(move || guarded("manage-rules", || go(&s, Screen::Rules)));
@@ -431,8 +467,121 @@ fn wire(shell: &Rc<Shell>) {
 }
 
 fn go(shell: &Shell, screen: Screen) {
+    shell.message.borrow_mut().clear();
+    if screen != Screen::Rules {
+        *shell.installed.borrow_mut() = None;
+        shell.rules_query.borrow_mut().clear();
+    } else if shell.installed.borrow().is_none() {
+        load_apps(shell);
+    }
+    if matches!(screen, Screen::Settings | Screen::Setup) {
+        recheck_notif();
+    }
     shell.main.set_screen(screen);
     refresh(shell);
+}
+
+/// Reads the installed apps on a background thread (a few hundred `Info.plist` files).
+fn load_apps(shell: &Shell) {
+    if shell.apps_loading.replace(true) {
+        return;
+    }
+    let spawned = std::thread::Builder::new().name("apps".into()).spawn(|| {
+        let apps = std::panic::catch_unwind(crate::apps::installed).unwrap_or_else(|_| {
+            log::error!("apps: listing panicked");
+            Vec::new()
+        });
+        log::info!("apps: {} installed", apps.len());
+        let post = slint::invoke_from_event_loop(move || {
+            if let Some(s) = SHELL.with(|w| w.borrow().upgrade()) {
+                s.apps_loading.set(false);
+                if s.main.get_screen() == Screen::Rules {
+                    *s.installed.borrow_mut() = Some(apps);
+                    refresh(&s);
+                }
+            }
+        });
+        if let Err(e) = post {
+            log::error!("apps: list lost: {e}");
+        }
+    });
+    if let Err(e) = spawned {
+        shell.apps_loading.set(false);
+        log::error!("apps: no thread: {e}");
+    }
+}
+
+/// Shows a refused change (`SettingsLocked`, …) on the screen and in the log.
+fn settings_result(shell: &Shell, what: &str, r: Result<(), pray1st_core::SettingsError>) {
+    let msg = match r {
+        Ok(()) => String::new(),
+        Err(e) => {
+            log::info!("{what} refused: {e}");
+            shell
+                .app
+                .loc()
+                .t(pray1st_ui::settings_view::settings_message(&e))
+                .to_string()
+        }
+    };
+    *shell.message.borrow_mut() = msg;
+    refresh(shell);
+}
+
+fn wire_settings(shell: &Rc<Shell>) {
+    let d = shell.main.global::<SetData>();
+    let s = shell.clone();
+    d.on_step(move |i, delta| {
+        guarded("lead", || {
+            let app = s.app;
+            let r = app.change_lead(i.max(0) as usize, delta, app.now());
+            log::info!("lead {i} {delta:+} -> {:?}", app.lead_minutes());
+            settings_result(&s, "lead", r);
+        })
+    });
+    let s = shell.clone();
+    d.on_choose_language(move |i| {
+        guarded("language", || {
+            let Some((l, _)) = pray1st_ui::settings_view::LANGUAGES.get(i.max(0) as usize) else {
+                return;
+            };
+            let r = s.app.set_language(*l, s.app.now());
+            log::info!("language {l:?}");
+            settings_result(&s, "language", r);
+        })
+    });
+    let s = shell.clone();
+    d.on_rules(move || guarded("rules", || go(&s, Screen::Rules)));
+    let s = shell.clone();
+    d.on_uzur(move || guarded("uzur", || go(&s, Screen::Uzur)));
+    let s = shell.clone();
+    d.on_perms(move || guarded("perms", || go(&s, Screen::Setup)));
+    let r = shell.main.global::<RulesData>();
+    let s = shell.clone();
+    r.on_toggle(move |id, on| {
+        guarded("rule", || {
+            let app = s.app;
+            // Switch on = locked at prayer time.
+            let res = app.engine().set_app_allowed(&id, !on, app.now());
+            log::info!("rule {id} locked={on} -> {:?}", res.as_ref().map(|_| ()));
+            settings_result(&s, "rule", res);
+        })
+    });
+    let s = shell.clone();
+    r.on_search(move |q| {
+        guarded("rule-search", || {
+            *s.rules_query.borrow_mut() = q.to_string();
+            refresh(&s);
+        })
+    });
+    let s = shell.clone();
+    shell.main.global::<UzurData>().on_set(move |on| {
+        guarded("uzur-set", || {
+            let r = s.app.set_uzur(on, s.app.now());
+            log::info!("uzur {on} -> {:?}", r.as_ref().map(|_| ()));
+            settings_result(&s, "uzur", r);
+        })
+    });
 }
 
 /// "I have prayed" (lock window, Home): records, lowers the lock window and opens "Proof
@@ -651,6 +800,21 @@ fn run_command(shell: &Shell, line: &str) {
             let r = app.engine().set_app_allowed(&id, true, app.now());
             log::info!("debug allow {id} -> {:?}", r.map_err(|e| e.to_string()));
         }
+        Some(Command::Screen(name)) => {
+            let screen = match name.as_str() {
+                "history" => Screen::History,
+                "settings" => Screen::Settings,
+                "rules" => Screen::Rules,
+                "uzur" => Screen::Uzur,
+                "welcome" => Screen::Welcome,
+                "setup" => Screen::Setup,
+                "location" => Screen::Location,
+                _ => Screen::Home,
+            };
+            log::info!("debug screen {name}");
+            go(shell, screen);
+            show_main(shell);
+        }
         None => log::warn!("unknown command: {line}"),
     }
 }
@@ -755,6 +919,11 @@ fn refresh(shell: &Shell) {
         );
     }
     set_lock(shell, &snap, now, loc);
+    match screen {
+        Screen::History => set_history(shell, now, loc),
+        Screen::Settings | Screen::Rules | Screen::Uzur => set_settings(shell, &snap, &h, loc),
+        _ => {}
+    }
     if let Some(r) = *shell.receipt.borrow() {
         set_proof(w, &r, &snap, &h, now, loc);
     }
@@ -801,6 +970,171 @@ fn set_lock(shell: &Shell, snap: &Snapshot, now: DateTime<Utc>, loc: Loc) {
     l.set_jamak_note(d.view.jamak_note.into());
     l.set_proof_enabled(d.view.proof_enabled);
     l.set_caption(d.caption.into());
+}
+
+fn set_history(shell: &Shell, now: DateTime<Utc>, loc: Loc) {
+    use pray1st_ui::history::CellKind;
+    let app = shell.app;
+    let days = pray1st_ui::history::load_history(
+        &mut app.engine(),
+        now,
+        app.cfg.ui.history_days,
+        &app.data.join("journal"),
+        loc,
+    )
+    .unwrap_or_else(|e| {
+        log::warn!("history failed: {e}");
+        Vec::new()
+    });
+    let d = shell.main.global::<HistData>();
+    d.set_range(loc.f(K::HistoryRange, &[&app.cfg.ui.history_days]).into());
+    let summary = days
+        .first()
+        .map(|t| dview::today_summary(t, loc))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(n, label)| SumRow {
+            count: n.to_string().into(),
+            label: label.into(),
+        })
+        .collect();
+    set_model(|| d.get_summary(), |m| d.set_summary(m), summary);
+    let ui_days: Vec<HistDay> = days
+        .iter()
+        .enumerate()
+        .map(|(i, day)| {
+            // Today highlights its latest recorded prayer (frame 10).
+            let latest = (i == 0)
+                .then(|| {
+                    day.cells
+                        .iter()
+                        .rposition(|c| !matches!(c.kind, CellKind::NotYet | CellKind::Before))
+                })
+                .flatten();
+            let cells: Vec<HistCell> = day
+                .cells
+                .iter()
+                .enumerate()
+                .map(|(j, c)| HistCell {
+                    prayer: c.prayer.clone().into(),
+                    detail: c.detail.clone().into(),
+                    status: c.status.into(),
+                    tone: match c.kind {
+                        CellKind::OnTime | CellKind::Jamak => 0,
+                        CellKind::Missed => 2,
+                        _ => 1,
+                    },
+                    current: Some(j) == latest,
+                    label: c.label.clone().into(),
+                })
+                .collect();
+            HistDay {
+                date: day.date.clone().into(),
+                today: i == 0,
+                cells: ModelRc::new(VecModel::from(cells)),
+            }
+        })
+        .collect();
+    // Nested models compare by identity: rebuild only when the text changed.
+    let key: Vec<String> = days.iter().map(|d| format!("{d:?}")).collect();
+    let changed = HIST_KEY.with(|k| {
+        let same = *k.borrow() == key;
+        *k.borrow_mut() = key;
+        !same
+    });
+    if changed || d.get_days().row_count() != ui_days.len() {
+        d.set_days(ModelRc::new(VecModel::from(ui_days)));
+    }
+}
+
+thread_local! {
+    /// What the History models were built from (see `set_history`).
+    static HIST_KEY: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+fn set_settings(shell: &Shell, snap: &Snapshot, h: &HomeView, loc: Loc) {
+    use pray1st_ui::settings_view::{AppState, LANGUAGES, app_rows, filter_rows, lead_rows};
+    let app = shell.app;
+    let locked = matches!(snap.phase, LockPhase::Locked { .. });
+    let d = shell.main.global::<SetData>();
+    d.set_locked(locked);
+    d.set_message(shell.message.borrow().clone().into());
+    d.set_lead_help(
+        loc.f(K::LeadHelp, &[&app.core_cfg.lock.max_lead_minutes])
+            .into(),
+    );
+    let leads = lead_rows(&app.engine(), loc)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, value)| LeadRow {
+            name: name.into(),
+            value: value.into(),
+        })
+        .collect();
+    set_model(|| d.get_leads(), |m| d.set_leads(m), leads);
+    let langs = LANGUAGES.iter().map(|(_, k)| loc.t(*k).into()).collect();
+    set_model(|| d.get_languages(), |m| d.set_languages(m), langs);
+    let lang = app.language();
+    d.set_language(LANGUAGES.iter().position(|(l, _)| *l == lang).unwrap_or(0) as i32);
+    let ok = shell.os_loc.get() == OsLocState::Authorized
+        && shell.notif.get() == PermState::Granted
+        && shell.guard.get() != GuardStatus::Off;
+    d.set_perms_ok(ok);
+    d.set_perms_title(
+        if ok {
+            format!("✓ {}", loc.t(K::PermsAllOn))
+        } else {
+            loc.t(K::PermsIncomplete).to_string()
+        }
+        .into(),
+    );
+
+    let r = shell.main.global::<RulesData>();
+    let installed = shell.installed.borrow();
+    r.set_loading(installed.is_none());
+    let rows = installed
+        .as_deref()
+        .map(|i| app_rows(&app.engine(), i, crate::enforce::OWN_ID, loc))
+        .transpose()
+        .unwrap_or_else(|e| {
+            log::warn!("rules failed: {e}");
+            None
+        })
+        .unwrap_or_default();
+    let (pl, pf) = dview::policy_lines(&rows, loc);
+    r.set_policy_locked(pl.into());
+    r.set_policy_free(pf.into());
+    let rows = filter_rows(rows, &shell.rules_query.borrow())
+        .into_iter()
+        .map(|row| RuleRow {
+            id: row.pkg.into(),
+            label: row.label.into(),
+            note: row.note.into(),
+            on: row.state.locked(),
+            fixed: match row.state {
+                AppState::AlwaysAllowed => loc.t(K::FixedAllowed).into(),
+                AppState::NeverAllowed => loc.t(K::FixedLocked).into(),
+                _ => "".into(),
+            },
+        })
+        .collect();
+    set_model(|| r.get_rows(), |m| r.set_rows(m), rows);
+
+    let u = shell.main.global::<UzurData>();
+    let on = app.uzur();
+    u.set_on(on);
+    u.set_can_toggle(on || !locked);
+    u.set_place(h.place.clone().into());
+    let times = h
+        .rows
+        .iter()
+        .map(|r| TimeRow {
+            name: r.name.clone().into(),
+            time: r.time.clone().into(),
+            current: r.next,
+        })
+        .collect();
+    set_model(|| u.get_times(), |m| u.set_times(m), times);
 }
 
 fn set_proof(
@@ -996,4 +1330,51 @@ fn set_labels(t: &DTr<'_>, loc: Loc) {
     t.set_proof_unlocked(s(K::DProofUnlocked));
     t.set_return_title(s(K::DReturnTitle));
     t.set_return_body(s(K::DReturnBody));
+    t.set_col_recorded(up(K::DColRecorded));
+    t.set_range_title(s(K::DRangeTitle));
+    t.set_history_local(s(K::HistoryLocal));
+    t.set_summary_title(s(K::DSummaryTitle));
+    t.set_journal_title(s(K::DJournalTitle));
+    t.set_journal_body(s(K::DJournalBody));
+    t.set_journal_note(s(K::DJournalNote));
+    t.set_no_history(s(K::NoHistory));
+    t.set_history_empty(s(K::HistoryEmptyBody));
+    t.set_lead_header(s(K::LeadHeader));
+    t.set_outside_lock(s(K::DOutsideLock));
+    t.set_language_header(s(K::LanguageHeader));
+    t.set_app_rules(s(K::AppRules));
+    t.set_app_rules_help(s(K::AppRulesHelp));
+    t.set_manage_apps(s(K::DManageApps));
+    t.set_uzur_mode(s(K::UzurMode));
+    t.set_uzur_help(s(K::UzurHelp));
+    t.set_open_uzur(s(K::DOpenUzur));
+    t.set_perms_manage(s(K::DPermsManage));
+    t.set_manage_perms(s(K::DManagePerms));
+    t.set_rules_headline(s(K::DRulesHeadline));
+    t.set_rules_free(s(K::DRulesFree));
+    t.set_search_apps(s(K::SearchApps));
+    t.set_no_app_match(s(K::NoAppMatch));
+    t.set_rules_saved(s(K::DRulesSaved));
+    t.set_system_title(s(K::SystemTitle));
+    t.set_system_body(s(K::DSystemBody));
+    t.set_system_reach(s(K::DSystemReach));
+    t.set_policy_title(s(K::DPolicyTitle));
+    t.set_policy_settings(s(K::DPolicySettings));
+    t.set_policy_outside(s(K::DPolicyOutside));
+    t.set_on(s(K::DOn));
+    t.set_off(s(K::DOff));
+    t.set_uzur_on_overline(up(K::UzurOnOverline));
+    t.set_uzur_off_overline(up(K::DUzurOffOverline));
+    t.set_uzur_on_title(s(K::UzurOnTitle));
+    t.set_uzur_on_body(s(K::UzurOnBody));
+    t.set_uzur_off(s(K::UzurOff));
+    t.set_uzur_on(s(K::DUzurOn));
+    t.set_uzur_changes_title(s(K::UzurChangesTitle));
+    t.set_uzur_change_1(s(K::UzurChange1));
+    t.set_uzur_change_2(s(K::UzurChange2));
+    t.set_uzur_change_3(s(K::UzurChange3));
+    t.set_schedule_runs(s(K::DScheduleRuns));
+    t.set_before_title(s(K::DBeforeTitle));
+    t.set_uzur_changes_note(s(K::UzurChangesNote));
+    t.set_uzur_off_note(s(K::UzurOffNote));
 }
