@@ -8,6 +8,8 @@
 	<string>Pray1st</string>
 	<key>CFBundleDisplayName</key>
 	<string>Pray1st</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleExecutable</key>
 	<string>pray1st-desktop</string>
 	<key>CFBundlePackageType</key>
