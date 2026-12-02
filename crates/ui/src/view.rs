@@ -246,6 +246,9 @@ pub struct HomeView {
     /// "Dzuhur" and "11:45" ("besok 04:06" for tomorrow); "" without a countdown.
     pub next_name: String,
     pub next_time: String,
+    /// `next_time` split for narrow places: the clock alone and "besok"/"tomorrow" (or "").
+    pub next_clock: String,
+    pub next_day: String,
     pub countdown_s: Option<i64>,
     /// Changes once a minute, not every second (screen readers).
     pub countdown_a11y: String,
@@ -299,6 +302,8 @@ pub fn home_view(
         offline: false,
         next_name: String::new(),
         next_time: String::new(),
+        next_clock: String::new(),
+        next_day: String::new(),
         countdown_s: None,
         countdown_a11y: String::new(),
         lock_line: String::new(),
@@ -369,11 +374,13 @@ pub fn home_view(
     if let Some(c) = &snap.countdown {
         let at = loc.clock(c.prayer_at, day.tz);
         v.next_name = loc.prayer(c.next.prayer).into();
-        v.next_time = if c.next.date == day.date {
-            at
+        if c.next.date == day.date {
+            v.next_time = at.clone();
         } else {
-            loc.f(K::TomorrowAt, &[&at])
-        };
+            v.next_time = loc.f(K::TomorrowAt, &[&at]);
+            v.next_day = loc.f(K::TomorrowAt, &[&""]).trim().to_string();
+        }
+        v.next_clock = at;
         let s = secs(c.until_prayer);
         v.countdown_s = Some(s);
         v.countdown_a11y = countdown_a11y(loc, s);
@@ -996,6 +1003,8 @@ mod tests {
         ] {
             let v = home_view(&snap, t, false, SOON, &[], loc);
             assert_eq!((v.next_name.as_str(), v.next_time.as_str()), (name, time));
+            let (day, clock) = time.split_once(' ').unwrap();
+            assert_eq!((v.next_day.as_str(), v.next_clock.as_str()), (day, clock));
             assert_eq!(v.countdown_s, Some((8 * 60 + 6) * 60));
             assert!(v.rows.iter().all(|r| !r.next));
         }
