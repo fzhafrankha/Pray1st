@@ -21,7 +21,8 @@ import java.util.concurrent.Executors
  * lists the app in the shade's active apps, whose "Stop" unbinds the lock guard). Every tick
  * (alarm, boot/time change, app opened, guard (dis)connected, settings changed, proof accepted)
  * refreshes schedules when due, re-pushes the runtime allow-list, posts the non-removable status
- * notification, arms the next exact alarm and re-judges the app in front. The countdown ticks
+ * notification, arms the next exact alarm, holds or releases the audio focus ([MediaHold]) and
+ * re-judges the app in front. The countdown ticks
  * in SystemUI (chronometer), never by re-posting every second.
  */
 object Tick {
@@ -61,6 +62,10 @@ object Tick {
                 main.removeCallbacksAndMessages(REPOST)
                 val repost = state?.getOrNull(14)?.toLongOrNull() ?: -1
                 if (repost > 0) HandlerCompat.postDelayed(main, { run(ctx) }, REPOST, repost)
+                // From the prayer time until the proof or the window end: other media paused.
+                val hold = state?.getOrNull(17) == "1"
+                val refocusMs = state?.getOrNull(18)?.toLongOrNull() ?: 0
+                main.post { MediaHold.update(ctx, hold, refocusMs) }
             } finally {
                 // The guard keeps its state on the main thread.
                 main.post { LockService.instance?.recheck() }

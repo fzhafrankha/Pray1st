@@ -42,6 +42,12 @@ unbound_grace_secs = 10
 # alarm), never outside that span.
 progress_refresh_secs = 60
 
+[media]
+# From the prayer time until the photo proof or the end of the lock window, Pray1st holds the
+# audio focus so other players pause; when a player takes it back (playback started again) the
+# focus is asked for again, at most once per this many seconds.
+refocus_min_secs = 2
+
 [debug]
 # Debug-build clock jumps land this far past (or before, for prelock) the target instant.
 jump_margin_secs = 30
