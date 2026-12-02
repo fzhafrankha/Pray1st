@@ -83,6 +83,9 @@ pub enum Command {
     /// Debug builds only: force the light or dark theme (`light`, `dark`, `system`) for
     /// comparing screens with the Figma frames.
     Scheme(String),
+    /// Debug builds only: mark one app id as allowed while locked (QA data sets lock only
+    /// the test apps it chose).
+    Allow(String),
 }
 
 pub fn parse_command(line: &str) -> Option<Command> {
@@ -114,6 +117,9 @@ pub fn parse_command(line: &str) -> Option<Command> {
         })),
         "scheme" if cfg!(debug_assertions) && matches!(arg.trim(), "light" | "dark" | "system") => {
             Some(Command::Scheme(arg.trim().into()))
+        }
+        "allow" if cfg!(debug_assertions) && !arg.trim().is_empty() && !arg.contains(' ') => {
+            Some(Command::Allow(arg.trim().into()))
         }
         _ => None,
     }
@@ -169,6 +175,11 @@ mod tests {
             debug(Command::Lang(Language::English))
         );
         assert_eq!(parse_command("scheme blue"), None);
+        assert_eq!(
+            parse_command("allow com.google.Chrome"),
+            debug(Command::Allow("com.google.Chrome".into()))
+        );
+        assert_eq!(parse_command("allow a b"), None);
         assert_eq!(parse_command("loc 200,0"), None);
         assert_eq!(parse_command("delete everything"), None);
     }

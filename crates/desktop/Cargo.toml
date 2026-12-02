@@ -30,6 +30,8 @@ pray1st-core = { path = "../core", features = ["testutil"] }
 pray1st-ui = { path = "../ui", features = ["testsupport"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSLocale", "NSDateFormatter", "NSString", "NSArray", "NSFormatter", "NSProcessInfo"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace", "NSWindow", "NSView", "NSScreen", "NSGraphics"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSLocale", "NSDateFormatter", "NSString", "NSArray", "NSFormatter", "NSProcessInfo", "NSNotification", "NSOperation", "NSDictionary", "NSGeometry", "NSEnumerator"] }
+raw-window-handle = "0.6"

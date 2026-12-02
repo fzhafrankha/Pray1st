@@ -203,6 +203,12 @@ impl App {
         })
     }
 
+    /// Whether the app `id` must be pushed away now; `Err` is a store failure (the caller
+    /// fails closed).
+    pub fn is_locked_app(&self, id: &str, now: DateTime<Utc>) -> Result<bool, StoreError> {
+        self.engine().is_app_locked(id, now)
+    }
+
     /// Debug hook (`--cmd "jump …"`): applies `debug_target` to the clock; returns the log line.
     pub fn debug_jump(&self, cmd: &str) -> String {
         let now = self.now();

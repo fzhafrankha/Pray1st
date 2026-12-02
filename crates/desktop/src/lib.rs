@@ -4,6 +4,7 @@
 pub mod app;
 pub mod config;
 pub mod dview;
+pub mod enforce;
 pub mod instance;
 pub mod logger;
 pub mod overlay;

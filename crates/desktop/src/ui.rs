@@ -2,7 +2,7 @@
 //! `dview`; this file copies view models into Slint properties.
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use pray1st_core::{LockPhase, PrayerKey, Snapshot};
@@ -12,17 +12,23 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::app::{App, Receipt};
 use crate::dview::{self, GuardStatus, RowBadge as Rb, StepState as Ss};
+use crate::enforce::{self, Enforcer, FrontApp, Transition, front_kind, transition};
 use crate::instance::{self, Command};
-use crate::overlay::{Overlay, OverlayEvent, next_overlay};
+use crate::overlay::{Front, Overlay, OverlayEvent, next_overlay, place_overlay};
 
 slint::include_modules!();
+
+/// After pushing a locked app away, an allowed app coming in front within this time was
+/// activated by macOS, not by the user.
+const PUSH_GRACE: Duration = Duration::from_millis(3000);
 
 /// The windows and the state that is not in the Engine.
 struct Shell {
     app: &'static App,
     main: AppWindow,
     lock: LockWindow,
-    /// The enforcement backend's status (plan task 5); `Active` until then.
+    enforcer: RefCell<Box<dyn Enforcer>>,
+    /// The enforcement backend's status (a debug `guard` command can override it).
     guard: Cell<GuardStatus>,
     /// The catalog language last copied into `DTr`.
     labels: Cell<Option<Loc>>,
@@ -32,6 +38,8 @@ struct Shell {
     locked: Cell<Option<PrayerKey>>,
     /// The last "I have prayed", for the Proof screen.
     receipt: RefCell<Option<Receipt>>,
+    /// When a locked app was last pushed away (see `PUSH_GRACE`).
+    pushed: Cell<Option<Instant>>,
 }
 
 pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
@@ -39,12 +47,14 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
         app,
         main: AppWindow::new()?,
         lock: LockWindow::new()?,
-        guard: Cell::new(GuardStatus::Active),
+        enforcer: RefCell::new(enforce::backend()),
+        guard: Cell::new(GuardStatus::Off),
         labels: Cell::new(None),
         ticks: Cell::new(0),
         overlay: Cell::new(Overlay::Hidden),
         locked: Cell::new(None),
         receipt: RefCell::new(None),
+        pushed: Cell::new(None),
     });
     // Closing the main window only hides it; the process keeps running (tray, later tasks).
     shell
@@ -67,6 +77,14 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
         }
     });
     wire(&shell);
+    let weak = Rc::downgrade(&shell);
+    let guard = shell.enforcer.borrow_mut().start(Box::new(move |app| {
+        if let Some(s) = weak.upgrade() {
+            guarded("front", || on_front(&s, app));
+        }
+    }));
+    log::info!("enforce: guard {guard:?}");
+    shell.guard.set(guard);
     refresh(&shell);
     shell.main.show()?;
     let s = shell.clone();
@@ -151,11 +169,36 @@ fn show_main(shell: &Shell) {
     shell.main.window().request_redraw();
 }
 
+/// An app came in front (or launched): a locked one is pushed away and the lock window shown;
+/// an allowed one in front lowers the lock window.
+fn on_front(shell: &Shell, app: FrontApp) {
+    let now = shell.app.now();
+    let kind = front_kind(&app, enforce::OWN_ID, shell.app.is_locked_app(&app.id, now));
+    let in_front = {
+        let e = shell.enforcer.borrow();
+        if kind == Front::Locked {
+            e.push_away(&app.id);
+            shell.pushed.set(Some(Instant::now()));
+        }
+        e.frontmost().is_some_and(|f| f.id == app.id)
+    };
+    // macOS activates the next app (or leaves a full-screen Space) right after a hide; that
+    // app was not the user's choice, so the lock window is brought back instead of lowered.
+    let after_push = shell.pushed.get().is_some_and(|t| t.elapsed() < PUSH_GRACE);
+    if kind == Front::Allowed && in_front && after_push && shell.overlay.get() == Overlay::Shown {
+        log::info!("overlay kept: {} came in front after a hide", app.id);
+        return show_lock(shell);
+    }
+    // An allowed app launched in the background does not lower the lock window.
+    if kind == Front::Locked || in_front {
+        overlay_event(shell, OverlayEvent::Front(kind));
+    }
+}
+
 /// Applies `ev` to the overlay state and shows or hides the lock window.
 fn overlay_event(shell: &Shell, ev: OverlayEvent) {
     let before = shell.overlay.get();
-    // Front-app detection comes with the enforcement backend (plan task 5).
-    let after = next_overlay(before, ev, true);
+    let after = next_overlay(before, ev, shell.enforcer.borrow().can_detect_front());
     shell.overlay.set(after);
     if before == after && !(after == Overlay::Shown && ev == OverlayEvent::OpenRequested) {
         return;
@@ -169,24 +212,16 @@ fn overlay_event(shell: &Shell, ev: OverlayEvent) {
     }
 }
 
-/// The lock window over the whole primary screen, in front. Level and Spaces: plan task 5.
+/// The lock window over the whole main screen, in front, on every Space.
 fn show_lock(shell: &Shell) {
     refresh(shell);
     if let Err(e) = shell.lock.show() {
         return log::error!("lock window show failed: {e}");
     }
-    use slint::winit_030::WinitWindowAccessor;
-    let placed = shell.lock.window().with_winit_window(|w| {
-        let m = w.primary_monitor().or_else(|| w.current_monitor())?;
-        w.set_outer_position(m.position());
-        let _ = w.request_inner_size(m.size());
-        w.focus_window();
-        Some(())
-    });
-    if placed.flatten().is_none() {
-        log::warn!("lock window: no monitor to cover");
-    }
     activate_app();
+    if !place_overlay(shell.lock.window()) {
+        log::warn!("lock window: not placed");
+    }
 }
 
 /// Brings Pray1st (an agent app without a Dock icon) in front of the active app.
@@ -217,25 +252,40 @@ fn tick(shell: &Shell) {
         pray1st_ui::i18n::set_device(&lang, h24);
     }
     app.refresh_if_due(app.now());
-    let key = match app.engine().snapshot(app.now()) {
-        Ok(s) => match s.phase {
-            LockPhase::Locked { key, .. } => Some(key),
-            LockPhase::Free => None,
-        },
-        Err(e) => {
-            log::error!("snapshot failed: {e}");
-            shell.locked.get()
-        }
+    let phase = match app.engine().snapshot(app.now()) {
+        Ok(s) => s.phase,
+        Err(e) => return log::error!("snapshot failed: {e}"),
     };
-    let prev = shell.locked.replace(key);
-    match (prev, key) {
-        (p, Some(k)) if p != Some(k) => {
+    let key = match phase {
+        LockPhase::Locked { key, .. } => Some(key),
+        LockPhase::Free => None,
+    };
+    match transition(shell.locked.replace(key), &phase) {
+        Transition::Started(_) => {
+            let now = app.now();
+            // Fail-closed: a store error hides the app (always-allowed apps never fail).
+            let locked = |id: &str| app.is_locked_app(id, now).unwrap_or(true);
+            let n = shell.enforcer.borrow().sweep(&locked);
+            log::info!("enforce: sweep {n}");
+            if n > 0 {
+                shell.pushed.set(Some(Instant::now()));
+            }
             shell.lock.set_jamak(false);
             shell.lock.set_error("".into());
             overlay_event(shell, OverlayEvent::LockStarted);
         }
-        (Some(_), None) => overlay_event(shell, OverlayEvent::LockEnded),
-        _ => {}
+        Transition::Ended => overlay_event(shell, OverlayEvent::LockEnded),
+        Transition::None => {}
+    }
+    // Safety net for a missed notification: a locked app in front is pushed away again.
+    if key.is_some() {
+        let front = shell.enforcer.borrow().frontmost();
+        if let Some(f) = front {
+            let kind = front_kind(&f, enforce::OWN_ID, app.is_locked_app(&f.id, app.now()));
+            if kind == Front::Locked {
+                on_front(shell, f);
+            }
+        }
     }
     refresh(shell);
 }
@@ -268,6 +318,10 @@ fn run_command(shell: &Shell, line: &str) {
             log::info!("debug scheme {s}");
             shell.main.set_color_scheme(s.clone().into());
             shell.lock.set_color_scheme(s.into());
+        }
+        Some(Command::Allow(id)) => {
+            let r = app.engine().set_app_allowed(&id, true, app.now());
+            log::info!("debug allow {id} -> {:?}", r.map_err(|e| e.to_string()));
         }
         None => log::warn!("unknown command: {line}"),
     }
