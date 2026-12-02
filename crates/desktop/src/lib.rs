@@ -13,6 +13,7 @@ pub mod prefs;
 pub mod sysloc;
 #[cfg(test)]
 mod testsupport;
+pub mod tray;
 mod ui;
 
 use std::sync::OnceLock;

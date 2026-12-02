@@ -15,6 +15,7 @@ use crate::dview::{self, GuardStatus, RowBadge as Rb, StepState as Ss};
 use crate::enforce::{self, Enforcer, FrontApp, Transition, front_kind, transition};
 use crate::instance::{self, Command};
 use crate::overlay::{Front, Overlay, OverlayEvent, next_overlay, place_overlay};
+use crate::tray::{Tray, TrayAction, tray_view};
 
 slint::include_modules!();
 
@@ -40,6 +41,8 @@ struct Shell {
     receipt: RefCell<Option<Receipt>>,
     /// When a locked app was last pushed away (see `PUSH_GRACE`).
     pushed: Cell<Option<Instant>>,
+    /// Created once the event loop runs.
+    tray: RefCell<Option<Tray>>,
 }
 
 pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
@@ -55,6 +58,7 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
         locked: Cell::new(None),
         receipt: RefCell::new(None),
         pushed: Cell::new(None),
+        tray: RefCell::new(None),
     });
     // Closing the main window only hides it; the process keeps running (tray, later tasks).
     shell
@@ -94,7 +98,65 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
         Duration::from_millis(app.cfg.ui.tick_ms),
         move || guarded("tick", || tick(&s)),
     );
+    let s = shell.clone();
+    slint::Timer::single_shot(Duration::ZERO, move || guarded("tray", || start_tray(&s)));
     slint::run_event_loop_until_quit()
+}
+
+thread_local! {
+    /// The shell, for tray menu events (they arrive through `invoke_from_event_loop`).
+    static SHELL: RefCell<std::rc::Weak<Shell>> = const { RefCell::new(std::rc::Weak::new()) };
+}
+
+/// The tray icon and its menu; menu clicks come back to the main thread.
+fn start_tray(shell: &Rc<Shell>) {
+    match Tray::new() {
+        Ok(t) => *shell.tray.borrow_mut() = Some(t),
+        Err(e) => return log::error!("tray failed: {e}"),
+    }
+    SHELL.with(|w| *w.borrow_mut() = Rc::downgrade(shell));
+    tray_icon::menu::MenuEvent::set_event_handler(Some(std::sync::Arc::new(
+        |e: tray_icon::menu::MenuEvent| {
+            let Some(action) = Tray::action(&e.id) else {
+                return;
+            };
+            // Called by muda from an OS callback: no panic may unwind out of it.
+            let post = std::panic::catch_unwind(move || {
+                slint::invoke_from_event_loop(move || {
+                    if let Some(s) = SHELL.with(|w| w.borrow().upgrade()) {
+                        guarded("tray-menu", || tray_action(&s, action));
+                    }
+                })
+            });
+            match post {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => log::error!("tray menu event lost: {e}"),
+                Err(_) => log::error!("tray menu handler panicked"),
+            }
+        },
+    )));
+    refresh(shell);
+}
+
+fn tray_action(shell: &Shell, action: TrayAction) {
+    let app = shell.app;
+    let locked = app
+        .engine()
+        .snapshot(app.now())
+        .map_or(true, |s| matches!(s.phase, LockPhase::Locked { .. }));
+    log::info!("tray {action:?}");
+    match action {
+        TrayAction::Open if locked => overlay_event(shell, OverlayEvent::OpenRequested),
+        TrayAction::Open => show_main(shell),
+        TrayAction::Prayed => prayed(shell, false),
+        // "Quit" is greyed out during a lock; checked again here.
+        TrayAction::Quit if locked => log::info!("quit refused: locked"),
+        TrayAction::Quit => {
+            if let Err(e) = slint::quit_event_loop() {
+                log::error!("quit failed: {e}");
+            }
+        }
+    }
 }
 
 /// Runs a UI callback; a panic is logged instead of unwinding into Slint.
@@ -400,6 +462,12 @@ fn refresh(shell: &Shell) {
         w.set_guard_footnote(g.footnote.into());
     }
     set_home(w, &snap, &h, now, guard, loc);
+    if let Some(t) = shell.tray.borrow_mut().as_mut() {
+        t.update(
+            &tray_view(&snap, now, app.lead_minutes(), app.uzur(), loc),
+            loc,
+        );
+    }
     set_lock(shell, &snap, now, loc);
     if let Some(r) = *shell.receipt.borrow() {
         set_proof(w, &r, &snap, &h, now, loc);

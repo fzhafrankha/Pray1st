@@ -15,12 +15,14 @@ path = "src/main.rs"
 chrono = "0.4"
 chrono-tz = "0.10"
 dirs = "6"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 log = "0.4"
 pray1st-core = { path = "../core" }
 pray1st-ui = { path = "../ui" }
 serde = { version = "1.0.229", features = ["derive"] }
 slint = { version = "=1.19.1", features = ["unstable-winit-030"] }
 toml = "1"
+tray-icon = "0.27.0"
 
 [build-dependencies]
 slint-build = "=1.19.1"

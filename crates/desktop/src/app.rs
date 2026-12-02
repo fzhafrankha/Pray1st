@@ -27,6 +27,8 @@ pub struct App {
     language: Mutex<Language>,
     /// Stored uzur mode, cached for the same reason.
     uzur: Mutex<bool>,
+    /// Stored lock lead minutes per prayer (tray line), cached for the same reason.
+    lead_minutes: Mutex<[u32; 5]>,
 }
 
 /// An accepted "I have prayed" for the "Proof accepted" screen; in memory only.
@@ -98,6 +100,9 @@ impl App {
         let engine = Engine::new(core_cfg.clone(), store, http, device);
         let stored = engine.settings();
         let language = stored.as_ref().map_or(Language::System, |s| s.language);
+        let lead_minutes = stored
+            .as_ref()
+            .map_or([core_cfg.lock.default_lead_minutes; 5], |s| s.lead_minutes);
         let uzur = stored.is_ok_and(|s| s.uzur);
         Ok(App {
             cfg,
@@ -108,6 +113,7 @@ impl App {
             last_refresh: Mutex::new(None),
             language: Mutex::new(language),
             uzur: Mutex::new(uzur),
+            lead_minutes: Mutex::new(lead_minutes),
         })
     }
 
@@ -136,6 +142,10 @@ impl App {
 
     pub fn uzur(&self) -> bool {
         *lock(&self.uzur)
+    }
+
+    pub fn lead_minutes(&self) -> [u32; 5] {
+        *lock(&self.lead_minutes)
     }
 
     pub fn set_uzur(&self, on: bool, now: DateTime<Utc>) -> Result<(), SettingsError> {
