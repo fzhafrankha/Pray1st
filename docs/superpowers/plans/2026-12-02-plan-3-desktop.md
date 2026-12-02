@@ -62,7 +62,8 @@ LOG=$DATA/logs/pray1st.log
 5. Task 5: tidak ada `terminate`/`forceTerminate`; semua blok objc dibungkus `catch_unwind`; tidak ada izin TCC diminta; daftar sistem dari `desktop.toml`, bukan literal.
 6. Task 6: "Keluar" benar-benar nonaktif saat `Locked`; title tray tidak membaca store tiap detik selain `snapshot`.
 7. Task 7: `post` di luar mutex dan di thread latar; notifikasi basi dibuang; tidak ada notifikasi kunci saat uzur.
-   Task 7b: perintah PAUSE (bukan toggle), sekali per `PrayerKey`, tidak pernah resume; di luar mutex; tidak ada jeda saat uzur/jamak/basi.
+   Task 5b: opsi presentasi sah (HideDock bersama DisableProcessSwitching), tanpa DisableForceQuit/DisableSessionTermination; selalu dipulihkan saat jendela kunci turun; tombol hanya untuk `openable` yang ada di `always_allowed`.
+   Task 7b: perintah PAUSE (bukan toggle), diulang selama `media_hold` saja, tidak pernah resume; di luar mutex; tidak ada jeda saat uzur/jamak.
 8. Task 8: tidak ada koordinat > 2 desimal di log; IP tidak menimpa OS/manual; core hanya bertambah (dua fungsi + test).
 9. Task 9: Pengaturan menolak perubahan saat `Locked` lewat core, bukan hanya UI; enumerasi aplikasi di thread latar.
 10. Task 10: berkas LaunchAgent sesuai test; autostart ditolak untuk build `target/`; mematikan autostart ditolak saat `Locked`.
@@ -270,7 +271,7 @@ crates/desktop/
   src/enforce/{mod,macos,windows,linux,fallback}.rs                      (Task 5, 12, 13)
   src/tray.rs           TrayView + tray-icon                             (Task 6)
   src/notify/{mod,macos,other}.rs                                        (Task 7)
-  src/media/{mod,macos,windows,linux,fallback}.rs   jeda media saat waktu sholat (Task 7b)
+  src/media/{mod,macos,windows,linux}.rs   media ditahan berhenti selama waktu sholat (Task 7b)
   src/location/{mod,macos,windows,linux,fallback}.rs                     (Task 8, 12, 13)
   src/apps/{mod,macos,windows,linux,fallback}.rs   daftar aplikasi terpasang (Task 9, 12, 13)
   src/autostart/{mod,macos,windows,linux,fallback}.rs                    (Task 10, 12, 13)
@@ -633,6 +634,31 @@ Tabel `next_overlay` (baris = event, `can_detect_front = true`; `false` hanya me
 
 ---
 
+### Task 5b: Dock disembunyikan dan pindah aplikasi diblokir selama jendela kunci (keputusan pengguna 6)
+
+**Keputusan:** selama jendela kunci tampil dan Pray1st aktif, `NSApp.presentationOptions = HideDock | HideMenuBar | DisableProcessSwitching | DisableHideApplication | DisableAppleMenu` (`overlay::KIOSK`). Kombinasi sah menurut AppKit: `DisableProcessSwitching` dan `HideMenuBar` wajib bersama `HideDock` (kombinasi tidak sah melempar exception). **Tidak** memakai `DisableForceQuit` (Cmd-Opt-Esc tetap jalan darurat untuk aplikasi yang hang) dan **tidak** `DisableSessionTermination` (log out/matikan tetap bisa). Opsi sebelumnya disimpan dan dipulihkan saat jendela kunci turun (bukti diterima, akhir jendela, aplikasi yang boleh di depan, tutup jendela di luar kunci). AppKit menerapkan opsi hanya selama Pray1st aplikasi aktif; aplikasi lain di depan membawa opsinya sendiri. Pray1st adalah agen (`LSUIElement`): di macOS 27 opsi agen diabaikan sebagian (menu bar dan pengalih Cmd-Tab tetap muncul), jadi selama opsi dinaikkan Pray1st menjadi aplikasi `Regular` (`setActivationPolicy(Regular)` + aktif), lalu kembali `Accessory`.
+
+Aplikasi yang selalu boleh tetap bisa dicapai (spec: tidak pernah terjebak): panel "Tetap bisa dihubungi" di jendela kunci mendapat baris **"Tetap bisa dibuka: <nama>"** dan satu tombol **"Buka <nama>"** per aplikasi `apps.<os>.openable` di `desktop.toml` yang terpasang (macOS: `["net.whatsapp.WhatsApp", "desktop.WhatsApp", "com.apple.FaceTime", "com.apple.AddressBook"]`, harus bagian dari `always_allowed`; dicari lewat `NSWorkspace.URLForApplicationWithBundleIdentifier`, nama dari `Info.plist`, Kontak memakai `K::DChipContacts`, satu tombol per nama). Tombol membuka aplikasi lewat `NSWorkspace.openApplicationAtURL_configuration_completionHandler`; aktivasinya menurunkan jendela kunci seperti aplikasi boleh lainnya (dan opsi pulih). Kembali ke aplikasi terkunci → penegak menyembunyikannya lagi dan jendela kunci naik. Mission Control (F3/Ctrl-↑) tidak diblokir `DisableProcessSwitching`; bila pengguna memilih aplikasi terkunci di sana, penegak menyembunyikannya.
+
+**Files:**
+- Modify: `src/overlay.rs` (`KIOSK`, `set_kiosk`), `src/ui.rs` (`show_lock` → `set_kiosk(true)` + `set_openable`; turun → `set_kiosk(false)`; `open_allowed`), `src/apps/mod.rs` (`installed_of`, `open`), `src/dview.rs` (`openable`), `src/config.rs` + `desktop.toml` (`openable`), `ui/lock.slint` (`OpenableApp`, `open-app`), `crates/ui/src/i18n.rs` (`DOpenableLine`, `DOpenApp`), `Cargo.toml` (fitur `NSURL`)
+
+**Teks (persis):** `DOpenableLine` = "Tetap bisa dibuka: {}" / "Can still be opened: {}"; `DOpenApp` = "Buka {}" / "Open {}" (label pembaca layar tiap tombol). Gaya: baris teks `Type.small` `medium` lalu satu baris tombol chip bernama aplikasi (`OpenChip`: chip Figma "Lock details" — tinggi `Size.chip-row`, radius 10, `Type.caption` `medium` warna `primary` — berlatar `surface` bergaris `progress-track` karena panelnya sudah tonal). Tiga tombol bertumpuk (`DeskButton`) terpotong di layar 1440×900 saat ada pilihan jamak, jadi dipakai chip satu baris.
+
+- [x] **Step 1: Test** — `kiosk_options_are_a_valid_escape_keeping_combination` (HideDock ada bila DisableProcessSwitching/HideMenuBar; tanpa DisableForceQuit/DisableSessionTermination), `openable_apps_line_and_buttons` (ID/EN persis, satu WhatsApp, Kontak), `installed_of_keeps_order_and_skips_missing`, `embedded_config_is_valid` (`openable`), `config_rejects_zero_and_empty_lists` (`openable` di luar `always_allowed` ditolak).
+- [x] **Step 2: Implementasi** sesuai keputusan di atas.
+- [x] **Step 3: Verifikasi Mac** (macOS 27.2, layar 1440×900 pt; data QA di scratchpad, `allowed_apps` berisi semua aplikasi pengguna, hanya Chess yang dikunci; build debug ad hoc):
+  1. Versi pertama (agen `LSUIElement` tanpa ganti policy): log `kiosk on: system options 0x13a` tetapi menu bar Chrome tetap tampil dan Cmd-Tab memunculkan pengalih → diganti ke policy `Regular` selama kiosk.
+  2. `jump lock` → `kiosk on: system options 0x13a`; tangkapan layar tanpa Dock dan tanpa menu bar (`target/desktop/qa/5b-kiosk-on.png`, `5b-lock-chips.png`); Cmd-Tab sintetis → tidak ada pengalih, `front` tetap `id.pray1st.desktop` (`5b-after-cmdtab.png`).
+  3. Ctrl-↑ sintetis selama kiosk → Mission Control tidak terbuka (`5b-mission-control.png`; dokumentasi AppKit: `DisableProcessSwitching` juga mematikan Exposé). Gerakan trackpad sungguhan tidak diuji.
+  4. Tombol chip "FaceTime" → log `open com.apple.FaceTime -> true`, FaceTime di depan, `overlay Hidden on Front(Allowed)`, `kiosk off`.
+  5. `open -a Chess` (dikunci) → `enforce: hide com.apple.Chess ok`, `overlay Shown on Front(Locked)`, `kiosk on`.
+  6. Akhir jendela → `overlay Hidden on LockEnded`, `kiosk off`; Dock dan menu bar kembali.
+  Temuan: aplikasi yang boleh tetap bisa mengaktifkan dirinya sendiri (VS Code naik ±5 dtk setelah overlay tampil, log `front: com.microsoft.VSCode allowed`) dan menurunkan overlay; aplikasi terkunci yang mengaktifkan diri tetap disembunyikan lagi.
+- [x] **Step 4: Commit** `feat(desktop): sembunyikan Dock dan blokir pindah aplikasi selama jendela kunci`
+
+---
+
 ### Task 6: Tray + hitung mundur + aturan keluar
 
 **Files:**
@@ -728,44 +754,26 @@ Tabel `next_overlay` (baris = event, `can_detect_front = true`; `false` hanya me
 
 ---
 
-### Task 7b: Jeda media saat waktu sholat masuk (keputusan pengguna 1)
+### Task 7b: Media ditahan berhenti selama waktu sholat (keputusan pengguna 1, direvisi keputusan 7)
 
-**Keputusan:** saat waktu sholat masuk dan sholat itu sedang dikunci (`LockPhase::Locked { prayer_start, .. }` dengan `prayer_start <= now < prayer_start + media.late_grace_secs`), semua pemutar media dijeda **sekali** untuk kunci itu; tidak pernah dilanjutkan otomatis. Karena aturannya mengikuti fase kunci, tidak ada jeda selama uzur, untuk sholat yang sudah tercatat jamak, atau saat bangun dari tidur lewat dari tenggat (`late_grace_secs`, sama alasannya dengan notifikasi basi). Panggilan OS di thread latar, di luar mutex Engine. Ditandai di memori per `PrayerKey` (`shortcut: mulai ulang proses di dalam tenggat bisa menjeda sekali lagi; simpan kunci terakhir di prefs bila ini mengganggu`).
-- macOS: `dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote")` + `dlsym("MRMediaRemoteSendCommand")`, panggil dengan `kMRPause = 1` (perintah pause, bukan `kMRTogglePlayPause = 2`) dan `NULL` options. Framework/simbol tidak ada atau mengembalikan false → log `media: pause unavailable`, tanpa cadangan (tidak menyuntik tombol media karena itu toggle). API privat: boleh di luar App Store; bisa berhenti bekerja di versi macOS berikutnya (dicatat di `docs/design/figma-desktop.md`).
-- Windows: `GlobalSystemMediaTransportControlsSessionManager::RequestAsync()?.get()` → `GetSessions()` → `TryPauseAsync()?.get()` per sesi (fitur `windows` `Media_Control`, `Foundation`, `Foundation_Collections`).
-- Linux: `zbus` blocking, bus sesi: `ListNames` → setiap nama berawalan `org.mpris.MediaPlayer2.` → `org.mpris.MediaPlayer2.Player.Pause` di `/org/mpris/MediaPlayer2`.
+**Keputusan (revisi 2026-12-02, menggantikan "sekali per waktu sholat"):** "semua media" = setiap pemutar (musik, video, podcast, media browser, pemutaran latar). Sejak waktu sholat masuk sampai sholat itu dibuktikan ("Saya sudah sholat" di desktop, foto di HP) atau jendela kuncinya berakhir, semua media dijeda; bila pemutaran mulai lagi di rentang itu, dijeda lagi. Tidak pernah dilanjutkan otomatis. Rentangnya `pray1st_ui::view::media_hold(phase, now)` = `LockPhase::Locked { prayer_start <= now }`, jadi tidak ada jeda selama uzur, untuk sholat yang tercatat jamak, atau sebelum waktu masuk (kunci mulai lebih awal). Bangun dari tidur di tengah rentang tetap menjeda (tenggat `late_grace_secs` dihapus). Panggilan OS di thread latar, satu per satu (`BUSY`), di luar mutex Engine.
+- Desktop: `MediaHold::tick` → `Pause` saat rentang mulai (atau sholat lain), lalu `Repause` setiap `[media] repause_secs = 3`; `media::run` menjalankannya.
+- macOS: `MRMediaRemoteSendCommand(kMRPause = 1, NULL)` dimuat dinamis (bukan `kMRTogglePlayPause`); `Repause` membaca `MRMediaRemoteGetNowPlayingApplicationPID`/`…IsPlaying` (dimuat dinamis, antre `dispatch_get_global_queue`, tunggu ≤ 1 dtk) dan mengirim PAUSE kecuali pemutar diketahui diam. Sejak macOS 15.4 keduanya menjawab 0/false ke aplikasi di luar Apple (terlihat di macOS 27.2: pid 0 walau Chrome memutar audio), jadi keadaan "tidak diketahui" tetap mengirim PAUSE tiap 3 dtk (PAUSE ke pemutar yang sudah diam tidak berbuat apa-apa). API privat; bisa berhenti bekerja di macOS berikutnya.
+- Windows (BELUM DIUJI, lolos `cargo clippy --target x86_64-pc-windows-msvc` modul media): `GlobalSystemMediaTransportControlsSessionManager::RequestAsync()?.join()` → `GetSessions()` → `TryPauseAsync()?.join()` per sesi (`Repause`: hanya sesi `PlaybackStatus == Playing`).
+- Linux (BELUM DIUJI, lolos clippy `x86_64-unknown-linux-gnu` modul media): `zbus` 5 blocking, bus sesi: `ListNames` → `org.mpris.MediaPlayer2.*` → `Player.Pause` (`Repause`: hanya `PlaybackStatus == "Playing"`).
+- Android: lihat keputusan 7 — `MediaHold.kt` memegang audio focus selama `media_hold` (baris 17 `serviceState`).
+- QA: build debug dengan env `PRAY1ST_MEDIA_DRY` hanya mencatat `media: dry <aksi> playing=<…>` tanpa mengirim PAUSE (agar QA tidak menjeda media milik pengguna).
 
 **Files:**
-- Create: `crates/desktop/src/media/{mod.rs,macos.rs,windows.rs,linux.rs,fallback.rs}`
-- Modify: `config.rs` + `desktop.toml` (`[media] pause_at_prayer = true, late_grace_secs = 120`), `src/ui.rs` (tick), `Cargo.toml` (cabang `cfg` saja; tanpa crate baru untuk macOS)
+- `crates/ui/src/view.rs` (`media_hold` + test), `crates/desktop/src/media/{mod.rs,macos.rs,windows.rs,linux.rs}` (`fallback.rs` dihapus; OS lain = modul `os` sebaris), `config.rs` + `desktop.toml` (`[media] pause_at_prayer = true, repause_secs = 3`), `src/ui.rs` (tick), `Cargo.toml` (`windows` 0.62 fitur `Foundation`, `Foundation_Collections`, `Media_Control` untuk `cfg(windows)`; `zbus` 5 `blocking-api` untuk Linux)
 
 **Interfaces:**
-- Produces: `pub fn media_pause_due(phase: &LockPhase, now, grace: Duration, last: Option<PrayerKey>) -> Option<PrayerKey>`; `pub struct MediaPauser { last: Option<PrayerKey> }` + `MediaPauser::tick(&mut self, phase, now, cfg: &MediaConfig) -> bool` (true = panggil `pause_all` sekarang); `pub fn pause_all() -> usize` (jumlah pemutar/perintah yang berhasil; log `media: paused <n>`).
+- `pub fn media_hold(phase: &LockPhase, now) -> bool` (pray1st-ui); `pub enum MediaAction { None, Pause, Repause }`; `pub struct MediaHold` + `tick(&mut self, phase, now, cfg: &MediaConfig) -> MediaAction`; `pub fn run(MediaAction)`; per OS `pause_all() -> usize`, `repause() -> usize`.
 
-- [ ] **Step 1: Test gagal**
-
-```rust
-#[test] fn media_pauses_once_at_prayer_time() {
-    let mut e = linked_engine(); let g = Duration::seconds(120);
-    let ph = |e: &mut Engine, h, m| e.snapshot(wib(1, h, m)).unwrap().phase;
-    assert_eq!(media_pause_due(&ph(&mut e, 11, 40), wib(1, 11, 40), g, None), None);      // kunci mulai, waktu belum masuk
-    let dz = media_pause_due(&ph(&mut e, 11, 45), wib(1, 11, 45), g, None).unwrap();
-    assert_eq!(dz.prayer, Prayer::Dzuhur);
-    assert_eq!(media_pause_due(&ph(&mut e, 11, 46), wib(1, 11, 46), g, Some(dz)), None);  // sekali saja
-    assert_eq!(media_pause_due(&ph(&mut e, 11, 48), wib(1, 11, 48), g, None), None);      // basi (bangun dari tidur)
-}
-#[test] fn media_not_paused_in_uzur_or_after_jamak() {
-    let g = Duration::seconds(120);
-    let mut e = linked_engine(); e.set_uzur(true, wib(1, 9, 0)).unwrap();
-    assert_eq!(media_pause_due(&e.snapshot(wib(1, 11, 45)).unwrap().phase, wib(1, 11, 45), g, None), None);
-    let mut e = linked_engine(); e.press_done(true, wib(1, 11, 50)).unwrap();
-    assert_eq!(media_pause_due(&e.snapshot(wib(1, 15, 10)).unwrap().phase, wib(1, 15, 10), g, None), None);
-}
-```
-
-- [ ] **Step 2–4:** FAIL → implementasi → PASS; `cargo check --target x86_64-pc-windows-gnu` untuk cabang Windows bila tersedia (Task 12).
-- [ ] **Step 5: Verifikasi Mac** — putar Music/Spotify/YouTube di Safari, `jump proof` (waktu masuk) → pemutaran berhenti dalam ≤ 2 dtk, log `media: paused`; putar lagi → tidak dijeda lagi untuk sholat yang sama; bila jeda tidak terjadi di macOS ini, catat versi macOS dan log `media: pause unavailable` (jangan mengganti dengan toggle).
-- [ ] **Step 6: Commit** `git add crates/desktop && git commit -m "feat(desktop): jeda media sekali saat waktu sholat masuk"`
+- [x] **Test:** `media_hold_spans_prayer_time_to_proof_or_end` (ui), `media_held_from_prayer_time_until_proof`, `media_not_held_in_uzur_after_jamak_or_when_off` (desktop), `config_rejects_zero_and_empty_lists` (`repause_secs = 0` ditolak), `service_tick_converts_to_device_time` (Android baris 17–18).
+- [x] **Verifikasi Mac:** dengan `PRAY1ST_MEDIA_DRY=1`: `jump lock` (lead 0 = waktu masuk) → `media: dry Pause playing=None`, lalu `media: dry Repause playing=None` tiap 3 dtk; akhir jendela → berhenti. `playing=None` = MediaRemote tidak menjawab aplikasi non-Apple (pid 0), jadi jeda ulang tetap mengirim PAUSE. PAUSE sungguhan sudah terbukti di Task 7b awal (pemutar QA menerima `PAUSE received`); tidak diulang karena Chrome pengguna sedang memutar audio (`pmset -g assertions`).
+- [x] **Verifikasi Android** (emulator Pixel_API_35, pemutar QA yang mengikuti audio focus): waktu masuk → `media hold: focus granted`, pemutar `PAUSED: focus lost (permanent)`; diputar lagi (lock screen atau launcher di depan) → `focus lost (-1)` → `focus granted` → pemutar dijeda lagi; dua kali cepat → permintaan kedua menunggu 2 dtk; foto bukti → `media hold: end` dan pemutar tidak lanjut; diputar lagi → tetap jalan. Catatan: aplikasi latar tanpa foreground service dibekukan Android (freezer), sehingga notifikasi loss-nya baru diproses saat bangun; pemutar sungguhan memakai foreground service media.
+- [x] **Commit** `feat(desktop): media ditahan berhenti dari waktu sholat sampai dibuktikan`, `feat(android): audio focus menahan media dari waktu sholat sampai foto bukti`
 
 ---
 
@@ -980,6 +988,8 @@ Hasil 2026-12-02 (Mac ini): `lipo -archs` = `x86_64 arm64`; `codesign --verify -
 
 ### Task 12: Backend Windows (dikompilasi dari Mac, BELUM DIUJI)
 
+Sudah ada lebih dulu: `media/windows.rs` (Task 7b, revisi keputusan 7). Tombol "Tetap bisa dibuka" (Task 5b) di Windows menunggu `apps::installed_of`/`apps::open` versi Windows di task ini.
+
 **Files:**
 - Create: `crates/desktop/src/{enforce,location,apps,autostart}/windows.rs`, `crates/desktop/src/sysloc_windows.rs` (atau cabang `cfg` di `sysloc.rs`)
 - Modify: `Cargo.toml` (`[target.'cfg(windows)'.dependencies] windows` fitur `Win32_UI_Accessibility`, `Win32_UI_WindowsAndMessaging`, `Win32_System_Threading`, `Win32_Foundation`, `Win32_UI_Shell`, `Win32_System_Com`, `Win32_Globalization`, `Devices_Geolocation`, `Foundation`; `notify-rust`), modul `mod.rs` masing-masing (cabang `cfg(windows)`)
@@ -1025,6 +1035,8 @@ Bila mingw tidak diizinkan: `cargo check -p pray1st-desktop --target x86_64-pc-w
 ---
 
 ### Task 13: Backend Linux (X11 + tirai Wayland; build di Docker, BELUM DIUJI)
+
+Sudah ada lebih dulu: `media/linux.rs` (MPRIS, Task 7b revisi keputusan 7). Tombol "Tetap bisa dibuka" (Task 5b) menunggu `apps::installed_of`/`apps::open` versi Linux.
 
 **Files:**
 - Create: `crates/desktop/src/{enforce,location,apps,autostart}/linux.rs`, `tools/desktop/linux/build.sh`, `crates/desktop/linux/pray1st-desktop.desktop`
@@ -1078,7 +1090,7 @@ Bila mingw tidak diizinkan: `cargo check -p pray1st-desktop --target x86_64-pc-w
 - [ ] **Step 1: Tulis workflow, push cabang, tunggu** `gh run watch` → tiga job hijau; Windows/Linux = bukti kompilasi + tes host, bukan uji perilaku.
 - [ ] **Step 2: QA menyeluruh macOS** dengan build release terpasang di `/Applications`, data asli dikosongkan dulu atas izin pengguna (atau `PRAY1ST_DATA_DIR` QA): untuk tiap frame dipakai (`21:2`, `23:2`, `23:43`, `23:84`, `23:125`, `23:166`, `23:289`, `23:330`, `23:371`, `23:412`, `23:453`, `23:494`, `23:535`, isi notifikasi `23:576`) ambil `screencapture` dalam keadaan yang sama (perintah `jump`/`loc` di build debug), bandingkan berdampingan dengan `get_screenshot` frame, dan isi tabel di `docs/design/figma-desktop.md`: frame → layar → hasil (cocok/penyimpangan + alasan) → berkas QA. Ulang dalam English, 12 jam, mode gelap, jendela 960 × 640 (satu kolom), teks besar tidak berlaku (macOS tanpa skala teks sistem untuk Slint — dicatat).
 - [ ] **Step 3: Uji asap kunci nyata** (tanpa `jump`, waktu nyata): atur menit kunci sholat berikutnya agar kunci mulai ≤ 5 menit lagi; notifikasi `Soon` → kunci mulai → aplikasi tersembunyi + overlay; FaceTime/WhatsApp bisa; tunggu waktu masuk → "Saya sudah sholat" → riwayat Tepat waktu; tray benar sepanjang jalan; tidur–bangun sekali di tengah.
-- [ ] **Step 4: Tulis `docs/design/figma-desktop.md`**: tabel frame (dari bagian Catatan Figma + hasil QA), penyimpangan (tanpa foto; overlay tanpa navigasi; notifikasi tanpa hitung mundur hidup; "Simpan pengaturan" dihapus; rentang riwayat statis; merek Pray1st; izin macOS tidak butuh Aksesibilitas — beda dari spec §6.4/§8), status uji per OS (macOS teruji; Windows/Linux belum diuji + daftar uji), batasan jujur (aplikasi masih berjalan saat tersembunyi — media dijeda sekali saat waktu sholat masuk (Task 7b), tetapi pemutar yang tidak mendukung kontrol media OS tetap bunyi; pengguna bisa menghapus LaunchAgent; Gatekeeper).
+- [ ] **Step 4: Tulis `docs/design/figma-desktop.md`**: tabel frame (dari bagian Catatan Figma + hasil QA), penyimpangan (tanpa foto; overlay tanpa navigasi; notifikasi tanpa hitung mundur hidup; "Simpan pengaturan" dihapus; rentang riwayat statis; merek Pray1st; izin macOS tidak butuh Aksesibilitas — beda dari spec §6.4/§8), status uji per OS (macOS teruji; Windows/Linux belum diuji + daftar uji), batasan jujur (aplikasi masih berjalan saat tersembunyi — media ditahan berhenti dari waktu sholat sampai dibuktikan (Task 7b), tetapi pemutar yang tidak mendukung kontrol media OS tetap bunyi; Mission Control tidak diblokir (Task 5b); pengguna bisa menghapus LaunchAgent; Gatekeeper).
 - [ ] **Step 5: Final** `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings`; `(cd apps/android && ./gradlew assembleDebug)` masih sukses.
 - [ ] **Step 6: Commit** `git add .github/workflows/desktop.yml docs/design/figma-desktop.md && git commit -m "ci(desktop): build dan tes tiga OS, catatan QA desktop vs Figma"`
 
@@ -1091,3 +1103,5 @@ Bila mingw tidak diizinkan: `cargo check -p pray1st-desktop --target x86_64-pc-w
 3. **Jalan saat login hanya lewat tombol** di layar Siapkan pengingat; tidak aktif otomatis (Task 10).
 4. **"Keluar" di tray nonaktif selama jendela kunci: ya** (Task 6). **Pengaturan Sistem tidak dikunci** selama jendela kunci (pengguna tidak memilihnya): `com.apple.systempreferences` pindah ke `always_allowed` dan `never_allowed` kosong. Demi konsistensi rencana juga memperlakukan `systemsettings.exe` (Windows) dan `gnome-control-center`/`systemsettings` (Linux) sama — perlu dikonfirmasi pengguna (Task 2 `desktop.toml`, Task 5 test, Task 9 `DPolicySettings`/`DSystemBody`).
 5. **Pengaturan langsung tersimpan**; tombol "Simpan pengaturan" frame 11 dihapus (Task 9).
+6. **Dock disembunyikan selama kunci (2026-12-02).** Pengguna: "untuk di mac, aku mau ini membuat menghide dock agar tidak bisa ganti app". Selama jendela kunci tampil: Dock dan menu bar disembunyikan, Cmd-Tab dan Sembunyikan dinonaktifkan; Force Quit, log out, dan matikan tetap ada. Aplikasi yang selalu boleh (WhatsApp, FaceTime, Kontak bila terpasang) dibuka lewat tombol di jendela kunci (Task 5b).
+7. **Semua media berhenti di Android dan desktop (2026-12-02).** Pengguna: "aku mau semua media ter stop di both android dand esktop". Menggantikan "sekali per waktu sholat" di keputusan 1: dari waktu sholat masuk sampai dibuktikan atau jendela kunci berakhir, semua pemutar dijeda dan dijeda lagi bila mulai lagi; tidak pernah dilanjutkan; tidak saat uzur (Task 7b). Android: `MediaHold.kt` meminta `AUDIOFOCUS_GAIN` (`USAGE_MEDIA`/`CONTENT_TYPE_MUSIC`, gain permanen agar pemutar mendapat loss permanen dan tidak melanjutkan sendiri) selama `serviceState[17] == "1"`, meminta lagi saat `AUDIOFOCUS_LOSS`/`LOSS_TRANSIENT` paling cepat tiap `[media] refocus_min_secs = 2` (`android.toml`), dan melepasnya saat rentang selesai. Tanpa izin baru dan tanpa NotificationListenerService; batasan: pemutar yang mengabaikan audio focus tetap berbunyi, panggilan telepon tidak diganggu, loss "boleh redam" (notifikasi/navigasi) tidak dilawan.
