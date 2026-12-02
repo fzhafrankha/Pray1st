@@ -3,7 +3,11 @@
 use chrono::{DateTime, Duration, Utc};
 use pray1st_core::{LockPhase, Prayer, Snapshot};
 use pray1st_ui::i18n::{K, Loc};
-use pray1st_ui::view::{HomeView, clock_zone, home_view, snap_tz};
+use pray1st_ui::view::{
+    HomeView, LockView, ProofView, clock_zone, home_view, lock_view, proof_view, snap_tz,
+};
+
+use crate::app::Receipt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -55,7 +59,7 @@ pub fn header(
         Screen::Welcome => (t(K::DWelcomeTitle), t(K::DWelcomeSub)),
         Screen::Setup => (t(K::PermsTitle), t(K::DSetupSub)),
         Screen::Location => (t(K::ScheduleHeader), t(K::LocationHint)),
-        Screen::Proof => (t(K::ProofTitle), t(K::DReturnBody)),
+        Screen::Proof => (t(K::ProofTitle), t(K::RecordedTitle).replace('\n', " ")),
         Screen::History => (t(K::HistoryTitle), t(K::DHistorySub)),
         Screen::Settings => (t(K::Settings), t(K::DSettingsSub)),
         Screen::Rules => (t(K::AppRules), t(K::DRulesSub)),
@@ -278,6 +282,95 @@ pub fn reminder(snap: &Snapshot, now: DateTime<Utc>, loc: Loc) -> Option<Reminde
     })
 }
 
+/// The lock window (frames 05 and 06).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeskLock {
+    pub view: LockView,
+    /// "Masuk 11:45 WIB · dalam 5 menit" / "Masuk 11:45 WIB · 5 menit lalu".
+    pub sub: String,
+    pub body_title: String,
+    pub body: String,
+    /// Lock start → prayer time in permille; `None` once the prayer time has come.
+    pub progress: Option<i64>,
+    pub progress_start: String,
+    pub progress_end: String,
+    /// Under the "I have prayed" button.
+    pub caption: String,
+}
+
+/// `None` while free. Minutes round up before the prayer time ("dalam 5 menit" until it is
+/// due) and down after it.
+pub fn desk_lock(snap: &Snapshot, now: DateTime<Utc>, loc: Loc) -> Option<DeskLock> {
+    let view = lock_view(snap, now, loc)?;
+    let LockPhase::Locked {
+        lock_start,
+        prayer_start,
+        ..
+    } = &snap.phase
+    else {
+        return None;
+    };
+    let tz = snap_tz(snap);
+    let at = clock_zone(loc, *prayer_start, tz);
+    let before = now < *prayer_start;
+    let (sub, body_title, body, progress, caption) = if before {
+        let mins = ((*prayer_start - now).num_seconds() + 59) / 60;
+        let span = (*prayer_start - *lock_start).num_milliseconds();
+        let progress = if span > 0 {
+            ((now - *lock_start).num_milliseconds() * 1000 / span).clamp(0, 1000)
+        } else {
+            1000
+        };
+        (
+            loc.f(K::DLockSubBefore, &[&at, &mins]),
+            K::LockBeforeTitle,
+            K::DLockBeforeBody,
+            Some(progress),
+            view.proof_opens_at.clone(),
+        )
+    } else {
+        let mins = (now - *prayer_start).num_minutes();
+        (
+            loc.f(K::DLockSubAfter, &[&at, &mins]),
+            K::DSubLockAfter,
+            K::DLockAfterBody,
+            None,
+            loc.t(K::DPrayedCaption).into(),
+        )
+    };
+    Some(DeskLock {
+        view,
+        sub,
+        body_title: loc.t(body_title).into(),
+        body: loc.t(body).into(),
+        progress,
+        progress_start: loc.f(K::NotifProgressStart, &[&loc.clock(*lock_start, tz)]),
+        progress_end: loc.f(K::NotifProgressEnd, &[&loc.clock(*prayer_start, tz)]),
+        caption,
+    })
+}
+
+/// "Proof accepted" (frame 09, without a photo): the shared view and the list on the right.
+pub fn desk_proof(
+    r: &Receipt,
+    snap: &Snapshot,
+    now: DateTime<Utc>,
+    loc: Loc,
+) -> (ProofView, Vec<String>) {
+    let view = proof_view(r.key, r.at, r.jamak, snap, now, loc);
+    let mut lines = vec![loc.f(K::DReturnOnTime, &[&loc.prayer(r.key.prayer)])];
+    let partner = match r.key.prayer {
+        Prayer::Dzuhur => Some(Prayer::Ashar),
+        Prayer::Maghrib => Some(Prayer::Isya),
+        _ => None,
+    };
+    if let Some(p) = partner.filter(|_| r.jamak) {
+        lines.push(loc.f(K::DReturnJamak, &[&loc.prayer(p)]));
+    }
+    lines.push(loc.t(K::DKeptLocal).into());
+    (view, lines)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -461,6 +554,61 @@ mod tests {
             ("11:35 · Mulai kunci", "11:45 · Waktu sholat")
         );
         assert_eq!(r.window_end, "Jendela Dzuhur berakhir 15:10 WIB");
+    }
+
+    #[test]
+    fn desk_lock_texts() {
+        let mut e = linked_engine();
+        let b = desk_lock(
+            &e.snapshot(wib(1, 11, 40)).unwrap(),
+            wib(1, 11, 40),
+            Loc::ID,
+        )
+        .unwrap();
+        assert_eq!(b.sub, "Masuk 11:45 WIB · dalam 5 menit");
+        assert_eq!(b.caption, "Bisa dipakai mulai 11:45");
+        assert_eq!(b.progress, Some(500));
+        assert_eq!(b.body_title, "Ambil jeda, siapkan sholatmu.");
+        let a = desk_lock(
+            &e.snapshot(wib(1, 11, 50)).unwrap(),
+            wib(1, 11, 50),
+            Loc::EN,
+        )
+        .unwrap();
+        assert_eq!(a.sub, "Started 11:45 WIB · 5 min ago");
+        assert_eq!(a.caption, "Only unlocks this computer");
+        assert_eq!(a.progress, None);
+        assert!(desk_lock(&e.snapshot(wib(1, 9, 0)).unwrap(), wib(1, 9, 0), Loc::ID).is_none());
+    }
+
+    #[test]
+    fn proof_footer_is_desktop() {
+        let a = crate::testsupport::desktop_app_jakarta(&pray1st_ui::testsupport::temp_dir(
+            "proof-footer",
+        ));
+        let r = a.press_done(false, wib(1, 11, 50)).unwrap();
+        let (_, lines) = desk_proof(
+            &r,
+            &a.engine().snapshot(wib(1, 11, 50)).unwrap(),
+            wib(1, 11, 50),
+            Loc::ID,
+        );
+        assert_eq!(
+            lines,
+            [
+                "✓  Dzuhur tercatat tepat waktu",
+                "✓  Catatan tetap di perangkatmu"
+            ]
+        );
+        let r = Receipt { jamak: true, ..r };
+        let (v, lines) = desk_proof(
+            &r,
+            &a.engine().snapshot(wib(1, 11, 50)).unwrap(),
+            wib(1, 11, 50),
+            Loc::EN,
+        );
+        assert_eq!(lines[1], "✓  Asr recorded as jamak");
+        assert_eq!(v.when, "Dhuhr · 11:50 WIB");
     }
 
     #[test]

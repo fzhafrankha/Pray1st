@@ -62,6 +62,10 @@ export global Theme {
     out property <color> nav-selected: dark ? #2E423A : #DDE9D9;
     out property <color> guard-card: dark ? #1E2B26 : #E7F0E3;
     out property <color> progress-track: dark ? #3A4E46 : #C7D6C8;
+    // Desktop lock window (Figma 05 / 06): block inside the hero panel, its text, the progress.
+    out property <color> hero-card: #246956;
+    out property <color> on-hero-soft: #DDE9D9;
+    out property <color> hero-track: #49816D;
 }
 
 export global Space {
@@ -142,6 +146,11 @@ export global Size {
     out property <length> chip-row: 32px;
     out property <length> hairline: 1px;
     out property <length> prep-panel-height: 330px;
+    out property <length> lock-max-width: 1120px;
+    out property <length> icon-lock: 36px;
+    out property <length> check-box: 22px;
+    out property <length> proof-logo: 72px;
+    out property <length> proof-logo-glyph: 45px;
 }
 
 // Multipliers of 1rem (Figma px / 14). On Android 1rem = 14px x fontScale (Slint platform
@@ -177,6 +186,11 @@ export global Type {
     // Lora titles on the welcome screen (Figma 01: leading 1.18 over Lora's natural 1.28).
     out property <float> lh-serif: 0.92;
     // Desktop sizes (1rem = 14px on the desktop window).
+    out property <float> d-lock-countdown: 80 / 14;
+    out property <float> d-lock-big: 48 / 14;
+    out property <float> d-proof-title: 43 / 14;
+    out property <float> d-lock-title: 38 / 14;
+    out property <float> d-next-time: 56 / 14;
     out property <float> d-countdown-xl: 64 / 14;
     out property <float> d-countdown: 57 / 14;
     out property <float> d-hero-countdown: 53 / 14;

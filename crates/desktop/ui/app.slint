@@ -4,7 +4,10 @@ import { Theme, Space, Size, Type } from "@pray1st/theme.slint";
 import { DTr, Screen, SideNav, PageHeader, Panel } from "shell.slint";
 import { Desk, HomeBody, LocationBody, HomeMode, RowBadge, StepState, DeskRowUi, StepUi } from "home.slint";
 
-export { DTr, Desk, Screen, HomeMode, RowBadge, StepState, DeskRowUi, StepUi }
+import { ProofData, ProofBody } from "proof.slint";
+import { LockWindow } from "lock.slint";
+
+export { DTr, Desk, ProofData, Screen, HomeMode, RowBadge, StepState, DeskRowUi, StepUi, LockWindow }
 
 export component AppWindow inherits Window {
     in-out property <Screen> screen: Screen.home;
@@ -72,6 +75,10 @@ export component AppWindow inherits Window {
                         two-col: body.inner >= Size.two-col-min;
                     }
                     if root.screen == Screen.location: LocationBody { width: body.inner; }
+                    if root.screen == Screen.proof: ProofBody {
+                        width: body.inner;
+                        two-col: body.inner >= Size.two-col-min;
+                    }
                 }
             }
         }

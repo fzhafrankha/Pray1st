@@ -1,61 +1,80 @@
 //! Slint glue (not unit-tested): the main window and the per-tick work. Decisions live in
 //! `dview`; this file copies view models into Slint properties.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use pray1st_core::{LockPhase, Snapshot};
+use pray1st_core::{LockPhase, PrayerKey, Snapshot};
 use pray1st_ui::i18n::{K, Loc};
 use pray1st_ui::view::{HomeState as Hs, HomeView, home_view, lock_view, snap_tz};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::app::App;
+use crate::app::{App, Receipt};
 use crate::dview::{self, GuardStatus, RowBadge as Rb, StepState as Ss};
 use crate::instance::{self, Command};
+use crate::overlay::{Overlay, OverlayEvent, next_overlay};
 
 slint::include_modules!();
 
-/// State of the window that is not in the Engine.
+/// The windows and the state that is not in the Engine.
 struct Shell {
     app: &'static App,
+    main: AppWindow,
+    lock: LockWindow,
     /// The enforcement backend's status (plan task 5); `Active` until then.
     guard: Cell<GuardStatus>,
     /// The catalog language last copied into `DTr`.
     labels: Cell<Option<Loc>>,
     ticks: Cell<u32>,
+    overlay: Cell<Overlay>,
+    /// The prayer locked at the last tick (lock start / end detection).
+    locked: Cell<Option<PrayerKey>>,
+    /// The last "I have prayed", for the Proof screen.
+    receipt: RefCell<Option<Receipt>>,
 }
 
 pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
-    let window = AppWindow::new()?;
-    // Closing the main window only hides it; the process keeps running (tray, later tasks).
-    window
-        .window()
-        .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
     let shell = Rc::new(Shell {
         app,
+        main: AppWindow::new()?,
+        lock: LockWindow::new()?,
         guard: Cell::new(GuardStatus::Active),
         labels: Cell::new(None),
         ticks: Cell::new(0),
+        overlay: Cell::new(Overlay::Hidden),
+        locked: Cell::new(None),
+        receipt: RefCell::new(None),
     });
-    wire(&window, &shell);
-    refresh(&window, &shell);
-    window.show()?;
-    let weak = window.as_weak();
+    // Closing the main window only hides it; the process keeps running (tray, later tasks).
+    shell
+        .main
+        .window()
+        .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
+    // The lock window cannot be closed while a lock is on.
+    let s = shell.clone();
+    shell.lock.window().on_close_requested(move || {
+        let locked = s
+            .app
+            .engine()
+            .snapshot(s.app.now())
+            .map_or(true, |snap| matches!(snap.phase, LockPhase::Locked { .. }));
+        if locked {
+            slint::CloseRequestResponse::KeepWindowShown
+        } else {
+            s.overlay.set(Overlay::Hidden);
+            slint::CloseRequestResponse::HideWindow
+        }
+    });
+    wire(&shell);
+    refresh(&shell);
+    shell.main.show()?;
+    let s = shell.clone();
     let timer = slint::Timer::default();
     timer.start(
         slint::TimerMode::Repeated,
         Duration::from_millis(app.cfg.ui.tick_ms),
-        move || {
-            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                if let Some(w) = weak.upgrade() {
-                    tick(&w, &shell);
-                }
-            }));
-            if r.is_err() {
-                log::error!("tick panicked");
-            }
-        },
+        move || guarded("tick", || tick(&s)),
     );
     slint::run_event_loop_until_quit()
 }
@@ -67,53 +86,169 @@ fn guarded(what: &str, f: impl FnOnce()) {
     }
 }
 
-fn wire(w: &AppWindow, shell: &Rc<Shell>) {
-    let (weak, s) = (w.as_weak(), shell.clone());
-    w.on_navigate(move |screen| {
-        guarded("navigate", || {
-            if let Some(w) = weak.upgrade() {
-                w.set_screen(screen);
-                refresh(&w, &s);
-            }
-        })
-    });
+fn wire(shell: &Rc<Shell>) {
+    let w = &shell.main;
+    let s = shell.clone();
+    w.on_navigate(move |screen| guarded("navigate", || go(&s, screen)));
     let desk = w.global::<Desk>();
-    let (weak, s) = (w.as_weak(), shell.clone());
-    desk.on_manage_rules(move || {
-        guarded("manage-rules", || {
-            if let Some(w) = weak.upgrade() {
-                w.set_screen(Screen::Rules);
-                refresh(&w, &s);
-            }
+    let s = shell.clone();
+    desk.on_manage_rules(move || guarded("manage-rules", || go(&s, Screen::Rules)));
+    let s = shell.clone();
+    desk.on_open_lock(move || {
+        guarded("open-lock", || {
+            overlay_event(&s, OverlayEvent::OpenRequested)
         })
     });
-    // Wired by plan task 4 (lock window), 5 (guard) and 10 (start at login).
-    desk.on_open_lock(|| log::info!("open lock requested"));
-    desk.on_prayed(|| log::info!("prayed requested"));
+    let s = shell.clone();
+    desk.on_prayed(move || guarded("prayed", || prayed(&s, false)));
+    // Wired by plan task 5 (guard) and 10 (start at login).
     desk.on_restart_guard(|| log::info!("restart guard requested"));
     desk.on_login_steps(|| log::info!("start at login requested"));
+    let proof = w.global::<ProofData>();
+    let s = shell.clone();
+    proof.on_home(move || guarded("proof-home", || go(&s, Screen::Home)));
+    let s = shell.clone();
+    proof.on_history(move || guarded("proof-history", || go(&s, Screen::History)));
+    let s = shell.clone();
+    shell
+        .lock
+        .on_prayed(move |jamak| guarded("lock-prayed", || prayed(&s, jamak)));
 }
 
-fn tick(w: &AppWindow, shell: &Shell) {
+fn go(shell: &Shell, screen: Screen) {
+    shell.main.set_screen(screen);
+    refresh(shell);
+}
+
+/// "I have prayed" (lock window, Home): records, lowers the lock window and opens "Proof
+/// accepted"; a refusal is shown on the lock window.
+fn prayed(shell: &Shell, jamak: bool) {
+    let app = shell.app;
+    match app.press_done(jamak, app.now()) {
+        Ok(r) => {
+            *shell.receipt.borrow_mut() = Some(r);
+            shell.lock.set_error("".into());
+            shell.lock.set_jamak(false);
+            overlay_event(shell, OverlayEvent::ProofAccepted);
+            shell.main.set_screen(Screen::Proof);
+            refresh(shell);
+            show_main(shell);
+        }
+        Err(k) => {
+            log::info!("proof button refused: {}", Loc::ID.t(k));
+            shell.lock.set_error(app.loc().t(k).into());
+            overlay_event(shell, OverlayEvent::OpenRequested);
+        }
+    }
+}
+
+/// The main window in front (an occluded window is not redrawn).
+fn show_main(shell: &Shell) {
+    if let Err(e) = shell.main.show() {
+        return log::error!("main window show failed: {e}");
+    }
+    activate_app();
+    shell.main.window().request_redraw();
+}
+
+/// Applies `ev` to the overlay state and shows or hides the lock window.
+fn overlay_event(shell: &Shell, ev: OverlayEvent) {
+    let before = shell.overlay.get();
+    // Front-app detection comes with the enforcement backend (plan task 5).
+    let after = next_overlay(before, ev, true);
+    shell.overlay.set(after);
+    if before == after && !(after == Overlay::Shown && ev == OverlayEvent::OpenRequested) {
+        return;
+    }
+    log::info!("overlay {after:?} on {ev:?}");
+    match after {
+        Overlay::Shown => show_lock(shell),
+        Overlay::Hidden => {
+            let _ = shell.lock.hide();
+        }
+    }
+}
+
+/// The lock window over the whole primary screen, in front. Level and Spaces: plan task 5.
+fn show_lock(shell: &Shell) {
+    refresh(shell);
+    if let Err(e) = shell.lock.show() {
+        return log::error!("lock window show failed: {e}");
+    }
+    use slint::winit_030::WinitWindowAccessor;
+    let placed = shell.lock.window().with_winit_window(|w| {
+        let m = w.primary_monitor().or_else(|| w.current_monitor())?;
+        w.set_outer_position(m.position());
+        let _ = w.request_inner_size(m.size());
+        w.focus_window();
+        Some(())
+    });
+    if placed.flatten().is_none() {
+        log::warn!("lock window: no monitor to cover");
+    }
+    activate_app();
+}
+
+/// Brings Pray1st (an agent app without a Dock icon) in front of the active app.
+#[cfg(target_os = "macos")]
+fn activate_app() {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSApplication;
+    match MainThreadMarker::new() {
+        // Deprecated on macOS 14 in favour of `activate`, which does not exist on 13.
+        #[allow(deprecated)]
+        Some(mtm) => NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true),
+        None => log::warn!("activate: not on the main thread"),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn activate_app() {}
+
+fn tick(shell: &Shell) {
     let app = shell.app;
     let n = shell.ticks.get().wrapping_add(1);
     shell.ticks.set(n);
     for line in instance::take_inbox(&app.data) {
-        run_command(w, shell, &line);
+        run_command(shell, &line);
     }
     if n.is_multiple_of(app.cfg.ui.sysloc_every_ticks) {
         let (lang, h24) = crate::sysloc::read();
         pray1st_ui::i18n::set_device(&lang, h24);
     }
     app.refresh_if_due(app.now());
-    refresh(w, shell);
+    let key = match app.engine().snapshot(app.now()) {
+        Ok(s) => match s.phase {
+            LockPhase::Locked { key, .. } => Some(key),
+            LockPhase::Free => None,
+        },
+        Err(e) => {
+            log::error!("snapshot failed: {e}");
+            shell.locked.get()
+        }
+    };
+    let prev = shell.locked.replace(key);
+    match (prev, key) {
+        (p, Some(k)) if p != Some(k) => {
+            shell.lock.set_jamak(false);
+            shell.lock.set_error("".into());
+            overlay_event(shell, OverlayEvent::LockStarted);
+        }
+        (Some(_), None) => overlay_event(shell, OverlayEvent::LockEnded),
+        _ => {}
+    }
+    refresh(shell);
 }
 
-fn run_command(w: &AppWindow, shell: &Shell, line: &str) {
+fn run_command(shell: &Shell, line: &str) {
     let app = shell.app;
     match instance::parse_command(line) {
         Some(Command::Show) => {
-            let _ = w.show();
+            if shell.overlay.get() == Overlay::Shown {
+                show_lock(shell);
+            } else {
+                show_main(shell);
+            }
         }
         Some(Command::Loc(lat, lon)) => {
             let now = app.now();
@@ -131,7 +266,8 @@ fn run_command(w: &AppWindow, shell: &Shell, line: &str) {
         }
         Some(Command::Scheme(s)) => {
             log::info!("debug scheme {s}");
-            w.set_color_scheme(s.into());
+            shell.main.set_color_scheme(s.clone().into());
+            shell.lock.set_color_scheme(s.into());
         }
         None => log::warn!("unknown command: {line}"),
     }
@@ -163,12 +299,13 @@ fn set_model<T: Clone + PartialEq + 'static>(
 }
 
 /// Keeps the last screen when the snapshot fails.
-fn refresh(w: &AppWindow, shell: &Shell) {
-    let app = shell.app;
+fn refresh(shell: &Shell) {
+    let (w, app) = (&shell.main, shell.app);
     let now = app.now();
     let loc = app.loc();
     if shell.labels.get() != Some(loc) {
-        set_labels(w, loc);
+        set_labels(&w.global::<DTr>(), loc);
+        set_labels(&shell.lock.global::<DTr>(), loc);
         shell.labels.set(Some(loc));
     }
     let snap = match app.engine().snapshot(now) {
@@ -209,6 +346,79 @@ fn refresh(w: &AppWindow, shell: &Shell) {
         w.set_guard_footnote(g.footnote.into());
     }
     set_home(w, &snap, &h, now, guard, loc);
+    set_lock(shell, &snap, now, loc);
+    if let Some(r) = *shell.receipt.borrow() {
+        set_proof(w, &r, &snap, &h, now, loc);
+    }
+}
+
+fn set_lock(shell: &Shell, snap: &Snapshot, now: DateTime<Utc>, loc: Loc) {
+    let (w, l) = (&shell.main, &shell.lock);
+    let Some(d) = dview::desk_lock(snap, now, loc) else {
+        return;
+    };
+    l.set_date_line(w.get_date_line());
+    let (title, sub) = dview::header(
+        dview::Screen::Home,
+        &snap.phase,
+        now,
+        false,
+        shell.guard.get(),
+        loc,
+    );
+    l.set_page_title(title.into());
+    l.set_page_subtitle(sub.into());
+    l.set_chip_place(w.get_chip_place());
+    l.set_chip_time(w.get_chip_time());
+    l.set_lock_title(d.view.title.into());
+    l.set_sub(d.sub.into());
+    l.set_countdown_s(
+        d.view
+            .until_start_s
+            .map_or(-1, |s| s.min(i32::MAX as i64) as i32),
+    );
+    l.set_countdown_label(loc.t(K::NotifUntilPrayer).into());
+    l.set_big_text(loc.t(K::PrayerTimeIn).into());
+    l.set_body_title(d.body_title.into());
+    l.set_body(d.body.into());
+    l.set_progress(d.progress.map_or(-1, |p| p as i32));
+    l.set_progress_start(d.progress_start.into());
+    l.set_progress_end(d.progress_end.into());
+    l.set_window_end(d.view.window_end.into());
+    l.set_jamak_label(d.view.jamak_label.unwrap_or_default().into());
+    l.set_jamak_note(d.view.jamak_note.into());
+    l.set_proof_enabled(d.view.proof_enabled);
+    l.set_caption(d.caption.into());
+}
+
+fn set_proof(
+    w: &AppWindow,
+    r: &Receipt,
+    snap: &Snapshot,
+    h: &HomeView,
+    now: DateTime<Utc>,
+    loc: Loc,
+) {
+    let p = w.global::<ProofData>();
+    let (v, lines) = dview::desk_proof(r, snap, now, loc);
+    p.set_overline(v.overline.into());
+    p.set_when(v.when.into());
+    p.set_statuses(v.statuses.into());
+    p.set_next_name(h.next_name.clone().into());
+    p.set_next_time(h.next_time.clone().into());
+    p.set_next_lock(v.next_lock.into());
+    let partner = match r.key.prayer {
+        pray1st_core::Prayer::Dzuhur => Some(pray1st_core::Prayer::Ashar),
+        pray1st_core::Prayer::Maghrib => Some(pray1st_core::Prayer::Isya),
+        _ => None,
+    };
+    let note = partner
+        .filter(|_| r.jamak)
+        .map(|q| loc.f(K::JamakNote, &[&loc.prayer(q)]))
+        .unwrap_or_default();
+    p.set_jamak_note(note.into());
+    let lines: Vec<slint::SharedString> = lines.into_iter().map(Into::into).collect();
+    set_model(|| p.get_lines(), |m| p.set_lines(m), lines);
 }
 
 fn set_home(
@@ -294,9 +504,8 @@ fn set_home(
     );
 }
 
-/// Static labels in the chosen language.
-fn set_labels(w: &AppWindow, loc: Loc) {
-    let t = w.global::<DTr>();
+/// Static labels in the chosen language (each window has its own `DTr`).
+fn set_labels(t: &DTr<'_>, loc: Loc) {
     let s = |k: K| -> slint::SharedString { loc.t(k).into() };
     let up = |k: K| -> slint::SharedString { loc.t(k).to_uppercase().into() };
     t.set_app_name(s(K::AppName));
@@ -351,4 +560,16 @@ fn set_labels(w: &AppWindow, loc: Loc) {
     t.set_allow_location(s(K::AllowLocation));
     t.set_location_hint(s(K::LocationHint));
     t.set_loading(s(K::LoadingSchedule));
+    t.set_lock_overline(up(K::LockOverline));
+    t.set_proof_card(s(K::DProofCard));
+    t.set_proof_card_body(s(K::DProofCardBody));
+    t.set_reachable_body(s(K::ReachableBody));
+    t.set_settings_locked(s(K::SettingsLocked));
+    t.set_recorded_title(s(K::RecordedTitle));
+    t.set_proof_accepted(s(K::ProofAccepted));
+    t.set_proof_home(s(K::ProofHome));
+    t.set_proof_history(s(K::ProofHistory));
+    t.set_proof_unlocked(s(K::DProofUnlocked));
+    t.set_return_title(s(K::DReturnTitle));
+    t.set_return_body(s(K::DReturnBody));
 }

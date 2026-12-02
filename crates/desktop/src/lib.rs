@@ -6,9 +6,12 @@ pub mod config;
 pub mod dview;
 pub mod instance;
 pub mod logger;
+pub mod overlay;
 pub mod paths;
 pub mod prefs;
 pub mod sysloc;
+#[cfg(test)]
+mod testsupport;
 mod ui;
 
 use std::sync::OnceLock;

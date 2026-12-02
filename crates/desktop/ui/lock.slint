@@ -1,0 +1,256 @@
+// The lock window (Figma 23:125 before the prayer time, 23:166 after it), without the
+// navigation column: it covers the screen while a lock is on and cannot be closed then.
+import { Palette } from "std-widgets.slint";
+import { Theme, Space, Radius, Size, Type } from "@pray1st/theme.slint";
+import { Countdown } from "@pray1st/components.slint";
+import { DTr, Glyph, Panel, PageHeader, DeskOverline, DeskButton, DeskButtonKind } from "shell.slint";
+
+component JamakChoice inherits Rectangle {
+    in-out property <bool> checked;
+    in property <string> text;
+    in property <string> note;
+    border-radius: Radius.chip-lg;
+    background: Theme.tonal;
+    accessible-role: AccessibleRole.checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-label: root.text + ". " + root.note;
+    accessible-action-default => { root.checked = !root.checked; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.checked = !root.checked; }
+    }
+    VerticalLayout {
+        padding: 18px;
+        padding-top: 22px;
+        padding-bottom: 22px;
+        spacing: 22px;
+        HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                width: Size.check-box;
+                height: Size.check-box;
+                border-radius: 6px;
+                background: root.checked ? Theme.primary : Theme.surface;
+                border-width: root.checked ? 0px : Size.hairline;
+                border-color: Theme.muted-foreground;
+                if root.checked: Text {
+                    text: "✓";
+                    font-size: Type.title-sm * 1rem;
+                    font-weight: Type.semibold;
+                    color: Theme.on-primary;
+                }
+            }
+            Text {
+                text: root.text;
+                font-size: Type.body * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.foreground;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
+        Text { text: root.note; font-size: Type.small * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+    }
+}
+
+// Figma "Prayer focus" (hero panel).
+component FocusHero inherits Panel {
+    in property <string> title;
+    in property <string> sub;
+    in property <int> countdown-s;
+    in property <string> countdown-label;
+    in property <string> big-text;
+    in property <string> body-title;
+    in property <string> body;
+    in property <int> progress;
+    in property <string> progress-start;
+    in property <string> progress-end;
+    in property <string> window-end;
+    fill: Theme.hero;
+    pad: 36px;
+    spacing: 0px;
+    HorizontalLayout {
+        spacing: 16px;
+        alignment: start;
+        Glyph { size: Size.icon-lock; source: @image-url("../../ui/slint/icons/lock.svg"); colorize: Theme.on-hero; }
+        DeskOverline { text: DTr.lock-overline; font-size: Type.caption * 1rem; color: Theme.on-hero-soft; vertical-alignment: center; }
+    }
+    Rectangle { height: 42px; }
+    Text { text: root.title; font-size: Type.d-lock-title * 1rem; font-weight: Type.semibold; color: Theme.on-hero; wrap: word-wrap; }
+    Rectangle { height: 12px; }
+    Text { text: root.sub; font-size: Type.body-lg * 1rem; color: Theme.on-hero-soft; wrap: word-wrap; }
+    Rectangle { height: 44px; }
+    if root.countdown-s >= 0: HorizontalLayout {
+        alignment: start;
+        Countdown {
+            seconds: root.countdown-s;
+            size: Type.d-lock-countdown * 1rem;
+            ink: Theme.on-hero;
+            weight: Type.semibold;
+            a11y: root.countdown-label;
+        }
+    }
+    if root.countdown-s >= 0: Text { text: root.countdown-label; font-size: Type.title * 1rem; color: Theme.on-hero-soft; }
+    if root.countdown-s < 0: Text { text: root.big-text; font-size: Type.d-lock-big * 1rem; font-weight: Type.semibold; color: Theme.on-hero; wrap: word-wrap; }
+    Rectangle { height: 44px; }
+    Rectangle {
+        border-radius: 18px;
+        background: Theme.hero-card;
+        VerticalLayout {
+            padding: 24px;
+            padding-top: 20px;
+            spacing: 14px;
+            Text { text: root.body-title; font-size: Type.d-section * 1rem; font-weight: Type.semibold; color: Theme.on-hero; wrap: word-wrap; }
+            Text { text: root.body; font-size: Type.body-lg * 1rem; line-height-factor: Type.lh-desk; color: Theme.on-hero-soft; wrap: word-wrap; }
+        }
+    }
+    Rectangle { height: 44px; }
+    if root.progress >= 0: track := Rectangle {
+        height: Size.progress;
+        border-radius: Size.progress / 2;
+        background: Theme.hero-track;
+        Rectangle {
+            x: 0;
+            width: track.width * root.progress / 1000;
+            height: parent.height;
+            border-radius: parent.border-radius;
+            background: Theme.on-hero-soft;
+        }
+    }
+    if root.progress >= 0: Rectangle { height: 18px; }
+    if root.progress >= 0: HorizontalLayout {
+        Text { text: root.progress-start; font-size: Type.caption * 1rem; font-weight: Type.medium; color: Theme.on-hero-soft; horizontal-stretch: 1; }
+        Text { text: root.progress-end; font-size: Type.caption * 1rem; font-weight: Type.medium; color: Theme.on-hero-soft; horizontal-alignment: right; }
+    }
+    if root.progress < 0: Text { text: root.window-end; font-size: Type.body * 1rem; font-weight: Type.medium; color: Theme.on-hero-soft; wrap: word-wrap; }
+}
+
+export component LockWindow inherits Window {
+    in property <string> date-line;
+    in property <string> page-title;
+    in property <string> page-subtitle;
+    in property <string> chip-place;
+    in property <string> chip-time;
+    in property <string> lock-title;
+    in property <string> sub;
+    in property <int> countdown-s: -1;
+    in property <string> countdown-label;
+    in property <string> big-text;
+    in property <string> body-title;
+    in property <string> body;
+    in property <int> progress: -1;
+    in property <string> progress-start;
+    in property <string> progress-end;
+    in property <string> window-end;
+    // "" = no jamak choice (Subuh, Ashar, Isya).
+    in property <string> jamak-label;
+    in property <string> jamak-note;
+    in-out property <bool> jamak;
+    in property <bool> proof-enabled;
+    in property <string> caption;
+    in property <string> error;
+    in property <string> color-scheme;
+    changed color-scheme => {
+        Palette.color-scheme = root.color-scheme == "light" ? ColorScheme.light
+            : root.color-scheme == "dark" ? ColorScheme.dark : ColorScheme.unknown;
+    }
+    callback prayed(bool);
+    property <length> side: max(Size.page-pad, (root.width - Size.lock-max-width) / 2);
+    title: DTr.app-name;
+    no-frame: true;
+    background: Theme.background;
+    default-font-family: Type.family;
+    default-font-size: 14px;
+    // Positioned: the window takes the screen size; the content does not size the window.
+    VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        padding-left: root.side;
+        padding-right: root.side;
+        padding-top: 36px;
+        padding-bottom: Size.page-pad;
+        spacing: Space.s5;
+        PageHeader {
+            overline: root.date-line;
+            title: root.page-title;
+            subtitle: root.page-subtitle;
+            place: root.chip-place;
+            time: root.chip-time;
+        }
+        HorizontalLayout {
+            spacing: Space.s5;
+            vertical-stretch: 1;
+            FocusHero {
+                horizontal-stretch: 1;
+                title: root.lock-title;
+                sub: root.sub;
+                countdown-s: root.countdown-s;
+                countdown-label: root.countdown-label;
+                big-text: root.big-text;
+                body-title: root.body-title;
+                body: root.body;
+                progress: root.progress;
+                progress-start: root.progress-start;
+                progress-end: root.progress-end;
+                window-end: root.window-end;
+            }
+            VerticalLayout {
+                width: Size.panel-right;
+                spacing: Space.s5;
+                Panel {
+                    spacing: 0px;
+                    Text { text: DTr.proof-card; font-size: Type.title-lg * 1rem; font-weight: Type.semibold; color: Theme.foreground; }
+                    Rectangle { height: 18px; }
+                    Text { text: DTr.proof-card-body; font-size: Type.body-lg * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+                    if root.jamak-label != "": Rectangle { height: 36px; }
+                    if root.jamak-label != "": JamakChoice {
+                        text: root.jamak-label;
+                        note: root.jamak-note;
+                        checked <=> root.jamak;
+                    }
+                    Rectangle { height: 30px; }
+                    Text { text: root.window-end; font-size: Type.caption * 1rem; font-weight: Type.medium; color: Theme.muted-foreground; wrap: word-wrap; }
+                    Rectangle { height: 34px; }
+                    DeskButton {
+                        large: true;
+                        text: DTr.prayed;
+                        kind: root.proof-enabled ? DeskButtonKind.primary : DeskButtonKind.disabled;
+                        clicked => { root.prayed(root.jamak && root.jamak-label != ""); }
+                    }
+                    Rectangle { height: 12px; }
+                    Text {
+                        text: root.caption;
+                        font-size: Type.tiny * 1rem;
+                        font-weight: Type.medium;
+                        color: Theme.muted-foreground;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if root.error != "": Rectangle { height: 12px; }
+                    if root.error != "": Rectangle {
+                        border-radius: Radius.small;
+                        background: Theme.error-container;
+                        HorizontalLayout {
+                            padding: 12px;
+                            Text { text: root.error; font-size: Type.small * 1rem; color: Theme.error; wrap: word-wrap; }
+                        }
+                    }
+                }
+                Panel {
+                    fill: Theme.tonal;
+                    vertical-stretch: 1;
+                    spacing: 0px;
+                    Text { text: DTr.reachable-title; font-size: Type.d-section * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
+                    Rectangle { height: 22px; }
+                    Text { text: DTr.reachable-body; font-size: Type.body-lg * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
+                    Rectangle { height: 36px; }
+                    Text { text: DTr.settings-locked; font-size: Type.small * 1rem; font-weight: Type.medium; color: Theme.primary; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+}

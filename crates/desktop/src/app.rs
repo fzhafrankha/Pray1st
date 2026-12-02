@@ -3,12 +3,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use pray1st_core::engine::UnlockError;
 use pray1st_core::store::StoreError;
 use pray1st_core::{
-    Config, DeviceIdentity, DeviceKind, Engine, HttpGet, Language, SettingsError, Store,
+    Config, DeviceIdentity, DeviceKind, Engine, HttpGet, Language, LockPhase, PrayerKey,
+    SettingsError, Store,
 };
 use pray1st_ui::clock::{Clock, DebugJump, debug_target};
-use pray1st_ui::i18n::{Loc, device_loc};
+use pray1st_ui::i18n::{K, Loc, device_loc};
+use pray1st_ui::proof_text::unlock_message;
+use pray1st_ui::view::prayer_name;
 
 use crate::config::DesktopConfig;
 
@@ -23,6 +27,23 @@ pub struct App {
     language: Mutex<Language>,
     /// Stored uzur mode, cached for the same reason.
     uzur: Mutex<bool>,
+}
+
+/// An accepted "I have prayed" for the "Proof accepted" screen; in memory only.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Receipt {
+    pub key: PrayerKey,
+    pub at: DateTime<Utc>,
+    pub jamak: bool,
+}
+
+/// The unlock error as shown on a computer: the button replaces the photo, so "not yet"
+/// talks about the button.
+pub fn desktop_unlock_message(e: &UnlockError) -> K {
+    match e {
+        UnlockError::ProofNotOpen => K::DProofNotOpen,
+        e => unlock_message(e),
+    }
 }
 
 /// A panic while holding a lock must not brick the app: recover the guard.
@@ -157,6 +178,31 @@ impl App {
         true
     }
 
+    /// "I have prayed": records the locked prayer (and its jamak partner) and lifts the lock
+    /// on this computer. `Err` is the message to show.
+    pub fn press_done(&self, jamak: bool, now: DateTime<Utc>) -> Result<Receipt, K> {
+        let mut e = self.engine();
+        let key = match e.snapshot(now) {
+            Ok(s) => match s.phase {
+                LockPhase::Locked { key, .. } => key,
+                LockPhase::Free => return Err(K::NotLocked),
+            },
+            Err(err) => return Err(desktop_unlock_message(&UnlockError::Store(err))),
+        };
+        e.press_done(jamak, now)
+            .map_err(|err| desktop_unlock_message(&err))?;
+        log::info!(
+            "proof button {}/{} jamak={jamak}",
+            key.date,
+            prayer_name(key.prayer)
+        );
+        Ok(Receipt {
+            key,
+            at: now,
+            jamak,
+        })
+    }
+
     /// Debug hook (`--cmd "jump …"`): applies `debug_target` to the clock; returns the log line.
     pub fn debug_jump(&self, cmd: &str) -> String {
         let now = self.now();
@@ -200,6 +246,37 @@ mod tests {
         let e = a.engine();
         assert_eq!(e.app_rule("id.pray1st.desktop"), AppRule::AlwaysAllowed);
         assert_eq!(e.app_rule("com.whatsapp"), AppRule::UserChoice); // Android lists do not apply
+    }
+
+    #[test]
+    fn prayed_before_time_is_refused_with_desktop_text() {
+        let a = crate::testsupport::desktop_app_jakarta(&temp_dir("prayed-early"));
+        let k = a.press_done(false, wib(1, 11, 40)).unwrap_err();
+        assert_eq!(
+            Loc::ID.t(k),
+            "Waktu sholat belum masuk. Tombol bisa ditekan setelah waktunya tiba."
+        );
+        assert_eq!(
+            Loc::EN.t(k),
+            "Prayer time has not begun. The button works once the time has come."
+        );
+        let k = a.press_done(false, wib(1, 9, 0)).unwrap_err();
+        assert_eq!(Loc::ID.t(k), "Tidak ada kunci yang aktif.");
+    }
+
+    #[test]
+    fn prayed_after_time_records_and_frees() {
+        let a = crate::testsupport::desktop_app_jakarta(&temp_dir("prayed"));
+        let r = a.press_done(true, wib(1, 11, 50)).unwrap();
+        assert_eq!(r.key.prayer, pray1st_core::Prayer::Dzuhur);
+        assert!(r.jamak);
+        assert_eq!(
+            a.engine().snapshot(wib(1, 11, 51)).unwrap().phase,
+            LockPhase::Free
+        );
+        // Ashar went with the jamak.
+        let s = a.engine().snapshot(wib(1, 15, 20)).unwrap();
+        assert_eq!(s.phase, LockPhase::Free);
     }
 
     #[test]
