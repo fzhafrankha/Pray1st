@@ -1,6 +1,6 @@
-import { Tr } from "tr.slint";
-import { Theme, Space, Radius, Size, Type } from "theme.slint";
-import { AppHeader, Card, Notice, NoticeTone, Page, Para } from "components.slint";
+import { Tr } from "@pray1st/tr.slint";
+import { Theme, Space, Radius, Size, Type } from "@pray1st/theme.slint";
+import { AppHeader, Card, Notice, NoticeTone, Page, Para } from "@pray1st/components.slint";
 
 export enum CellKind { on-time, jamak, uzur, missed, not-yet, before }
 // `status`: "Tepat waktu", "Belum", "—" ... `label`: the full screen-reader text
@@ -34,7 +34,7 @@ component RecordRow inherits HorizontalLayout {
     if root.rich && !root.cell.has-thumb: VerticalLayout {
         alignment: center;
         Image {
-            source: root.prayed ? @image-url("icons/check.svg") : @image-url("icons/clock.svg");
+            source: root.prayed ? @image-url("../../ui/slint/icons/check.svg") : @image-url("../../ui/slint/icons/clock.svg");
             width: Size.icon-lg;
             height: Size.icon-lg;
             colorize: root.prayed ? Theme.primary : Theme.muted-foreground;

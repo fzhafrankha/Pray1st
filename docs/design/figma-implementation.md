@@ -2,7 +2,7 @@
 
 - **Sumber:** Figma `axhJO9QcVzuU2BUS3d13oN`, halaman `0:1`, 18 frame 412 × 892 (diambil 2026-12-01 lewat `get_design_context` + screenshot per frame).
 - **Status:** target visual yang mengikat; menggantikan "Waktu Tenang" (`design-brief.md`) bila berbeda. Perilaku aplikasi tidak berubah kecuali yang disebut di §4.
-- **Kode:** `crates/android-bridge/ui/*.slint`, view model `src/view.rs`, teks `src/i18n.rs` (ID + EN), aset `ui/icons/*.svg` (diunduh dari Figma, dipakai lewat `@image-url` + `colorize`), font `ui/fonts/` (Inter 4.1 Regular/Medium/SemiBold dan Lora Regular, keduanya SIL OFL 1.1, lisensi `OFL-Inter.txt`, `OFL-Lora.txt`; Plus Jakarta Sans dihapus).
+- **Kode:** `crates/android-bridge/ui/*.slint` + token/komponen bersama `crates/ui/slint/`, view model `crates/ui/src/view.rs`, teks `crates/ui/src/i18n.rs` (ID + EN), aset `crates/ui/slint/icons/*.svg` (diunduh dari Figma, dipakai lewat `@image-url` + `colorize`), font `ui/fonts/` (Inter 4.1 Regular/Medium/SemiBold dan Lora Regular, keduanya SIL OFL 1.1, lisensi `OFL-Inter.txt`, `OFL-Lora.txt`; Plus Jakarta Sans dihapus).
 - **Token:** `tokens.json` (terang dari Figma, gelap diturunkan; 66 pasangan, 0 gagal AA lewat `color-contrast-check.py`).
 
 ## 1. Frame → layar/keadaan

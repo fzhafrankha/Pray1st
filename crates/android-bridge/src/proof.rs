@@ -1,7 +1,7 @@
 //! Photo proof: submit to the Engine, archive to the journal, and the capture marker that
 //! keeps the camera grace alive across process death.
 use std::ops::DerefMut;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use chrono::{DateTime, Utc};
 use image::ImageFormat;
@@ -11,7 +11,6 @@ use pray1st_core::photo::photo_is_usable;
 use pray1st_core::{Engine, LockPhase, PrayerKey};
 
 use crate::i18n::K;
-use crate::view::prayer_name;
 
 const MARKER: &str = "started";
 
@@ -22,32 +21,7 @@ pub enum ProofOutcome {
     Cancelled,
 }
 
-pub fn unlock_message(e: &UnlockError) -> K {
-    match e {
-        UnlockError::NotLocked => K::NotLocked,
-        UnlockError::ProofNotOpen => K::ProofNotOpen,
-        UnlockError::WrongDevice => K::WrongDevice,
-        UnlockError::JamakNotAllowed => K::JamakNotAllowed,
-        UnlockError::PhotoRejected => K::PhotoRejected,
-        UnlockError::Photo(_) => K::PhotoUnreadable,
-        UnlockError::Store(_) => K::SaveFailed,
-    }
-}
-
-/// Whether the lock-screen message `k` reports a failure (shown as an error) rather than
-/// information (a cancelled photo, an accepted proof).
-pub fn is_error(k: K) -> bool {
-    !matches!(k, K::ProofCancelled | K::ProofAccepted)
-}
-
-/// `<dir>/<date>_<Sholat>.jpg` and `<dir>/<date>_<Sholat>.thumb.jpg`.
-pub fn journal_paths(journal_dir: &Path, key: PrayerKey) -> (PathBuf, PathBuf) {
-    let stem = format!("{}_{}", key.date, prayer_name(key.prayer));
-    (
-        journal_dir.join(format!("{stem}.jpg")),
-        journal_dir.join(format!("{stem}.thumb.jpg")),
-    )
-}
+pub use pray1st_ui::proof_text::{is_error, journal_paths, unlock_message};
 
 /// Records the proof; returns the key and the photo bytes for `save_journal`, which the
 /// caller runs after releasing the Engine lock. `Err` is the user-facing message key. The photo is

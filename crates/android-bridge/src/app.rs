@@ -436,7 +436,9 @@ pub fn lock_decision(r: Option<Result<bool, StoreError>>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testsupport::{jakarta_app, temp_dir};
+    use crate::history::load_history;
+    use crate::i18n::Loc;
+    use crate::testsupport::{MQ_URL, MYQURAN, jakarta_app, temp_dir};
     use pray1st_core::testutil::{FakeHttp, wib};
 
     #[test]
@@ -678,5 +680,34 @@ mod tests {
         assert!(a.refresh_if_due(t + Duration::minutes(60)));
         // Clock set back (TIME_SET / debug reset): refresh rather than wait an extra hour.
         assert!(a.refresh_if_due(t));
+    }
+
+    #[test]
+    fn load_history_mid_day_start_and_no_history() {
+        let dir = temp_dir("history-load");
+        let a = App::new(
+            &dir,
+            "phone",
+            Box::new(FakeHttp::with(MQ_URL, MYQURAN)),
+            wib(1, 0, 0),
+        )
+        .unwrap();
+        // Region but no location fix yet: no history.
+        assert!(
+            load_history(&mut a.engine(), wib(1, 9, 0), 3, &dir, Loc::ID)
+                .unwrap()
+                .is_empty()
+        );
+        a.engine()
+            .set_location(-6.2088, 106.8456, wib(1, 12, 0))
+            .unwrap();
+        let rows = load_history(&mut a.engine(), wib(1, 12, 5), 3, &dir, Loc::ID).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].date, "Selasa, 1 Desember 2026");
+        let st: Vec<_> = rows[0].cells.iter().map(|c| c.status).collect();
+        assert_eq!(st, ["—", "—", "Belum", "Belum", "Belum"]);
+        let b = jakarta_app(&temp_dir("history-b"));
+        let rows = load_history(&mut b.engine(), wib(1, 9, 0), 3, &dir, Loc::ID).unwrap();
+        assert_eq!(rows.len(), 1);
     }
 }

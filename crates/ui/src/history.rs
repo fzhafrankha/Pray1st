@@ -8,7 +8,7 @@ use pray1st_core::store::{RecordRow, StoreError};
 use pray1st_core::{Engine, Prayer, PrayerKey, Status};
 
 use crate::i18n::{K, Loc};
-use crate::proof::journal_paths;
+use crate::proof_text::journal_paths;
 
 /// What a History cell shows: the badge shape and colour are chosen from this, never from text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -297,9 +297,8 @@ pub fn load_history(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::App;
-    use crate::testsupport::{MQ_URL, MYQURAN, jakarta_app, temp_dir};
-    use pray1st_core::testutil::{FakeHttp, textured_jpeg, wib};
+    use crate::testsupport::temp_dir;
+    use pray1st_core::testutil::{textured_jpeg, wib};
 
     fn key(d: u32, prayer: Prayer) -> PrayerKey {
         PrayerKey {
@@ -415,35 +414,6 @@ mod tests {
         // Lock already started but history began inside the window: still counted.
         let rows = history_rows(&[], d, 1, &dir, &origin(wib(1, 11, 30)), Loc::ID);
         assert_eq!(rows[0].cells[1].status, "Belum");
-    }
-
-    #[test]
-    fn load_history_mid_day_start_and_no_history() {
-        let dir = temp_dir("history-load");
-        let a = App::new(
-            &dir,
-            "phone",
-            Box::new(FakeHttp::with(MQ_URL, MYQURAN)),
-            wib(1, 0, 0),
-        )
-        .unwrap();
-        // Region but no location fix yet: no history.
-        assert!(
-            load_history(&mut a.engine(), wib(1, 9, 0), 3, &dir, Loc::ID)
-                .unwrap()
-                .is_empty()
-        );
-        a.engine()
-            .set_location(-6.2088, 106.8456, wib(1, 12, 0))
-            .unwrap();
-        let rows = load_history(&mut a.engine(), wib(1, 12, 5), 3, &dir, Loc::ID).unwrap();
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].date, "Selasa, 1 Desember 2026");
-        let st: Vec<_> = rows[0].cells.iter().map(|c| c.status).collect();
-        assert_eq!(st, ["—", "—", "Belum", "Belum", "Belum"]);
-        let b = jakarta_app(&temp_dir("history-b"));
-        let rows = load_history(&mut b.engine(), wib(1, 9, 0), 3, &dir, Loc::ID).unwrap();
-        assert_eq!(rows.len(), 1);
     }
 
     /// Figma 12: today has a second line per prayer; earlier days group jamak pairs.

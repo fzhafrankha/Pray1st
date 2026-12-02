@@ -6,7 +6,7 @@ use pray1st_core::{Countdown, LockPhase, Prayer, PrayerKey, Snapshot, Status};
 
 use crate::history::{date_long, date_text, status_key};
 use crate::i18n::{K, Loc};
-use crate::proof;
+use crate::proof_text;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -188,7 +188,7 @@ pub fn lock_notice(k: K, loc: Loc) -> LockNotice {
             loc.t(K::PhotoNotUsable),
             loc.t(K::PhotoHint),
         ),
-        k if proof::is_error(k) => (NoticeKind::Error, loc.t(K::PhotoNotUsable), ""),
+        k if proof_text::is_error(k) => (NoticeKind::Error, loc.t(K::PhotoNotUsable), ""),
         _ => (NoticeKind::Info, "", ""),
     };
     LockNotice {
