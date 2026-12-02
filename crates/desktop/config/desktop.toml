@@ -18,6 +18,12 @@ retry_failed_after_mins = 15
 # Schedule refresh period of the in-process tick.
 refresh_interval_mins = 60
 
+[notify]
+# The "lock soon" notification comes this many minutes before the lock starts.
+before_lock_mins = 10
+# A notification more than this late (e.g. after sleep) is dropped instead of shown.
+late_grace_secs = 120
+
 [debug]
 # Debug-build clock jumps (`--cmd "jump …"`) land this far past (or before, for prelock) the target.
 jump_margin_secs = 30

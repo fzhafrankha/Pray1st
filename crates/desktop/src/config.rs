@@ -6,6 +6,7 @@ use serde::Deserialize;
 pub struct DesktopConfig {
     pub ui: UiConfig,
     pub schedule: RefreshConfig,
+    pub notify: NotifyConfig,
     pub debug: DebugConfig,
     pub apps: AppsByOs,
 }
@@ -23,6 +24,12 @@ pub struct UiConfig {
 pub struct RefreshConfig {
     pub retry_failed_after_mins: i64,
     pub refresh_interval_mins: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct NotifyConfig {
+    pub before_lock_mins: i64,
+    pub late_grace_secs: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -79,6 +86,8 @@ impl DesktopConfig {
                 "schedule.refresh_interval_mins",
                 c.schedule.refresh_interval_mins,
             ),
+            ("notify.before_lock_mins", c.notify.before_lock_mins),
+            ("notify.late_grace_secs", c.notify.late_grace_secs),
             ("debug.jump_margin_secs", c.debug.jump_margin_secs),
         ];
         if let Some((name, _)) = numbers.iter().find(|(_, v)| *v <= 0) {
@@ -129,6 +138,8 @@ mod tests {
         let bad = src.replace("tick_ms = 1000", "tick_ms = 0");
         assert!(DesktopConfig::from_toml_str(&bad).is_err());
         let bad = src.replace("jump_margin_secs = 30", "jump_margin_secs = 0");
+        assert!(DesktopConfig::from_toml_str(&bad).is_err());
+        let bad = src.replace("late_grace_secs = 120", "late_grace_secs = 0");
         assert!(DesktopConfig::from_toml_str(&bad).is_err());
         let (head, _) = src.split_once("[apps.linux]").unwrap();
         let bad = format!("{head}[apps.linux]\nalways_allowed = []\nnever_allowed = []\n");

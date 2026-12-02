@@ -14,6 +14,7 @@ use crate::app::{App, Receipt};
 use crate::dview::{self, GuardStatus, RowBadge as Rb, StepState as Ss};
 use crate::enforce::{self, Enforcer, FrontApp, Transition, front_kind, transition};
 use crate::instance::{self, Command};
+use crate::notify::{self, Notifier, PermState};
 use crate::overlay::{Front, Overlay, OverlayEvent, next_overlay, place_overlay};
 use crate::tray::{Tray, TrayAction, tray_view};
 
@@ -43,6 +44,7 @@ struct Shell {
     pushed: Cell<Option<Instant>>,
     /// Created once the event loop runs.
     tray: RefCell<Option<Tray>>,
+    notifier: RefCell<Notifier>,
 }
 
 pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
@@ -59,6 +61,7 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
         receipt: RefCell::new(None),
         pushed: Cell::new(None),
         tray: RefCell::new(None),
+        notifier: RefCell::new(Notifier::default()),
     });
     // Closing the main window only hides it; the process keeps running (tray, later tasks).
     shell
@@ -89,6 +92,8 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
     }));
     log::info!("enforce: guard {guard:?}");
     shell.guard.set(guard);
+    SHELL.with(|w| *w.borrow_mut() = Rc::downgrade(&shell));
+    start_notifications();
     refresh(&shell);
     shell.main.show()?;
     let s = shell.clone();
@@ -114,7 +119,6 @@ fn start_tray(shell: &Rc<Shell>) {
         Ok(t) => *shell.tray.borrow_mut() = Some(t),
         Err(e) => return log::error!("tray failed: {e}"),
     }
-    SHELL.with(|w| *w.borrow_mut() = Rc::downgrade(shell));
     tray_icon::menu::MenuEvent::set_event_handler(Some(std::sync::Arc::new(
         |e: tray_icon::menu::MenuEvent| {
             let Some(action) = Tray::action(&e.id) else {
@@ -138,16 +142,53 @@ fn start_tray(shell: &Rc<Shell>) {
     refresh(shell);
 }
 
-fn tray_action(shell: &Shell, action: TrayAction) {
+/// Notification clicks open Pray1st; asks for permission once (the dialog comes from the
+/// bundle) and logs the answer.
+fn start_notifications() {
+    notify::on_click(|| {
+        if let Some(s) = SHELL.with(|w| w.borrow().upgrade()) {
+            log::info!("notify: clicked");
+            guarded("notify-click", || open_app(&s));
+        }
+    });
+    notify::permission(Box::new(|st| match st {
+        PermState::Unknown => notify::request_permission(Box::new(|st| {
+            log::info!("notify: {}", perm_word(st));
+        })),
+        st => log::info!("notify: {}", perm_word(st)),
+    }));
+}
+
+fn perm_word(st: PermState) -> &'static str {
+    match st {
+        PermState::Unknown => "unknown",
+        PermState::Granted => "granted",
+        PermState::Denied => "denied",
+    }
+}
+
+/// "Open Pray1st" (tray, notification): the lock window during a lock, else the main window.
+fn open_app(shell: &Shell) {
+    if is_locked(shell) {
+        overlay_event(shell, OverlayEvent::OpenRequested);
+    } else {
+        show_main(shell);
+    }
+}
+
+/// A failed snapshot counts as locked (fail-closed).
+fn is_locked(shell: &Shell) -> bool {
     let app = shell.app;
-    let locked = app
-        .engine()
+    app.engine()
         .snapshot(app.now())
-        .map_or(true, |s| matches!(s.phase, LockPhase::Locked { .. }));
+        .map_or(true, |s| matches!(s.phase, LockPhase::Locked { .. }))
+}
+
+fn tray_action(shell: &Shell, action: TrayAction) {
+    let locked = is_locked(shell);
     log::info!("tray {action:?}");
     match action {
-        TrayAction::Open if locked => overlay_event(shell, OverlayEvent::OpenRequested),
-        TrayAction::Open => show_main(shell),
+        TrayAction::Open => open_app(shell),
         TrayAction::Prayed => prayed(shell, false),
         // "Quit" is greyed out during a lock; checked again here.
         TrayAction::Quit if locked => log::info!("quit refused: locked"),
@@ -314,10 +355,21 @@ fn tick(shell: &Shell) {
         pray1st_ui::i18n::set_device(&lang, h24);
     }
     app.refresh_if_due(app.now());
-    let phase = match app.engine().snapshot(app.now()) {
-        Ok(s) => s.phase,
+    let now = app.now();
+    let snap = match app.engine().snapshot(now) {
+        Ok(s) => s,
         Err(e) => return log::error!("snapshot failed: {e}"),
     };
+    let notices =
+        shell
+            .notifier
+            .borrow_mut()
+            .tick(&snap, now, shell.guard.get(), &app.cfg.notify, app.loc());
+    for n in notices {
+        log::info!("notify: {:?}", n.kind);
+        notify::post(n);
+    }
+    let phase = snap.phase;
     let key = match phase {
         LockPhase::Locked { key, .. } => Some(key),
         LockPhase::Free => None,

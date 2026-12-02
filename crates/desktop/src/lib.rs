@@ -7,6 +7,7 @@ pub mod dview;
 pub mod enforce;
 pub mod instance;
 pub mod logger;
+pub mod notify;
 pub mod overlay;
 pub mod paths;
 pub mod prefs;
