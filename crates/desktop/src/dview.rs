@@ -1,0 +1,492 @@
+//! Desktop view models (Figma desktop frames): page header, location chip, side guard card,
+//! the schedule table and the lock preparation steps. Pure functions, tested on the host.
+use chrono::{DateTime, Duration, Utc};
+use pray1st_core::{LockPhase, Prayer, Snapshot};
+use pray1st_ui::i18n::{K, Loc};
+use pray1st_ui::view::{HomeView, clock_zone, home_view, snap_tz};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    Welcome,
+    Setup,
+    Location,
+    Home,
+    History,
+    Settings,
+    Rules,
+    Uzur,
+    Proof,
+}
+
+/// What the enforcement backend can do (plan task 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuardStatus {
+    Active,
+    /// Wayland: the lock screen covers everything instead of hiding apps.
+    Limited,
+    Off,
+}
+
+/// Page title and subtitle per screen (Figma desktop notes).
+pub fn header(
+    screen: Screen,
+    phase: &LockPhase,
+    now: DateTime<Utc>,
+    offline: bool,
+    guard: GuardStatus,
+    loc: Loc,
+) -> (String, String) {
+    let t = |k| loc.t(k).to_string();
+    match screen {
+        Screen::Home => match phase {
+            LockPhase::Locked {
+                key, prayer_start, ..
+            } if now >= *prayer_start => (
+                loc.f(K::LockAfter, &[&loc.prayer(key.prayer)]),
+                t(K::DSubLockAfter),
+            ),
+            LockPhase::Locked { .. } => (t(K::LockHeader), t(K::LockBeforeTitle)),
+            LockPhase::Free if guard == GuardStatus::Off => {
+                (t(K::GuardOffTitle), t(K::GuardOffSchedule))
+            }
+            LockPhase::Free if offline => (t(K::Greeting), t(K::OfflineTitle)),
+            LockPhase::Free => (t(K::Greeting), t(K::LockBeforeTitle)),
+        },
+        Screen::Welcome => (t(K::DWelcomeTitle), t(K::DWelcomeSub)),
+        Screen::Setup => (t(K::PermsTitle), t(K::DSetupSub)),
+        Screen::Location => (t(K::ScheduleHeader), t(K::LocationHint)),
+        Screen::Proof => (t(K::ProofTitle), t(K::DReturnBody)),
+        Screen::History => (t(K::HistoryTitle), t(K::DHistorySub)),
+        Screen::Settings => (t(K::Settings), t(K::DSettingsSub)),
+        Screen::Rules => (t(K::AppRules), t(K::DRulesSub)),
+        Screen::Uzur => (t(K::UzurMode), t(K::DUzurSub)),
+    }
+}
+
+/// `("Kota Jakarta · WIB", "11:40 · Waktu setempat")`: the region and its clock; without a
+/// region the device clock; `ip_source` marks a place guessed from the internet address.
+pub fn location_chip(
+    snap: &Snapshot,
+    now: DateTime<Utc>,
+    ip_source: bool,
+    loc: Loc,
+) -> (String, String) {
+    if snap.region.is_none() {
+        let local = now.with_timezone(&chrono::Local);
+        let time = local
+            .format(if loc.h24 { "%H:%M" } else { "%-I:%M %p" })
+            .to_string();
+        return (loc.t(K::DNoPlace).into(), loc.f(K::DLocalTime, &[&time]));
+    }
+    let place = home_view(snap, now, false, Duration::zero(), &[], loc).place;
+    let line2 = if ip_source {
+        loc.t(K::DIpShort).into()
+    } else {
+        loc.f(K::DLocalTime, &[&loc.clock(now, snap_tz(snap))])
+    };
+    (place, line2)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SideGuard {
+    pub title: String,
+    pub body: String,
+    pub footnote: String,
+}
+
+/// The guard card at the bottom of the navigation; `None` when the guard is off (frame 15
+/// shows the warning in the page instead).
+pub fn side_guard(guard: GuardStatus, has_schedule: bool, loc: Loc) -> Option<SideGuard> {
+    let (title, body) = match guard {
+        GuardStatus::Active => (K::GuardOn, K::DGuardBody),
+        GuardStatus::Limited => (K::DGuardLimited, K::DGuardLimitedBody),
+        GuardStatus::Off => return None,
+    };
+    Some(SideGuard {
+        title: loc.t(title).into(),
+        body: loc.t(body).into(),
+        footnote: if has_schedule {
+            loc.t(K::DScheduleSaved).into()
+        } else {
+            String::new()
+        },
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowBadge {
+    Done,
+    Active,
+    Next,
+    Scheduled,
+    Plain,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeskRow {
+    pub name: String,
+    pub time: String,
+    pub status: String,
+    pub badge: RowBadge,
+}
+
+/// Today's table (frames `21:2`, 14). The current row is the locked prayer, else the next
+/// one; rows before it have passed, rows after it are scheduled (also the next prayer while
+/// another one is locked: one highlighted row only).
+pub fn desk_rows(home: &HomeView, phase: &LockPhase, loc: Loc) -> Vec<DeskRow> {
+    let locked = match phase {
+        LockPhase::Locked { key, .. } => Prayer::ALL.iter().position(|p| *p == key.prayer),
+        LockPhase::Free => None,
+    };
+    let current = locked.or_else(|| home.rows.iter().position(|r| r.next));
+    home.rows
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let (status, badge) = if Some(i) == locked {
+                (loc.t(K::NotifLockOn).to_string(), RowBadge::Active)
+            } else if r.next && locked.is_none() {
+                (r.status.clone(), RowBadge::Next)
+            } else if r.done {
+                (format!("✓ {}", r.status), RowBadge::Done)
+            } else if !r.status.is_empty() && !r.next {
+                (r.status.clone(), RowBadge::Plain)
+            } else if current.is_some_and(|c| i > c) {
+                (loc.t(K::DScheduled).to_string(), RowBadge::Scheduled)
+            } else {
+                (String::new(), RowBadge::Plain)
+            };
+            DeskRow {
+                name: r.name.clone(),
+                time: r.time.clone(),
+                status,
+                badge,
+            }
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepState {
+    Done,
+    Current,
+    Todo,
+}
+
+/// "Siapkan sholatmu" (frame `21:2`): lock on → prayer time → "I have prayed". `None` while free.
+pub fn prep_steps(
+    snap: &Snapshot,
+    now: DateTime<Utc>,
+    loc: Loc,
+) -> Option<[(String, String, StepState); 3]> {
+    let LockPhase::Locked {
+        key,
+        lock_start,
+        prayer_start,
+        ..
+    } = &snap.phase
+    else {
+        return None;
+    };
+    let tz = snap_tz(snap);
+    let lead = (*prayer_start - *lock_start).num_minutes();
+    let came = now >= *prayer_start;
+    use StepState::*;
+    let (s1, s2, s3) = if came {
+        (Done, Done, Current)
+    } else {
+        (Current, Todo, Todo)
+    };
+    Some([
+        (
+            loc.t(K::NotifLockOn).into(),
+            loc.f(K::DStep1Body, &[&loc.clock(*lock_start, tz), &lead]),
+            s1,
+        ),
+        (
+            loc.t(K::DStep2).into(),
+            format!(
+                "{} · {}",
+                loc.prayer(key.prayer),
+                clock_zone(loc, *prayer_start, tz)
+            ),
+            s2,
+        ),
+        (loc.t(K::DStep3).into(), loc.t(K::DProofCardBody).into(), s3),
+    ])
+}
+
+/// The "Pengingat sholat · sekarang" card on Home while locked (frame `21:2`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Reminder {
+    pub name: String,
+    /// "Masuk 11:45 WIB".
+    pub prayer_at: String,
+    /// Seconds until the prayer time; `None` once it has come.
+    pub countdown_s: Option<i64>,
+    pub countdown_label: String,
+    /// Beside the lock icon.
+    pub line: String,
+    /// Lock start → prayer time, permille.
+    pub progress: i64,
+    pub progress_start: String,
+    pub progress_end: String,
+    /// "Jendela Dzuhur berakhir 15:10 WIB".
+    pub window_end: String,
+}
+
+pub fn reminder(snap: &Snapshot, now: DateTime<Utc>, loc: Loc) -> Option<Reminder> {
+    let LockPhase::Locked {
+        key,
+        lock_start,
+        prayer_start,
+        end,
+        ..
+    } = &snap.phase
+    else {
+        return None;
+    };
+    let tz = snap_tz(snap);
+    let name = loc.prayer(key.prayer);
+    let span = (*prayer_start - *lock_start).num_milliseconds();
+    let progress = if span > 0 {
+        ((now - *lock_start).num_milliseconds() * 1000 / span).clamp(0, 1000)
+    } else {
+        1000
+    };
+    let came = now >= *prayer_start;
+    Some(Reminder {
+        name: name.into(),
+        prayer_at: loc.f(K::NotifPrayerAt, &[&clock_zone(loc, *prayer_start, tz)]),
+        countdown_s: (!came).then(|| (*prayer_start - now).num_seconds().max(0)),
+        countdown_label: if came {
+            loc.t(K::PrayerTimeIn).into()
+        } else {
+            loc.t(K::NotifUntilPrayer).into()
+        },
+        line: loc
+            .t(if came {
+                K::DSubLockAfter
+            } else {
+                K::LockBeforeTitle
+            })
+            .into(),
+        progress,
+        progress_start: loc.f(K::NotifProgressStart, &[&loc.clock(*lock_start, tz)]),
+        progress_end: loc.f(K::NotifProgressEnd, &[&loc.clock(*prayer_start, tz)]),
+        window_end: loc.f(K::WindowEnds, &[&name, &clock_zone(loc, *end, tz)]),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pray1st_core::testutil::wib;
+    use pray1st_ui::testsupport::linked_engine;
+
+    #[test]
+    fn chip_and_header_jakarta_free() {
+        let mut e = linked_engine();
+        let s = e.snapshot(wib(1, 11, 21)).unwrap();
+        assert_eq!(
+            location_chip(&s, wib(1, 11, 21), false, Loc::ID),
+            ("Kota Jakarta · WIB".into(), "11:21 · Waktu setempat".into())
+        );
+        assert_eq!(
+            location_chip(&s, wib(1, 11, 21), true, Loc::EN).1,
+            "Estimated from internet address"
+        );
+        assert_eq!(
+            header(
+                Screen::Home,
+                &s.phase,
+                wib(1, 11, 21),
+                false,
+                GuardStatus::Active,
+                Loc::ID
+            ),
+            (
+                "Assalamu’alaikum".into(),
+                "Ambil jeda, siapkan sholatmu.".into()
+            )
+        );
+        assert_eq!(
+            header(
+                Screen::Home,
+                &s.phase,
+                wib(1, 11, 21),
+                true,
+                GuardStatus::Active,
+                Loc::EN
+            )
+            .1,
+            "Offline, reminders keep running"
+        ); // = OfflineTitle
+        assert_eq!(
+            header(
+                Screen::Home,
+                &s.phase,
+                wib(1, 11, 21),
+                false,
+                GuardStatus::Off,
+                Loc::ID
+            )
+            .0,
+            "Penjaga kunci mati"
+        );
+    }
+
+    #[test]
+    fn header_while_locked_follows_prayer_time() {
+        let mut e = linked_engine();
+        let before = e.snapshot(wib(1, 11, 40)).unwrap();
+        assert_eq!(
+            header(
+                Screen::Home,
+                &before.phase,
+                wib(1, 11, 40),
+                false,
+                GuardStatus::Active,
+                Loc::ID
+            )
+            .0,
+            "Fokus untuk sholat"
+        );
+        let after = e.snapshot(wib(1, 11, 50)).unwrap();
+        assert_eq!(
+            header(
+                Screen::Home,
+                &after.phase,
+                wib(1, 11, 50),
+                false,
+                GuardStatus::Active,
+                Loc::ID
+            ),
+            (
+                "Waktunya Dzuhur".into(),
+                "Selesaikan sholat, lalu tekan “Saya sudah sholat”.".into()
+            )
+        );
+    }
+
+    #[test]
+    fn desk_rows_mark_active_lock_and_scheduled() {
+        let mut e = linked_engine();
+        let now = wib(1, 11, 40);
+        let s = e.snapshot(now).unwrap();
+        let h = home_view(&s, now, false, Duration::minutes(10), &[], Loc::ID);
+        let rows = desk_rows(&h, &s.phase, Loc::ID);
+        assert_eq!(
+            (rows[1].status.as_str(), rows[1].badge),
+            ("Kunci aktif", RowBadge::Active)
+        );
+        assert_eq!(
+            (rows[2].status.as_str(), rows[2].badge),
+            ("Terjadwal", RowBadge::Scheduled)
+        );
+        assert_eq!(
+            (rows[0].status.as_str(), rows[0].badge),
+            ("", RowBadge::Plain)
+        );
+        // After the prayer time the countdown points at Ashar; Dzuhur stays the only highlight.
+        let now = wib(1, 11, 50);
+        let s = e.snapshot(now).unwrap();
+        let h = home_view(&s, now, false, Duration::minutes(10), &[], Loc::ID);
+        let rows = desk_rows(&h, &s.phase, Loc::ID);
+        assert_eq!(rows[1].badge, RowBadge::Active);
+        assert_eq!(rows[2].badge, RowBadge::Scheduled);
+        // Free: the next prayer is "Berikutnya", a recorded one carries a check.
+        let now = wib(1, 9, 0);
+        let s = e.snapshot(now).unwrap();
+        let subuh = pray1st_core::PrayerKey {
+            date: s.today.as_ref().unwrap().date,
+            prayer: Prayer::Subuh,
+        };
+        let recs = [(subuh, pray1st_core::Status::TepatWaktu)];
+        let h = home_view(&s, now, false, Duration::minutes(10), &recs, Loc::ID);
+        let rows = desk_rows(&h, &s.phase, Loc::ID);
+        assert_eq!(
+            (rows[0].status.as_str(), rows[0].badge),
+            ("✓ Tepat waktu", RowBadge::Done)
+        );
+        assert_eq!(
+            (rows[1].status.as_str(), rows[1].badge),
+            ("Berikutnya", RowBadge::Next)
+        );
+    }
+
+    #[test]
+    fn prep_steps_after_prayer_time() {
+        let mut e = linked_engine();
+        let s = e.snapshot(wib(1, 11, 50)).unwrap();
+        let st = prep_steps(&s, wib(1, 11, 50), Loc::ID).unwrap();
+        assert_eq!(st[0].2, StepState::Done);
+        assert_eq!(st[1].2, StepState::Done);
+        assert_eq!(
+            (st[2].0.as_str(), st[2].2),
+            ("Tekan “Saya sudah sholat”", StepState::Current)
+        );
+        assert!(prep_steps(&e.snapshot(wib(1, 9, 0)).unwrap(), wib(1, 9, 0), Loc::ID).is_none());
+        let b = prep_steps(
+            &e.snapshot(wib(1, 11, 40)).unwrap(),
+            wib(1, 11, 40),
+            Loc::ID,
+        )
+        .unwrap();
+        assert_eq!(
+            (b[0].1.as_str(), b[1].1.as_str(), b[0].2),
+            (
+                "Mulai 11:35 · 10 menit sebelum sholat",
+                "Dzuhur · 11:45 WIB",
+                StepState::Current
+            )
+        );
+    }
+
+    #[test]
+    fn reminder_card_before_prayer_time() {
+        let mut e = linked_engine();
+        let r = reminder(
+            &e.snapshot(wib(1, 11, 40)).unwrap(),
+            wib(1, 11, 40),
+            Loc::ID,
+        )
+        .unwrap();
+        assert_eq!(
+            (r.prayer_at.as_str(), r.countdown_s, r.progress),
+            ("Masuk 11:45 WIB", Some(300), 500)
+        );
+        assert_eq!(
+            (r.progress_start.as_str(), r.progress_end.as_str()),
+            ("11:35 · Mulai kunci", "11:45 · Waktu sholat")
+        );
+        assert_eq!(r.window_end, "Jendela Dzuhur berakhir 15:10 WIB");
+    }
+
+    #[test]
+    fn side_guard_hidden_when_off() {
+        assert!(side_guard(GuardStatus::Off, true, Loc::ID).is_none());
+        let g = side_guard(GuardStatus::Active, true, Loc::EN).unwrap();
+        assert_eq!(
+            (g.title.as_str(), g.footnote.as_str()),
+            ("Guard on", "Schedule saved offline")
+        );
+    }
+
+    #[test]
+    fn desktop_keys_have_both_languages() {
+        for k in K::ALL {
+            assert!(
+                !Loc::ID.t(*k).is_empty() && !Loc::EN.t(*k).is_empty(),
+                "{k:?}"
+            );
+        }
+        assert_eq!(Loc::EN.t(K::DPrayed), "I have prayed");
+        assert_eq!(Loc::ID.t(K::DPrayed), "Saya sudah sholat");
+        assert_eq!(
+            Loc::ID.t(K::DReminderOverline),
+            "Pengingat sholat · sekarang"
+        );
+        assert_eq!(Loc::EN.t(K::DFocusTitle), "Focus stays protected");
+    }
+}

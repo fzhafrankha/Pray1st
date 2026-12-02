@@ -63,7 +63,7 @@ pub fn prayer_name(p: Prayer) -> &'static str {
 }
 
 /// Clock zone of the region's schedule (UTC when there is none).
-fn snap_tz(snap: &Snapshot) -> Tz {
+pub fn snap_tz(snap: &Snapshot) -> Tz {
     snap.today.as_ref().map_or(Tz::UTC, |d| d.tz)
 }
 
@@ -73,7 +73,7 @@ fn lead_mins(c: &Countdown, until_lock: Duration) -> i64 {
 }
 
 /// "15:10 WIB": the clock time with the zone abbreviation of `tz` ("+03" where there is none).
-fn clock_zone(loc: Loc, t: DateTime<Utc>, tz: Tz) -> String {
+pub fn clock_zone(loc: Loc, t: DateTime<Utc>, tz: Tz) -> String {
     format!("{} {}", loc.clock(t, tz), t.with_timezone(&tz).format("%Z"))
 }
 

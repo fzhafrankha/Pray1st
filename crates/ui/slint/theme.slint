@@ -56,6 +56,12 @@ export global Theme {
     out property <color> lock-warning-container: #FFF0D6;
     out property <color> lock-notice-text: #183D33;
     out property <color> lock-notice-muted: #5E6F67;
+    // Desktop (Figma 21:2 and 23:*): navigation column, its selected item, its guard card
+    // (Figma #E2EBDC, lightened for AA with muted text), the lock progress track and outlines.
+    out property <color> sidebar: dark ? #141D19 : #EDF3E9;
+    out property <color> nav-selected: dark ? #2E423A : #DDE9D9;
+    out property <color> guard-card: dark ? #1E2B26 : #E7F0E3;
+    out property <color> progress-track: dark ? #3A4E46 : #C7D6C8;
 }
 
 export global Space {
@@ -75,6 +81,11 @@ export global Radius {
     out property <length> small: 12px;
     out property <length> button: 16px;
     out property <length> card: 20px;
+    // Desktop.
+    out property <length> panel: 24px;
+    out property <length> nav: 14px;
+    out property <length> chip-lg: 16px;
+    out property <length> pill: 14px;
 }
 
 export global Size {
@@ -110,6 +121,27 @@ export global Size {
     out property <length> rem-base: 14px;
     out property <float> digit-advance: 0.67; // em; widest Inter digit "4" is 0.666 em at 600
     out property <float> colon-advance: 0.32; // em
+    // Desktop (Figma 1440 x 960 frames).
+    out property <length> nav-width: 240px;
+    out property <length> panel-right: 388px;
+    out property <length> page-pad: 40px;
+    out property <length> two-col-min: 900px;
+    out property <length> header-height: 100px;
+    out property <length> chip-width: 268px;
+    out property <length> chip-height: 76px;
+    out property <length> nav-item-height: 48px;
+    out property <length> logo: 40px;
+    out property <length> logo-glyph: 25px;
+    out property <length> step-dot: 28px;
+    out property <length> desk-button: 40px;
+    out property <length> desk-button-lg: 48px;
+    out property <length> progress: 6px;
+    out property <length> desk-row: 46px;
+    out property <length> badge-height: 26px;
+    out property <length> badge-width: 190px;
+    out property <length> chip-row: 32px;
+    out property <length> hairline: 1px;
+    out property <length> prep-panel-height: 330px;
 }
 
 // Multipliers of 1rem (Figma px / 14). On Android 1rem = 14px x fontScale (Slint platform
@@ -144,6 +176,18 @@ export global Type {
     out property <float> line-em: 1.21;
     // Lora titles on the welcome screen (Figma 01: leading 1.18 over Lora's natural 1.28).
     out property <float> lh-serif: 0.92;
+    // Desktop sizes (1rem = 14px on the desktop window).
+    out property <float> d-countdown-xl: 64 / 14;
+    out property <float> d-countdown: 57 / 14;
+    out property <float> d-hero-countdown: 53 / 14;
+    out property <float> d-prayer: 34 / 14;
+    out property <float> d-title: 32 / 14;
+    out property <float> d-hero-name: 30 / 14;
+    out property <float> d-banner: 26 / 14;
+    out property <float> d-section: 20 / 14;
+    out property <float> d-card-title: 18 / 14;
+    out property <float> d-nav-brand: 17 / 14;
+    out property <float> lh-desk: 1.45 / 1.21;
 }
 
 export global Motion {

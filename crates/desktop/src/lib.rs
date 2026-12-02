@@ -3,6 +3,7 @@
 //! modules; `ui.rs` is Slint glue.
 pub mod app;
 pub mod config;
+pub mod dview;
 pub mod instance;
 pub mod logger;
 pub mod paths;
@@ -56,6 +57,8 @@ pub fn run() {
         }
     };
     log::info!("pray1st-desktop start data={}", data.display());
+    #[cfg(target_os = "macos")]
+    keep_timers_on_time();
     let (lang, h24) = sysloc::read();
     pray1st_ui::i18n::set_device(&lang, h24);
 
@@ -81,4 +84,17 @@ pub fn run() {
         log::error!("ui failed: {e}");
     }
     log::info!("pray1st-desktop exit");
+}
+
+/// macOS App Nap throttles the timers of an occluded app (a forwarded command waited 17 s);
+/// the lock must start and end on time. Idle system sleep stays allowed.
+#[cfg(target_os = "macos")]
+fn keep_timers_on_time() {
+    use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+    let token = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+        NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+        &NSString::from_str("Prayer lock timing"),
+    );
+    // Held for the life of the process.
+    std::mem::forget(token);
 }

@@ -1,0 +1,400 @@
+// Desktop shell (Figma 21:2 and 23:*): navigation column, page header with the location chip,
+// and the rounded panels. Texts come from Rust (DTr: static labels, Desk: data); colours from
+// theme.slint only.
+import { Theme, Space, Radius, Size, Type } from "@pray1st/theme.slint";
+
+export enum Screen { welcome, setup, location, home, history, settings, rules, uzur, proof }
+
+// Static labels of the desktop screens, set from the Rust catalog in the chosen language.
+export global DTr {
+    in property <string> app-name;
+    in property <string> tagline;
+    in property <string> menu;
+    in property <string> home;
+    in property <string> history;
+    in property <string> settings;
+    in property <string> footer;
+    in property <string> reminder-overline;
+    in property <string> lock-on;
+    in property <string> open-reminder;
+    in property <string> prep-title;
+    in property <string> prep-body;
+    in property <string> prayed;
+    in property <string> schedule-title;
+    in property <string> col-prayer;
+    in property <string> col-time;
+    in property <string> col-status;
+    in property <string> focus-title;
+    in property <string> focus-body;
+    in property <string> reachable-title;
+    in property <string> reachable-short;
+    in property <string> whatsapp;
+    in property <string> chip-phone;
+    in property <string> chip-contacts;
+    in property <string> manage-rules;
+    in property <string> offline-saved;
+    in property <string> offline-title;
+    in property <string> offline-body;
+    in property <string> next-overline;
+    in property <string> guard-on;
+    in property <string> guard-card-body;
+    in property <string> stay-title;
+    in property <string> stay-body;
+    in property <string> stay-note;
+    in property <string> guard-off-title;
+    in property <string> guard-off-body;
+    in property <string> guard-off-note;
+    in property <string> guard-restart;
+    in property <string> perms-incomplete;
+    in property <string> guard-needed;
+    in property <string> guard-off-schedule;
+    in property <string> keep-running;
+    in property <string> check-guard;
+    in property <string> check-guard-body;
+    in property <string> login-step;
+    in property <string> login-step-body;
+    in property <string> login-button;
+    in property <string> until-prayer;
+    in property <string> waiting-location;
+    in property <string> allow-location;
+    in property <string> location-hint;
+    in property <string> loading;
+}
+
+// Pictogram from icons/ tinted with a theme colour.
+export component Glyph inherits Image {
+    in property <length> size: Size.icon-md;
+    width: root.size;
+    height: root.size;
+    image-fit: contain;
+    accessible-role: AccessibleRole.none;
+}
+
+// Rounded block of the desktop frames (radius 24, padding 28).
+export component Panel inherits Rectangle {
+    in property <color> fill: Theme.surface;
+    in property <length> pad: 28px;
+    in property <length> pad-x: root.pad;
+    in property <length> spacing: Space.s3;
+    background: root.fill;
+    border-radius: Radius.panel;
+    VerticalLayout {
+        padding-top: root.pad;
+        padding-bottom: root.pad;
+        padding-left: root.pad-x;
+        padding-right: root.pad-x;
+        spacing: root.spacing;
+        alignment: start;
+        @children
+    }
+}
+
+// Spaced capitals (11 px semibold) above titles and on panels.
+export component DeskOverline inherits Text {
+    font-size: Type.tiny * 1rem;
+    font-weight: Type.semibold;
+    color: Theme.muted-foreground;
+    wrap: word-wrap;
+}
+
+// Filled or tonal action, 40 or 48 px tall, radius 12.
+export enum DeskButtonKind { primary, tonal, outline, disabled }
+export component DeskButton inherits Rectangle {
+    in property <string> text;
+    in property <DeskButtonKind> kind: DeskButtonKind.primary;
+    in property <bool> large;
+    in property <bool> centered: true;
+    callback clicked();
+    property <bool> enabled: root.kind != DeskButtonKind.disabled;
+    height: root.large ? Size.desk-button-lg : Size.desk-button;
+    border-radius: Radius.small;
+    background: root.kind == DeskButtonKind.primary ? (touch.pressed ? Theme.primary-pressed : Theme.primary)
+        : root.kind == DeskButtonKind.tonal ? (touch.pressed ? Theme.tonal-pressed : Theme.nav-selected)
+        : root.kind == DeskButtonKind.outline ? (touch.pressed ? Theme.surface-pressed : Theme.surface)
+        : Theme.disabled-background;
+    border-width: root.kind == DeskButtonKind.outline ? Size.hairline : 0px;
+    border-color: Theme.progress-track;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        Text {
+            text: root.text;
+            font-size: (root.large ? Type.body : Type.small) * 1rem;
+            font-weight: Type.semibold;
+            color: root.kind == DeskButtonKind.primary ? Theme.on-primary
+                : root.kind == DeskButtonKind.disabled ? Theme.disabled-foreground : Theme.on-tonal;
+            horizontal-alignment: root.centered ? center : left;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    height: Size.nav-item-height;
+    border-radius: Radius.nav;
+    background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.guard-card : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: Space.s4;
+        padding-right: Space.s4;
+        spacing: Space.s3;
+        alignment: start;
+        Glyph {
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            colorize: root.selected ? Theme.primary : Theme.muted-foreground;
+        }
+        Text {
+            text: root.text;
+            font-size: Type.body * 1rem;
+            font-weight: root.selected ? Type.semibold : Type.medium;
+            color: root.selected ? Theme.primary : Theme.muted-foreground;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Figma "Desktop navigation": brand, menu, guard card (hidden when the guard is off), footer.
+export component SideNav inherits Rectangle {
+    in property <Screen> screen;
+    in property <bool> guard-visible;
+    in property <string> guard-title;
+    in property <string> guard-body;
+    in property <string> guard-footnote;
+    callback navigate(Screen);
+    width: Size.nav-width;
+    background: Theme.sidebar;
+    VerticalLayout {
+        padding-left: Space.s4;
+        padding-right: Space.s4;
+        padding-top: 32px;
+        padding-bottom: 20px;
+        spacing: 0px;
+        HorizontalLayout {
+            padding-left: Space.s2;
+            spacing: 12px;
+            alignment: start;
+            Rectangle {
+                width: Size.logo;
+                height: Size.logo;
+                border-radius: 8.75px;
+                background: Theme.primary;
+                Image {
+                    width: Size.logo-glyph;
+                    height: Size.logo-glyph;
+                    source: @image-url("icons/logo-glyph.svg");
+                    colorize: Theme.on-primary;
+                    accessible-role: AccessibleRole.none;
+                }
+            }
+            Text {
+                text: DTr.app-name;
+                font-size: Type.d-nav-brand * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.foreground;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { height: 20px; }
+        HorizontalLayout {
+            padding-left: Space.s2;
+            Text {
+                text: DTr.tagline;
+                font-size: Type.caption * 1rem;
+                color: Theme.muted-foreground;
+                wrap: word-wrap;
+            }
+        }
+        Rectangle { height: 42px; }
+        HorizontalLayout {
+            padding-left: Space.s2;
+            Text {
+                text: DTr.menu;
+                font-size: Type.overline * 1rem;
+                font-weight: Type.semibold;
+                color: Theme.muted-foreground;
+            }
+        }
+        Rectangle { height: 25px; }
+        VerticalLayout {
+            spacing: 12px;
+            NavItem {
+                icon: @image-url("../../ui/slint/icons/home.svg");
+                text: DTr.home;
+                selected: root.screen == Screen.home || root.screen == Screen.location || root.screen == Screen.proof;
+                clicked => { root.navigate(Screen.home); }
+            }
+            NavItem {
+                icon: @image-url("../../ui/slint/icons/history.svg");
+                text: DTr.history;
+                selected: root.screen == Screen.history;
+                clicked => { root.navigate(Screen.history); }
+            }
+            NavItem {
+                icon: @image-url("../../ui/slint/icons/settings.svg");
+                text: DTr.settings;
+                selected: root.screen == Screen.settings || root.screen == Screen.rules || root.screen == Screen.uzur;
+                clicked => { root.navigate(Screen.settings); }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        if root.guard-visible: Rectangle {
+            border-radius: Radius.chip-lg;
+            background: Theme.guard-card;
+            VerticalLayout {
+                padding: Space.s4;
+                padding-top: 18px;
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Glyph {
+                        source: @image-url("../../ui/slint/icons/lock.svg");
+                        colorize: Theme.primary;
+                    }
+                    Text {
+                        text: root.guard-title;
+                        font-size: Type.small * 1rem;
+                        font-weight: Type.semibold;
+                        color: Theme.primary;
+                        vertical-alignment: center;
+                    }
+                }
+                Text {
+                    text: root.guard-body;
+                    font-size: Type.caption * 1rem;
+                    line-height-factor: Type.lh-desk;
+                    color: Theme.muted-foreground;
+                    wrap: word-wrap;
+                }
+                if root.guard-footnote != "": Text {
+                    text: root.guard-footnote;
+                    font-size: Type.tiny * 1rem;
+                    font-weight: Type.medium;
+                    color: Theme.primary;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        Rectangle { height: 28px; }
+        HorizontalLayout {
+            padding-left: Space.s2;
+            Text {
+                text: DTr.footer;
+                font-size: Type.overline * 1rem;
+                color: Theme.muted-foreground;
+            }
+        }
+    }
+}
+
+// Figma "Location and local time" chip (268 x 76, radius 16).
+export component LocationChip inherits Rectangle {
+    in property <string> place;
+    in property <string> time;
+    callback clicked();
+    width: Size.chip-width;
+    min-height: Size.chip-height;
+    border-radius: Radius.chip-lg;
+    background: touch.has-hover ? Theme.nav-selected : Theme.tonal;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.place + ", " + root.time;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: Space.s4;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 10px;
+        VerticalLayout {
+            padding-top: 4px;
+            alignment: start;
+            Glyph {
+                source: @image-url("../../ui/slint/icons/pin.svg");
+                colorize: Theme.primary;
+            }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            alignment: center;
+            Text {
+                text: root.place;
+                font-size: Type.small * 1rem;
+                font-weight: Type.medium;
+                color: Theme.foreground;
+                overflow: elide;
+            }
+            Text {
+                text: root.time;
+                font-size: Type.caption * 1rem;
+                color: Theme.muted-foreground;
+                overflow: elide;
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Figma "Page header": date overline, title, subtitle; the location chip on the right.
+export component PageHeader inherits HorizontalLayout {
+    in property <string> overline;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> place;
+    in property <string> time;
+    callback chip-clicked();
+    spacing: Space.s5;
+    VerticalLayout {
+        spacing: 2px;
+        alignment: start;
+        horizontal-stretch: 1;
+        DeskOverline { text: root.overline; }
+        Text {
+            text: root.title;
+            font-size: Type.d-title * 1rem;
+            font-weight: Type.semibold;
+            color: Theme.foreground;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.subtitle;
+            font-size: Type.body * 1rem;
+            color: Theme.muted-foreground;
+            wrap: word-wrap;
+        }
+    }
+    VerticalLayout {
+        padding-top: Space.s2;
+        alignment: start;
+        LocationChip {
+            place: root.place;
+            time: root.time;
+            clicked => { root.chip-clicked(); }
+        }
+    }
+}

@@ -4,6 +4,10 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
 
+use pray1st_core::Language;
+
+use crate::dview::GuardStatus;
+
 const LOCK: &str = "pray1st.lock";
 const INBOX: &str = "inbox";
 
@@ -72,6 +76,13 @@ pub enum Command {
     Loc(f64, f64),
     /// Debug builds only: a `pray1st_ui::clock::debug_target` command.
     Jump(String),
+    /// Debug builds only: pretend the enforcement backend reports this status.
+    Guard(GuardStatus),
+    /// Debug builds only: the language choice (`id`, `en`, `system`).
+    Lang(Language),
+    /// Debug builds only: force the light or dark theme (`light`, `dark`, `system`) for
+    /// comparing screens with the Figma frames.
+    Scheme(String),
 }
 
 pub fn parse_command(line: &str) -> Option<Command> {
@@ -88,6 +99,21 @@ pub fn parse_command(line: &str) -> Option<Command> {
         }
         "jump" if cfg!(debug_assertions) && !arg.trim().is_empty() => {
             Some(Command::Jump(arg.trim().into()))
+        }
+        "guard" if cfg!(debug_assertions) => Some(Command::Guard(match arg.trim() {
+            "active" => GuardStatus::Active,
+            "limited" => GuardStatus::Limited,
+            "off" => GuardStatus::Off,
+            _ => return None,
+        })),
+        "lang" if cfg!(debug_assertions) => Some(Command::Lang(match arg.trim() {
+            "id" => Language::Indonesian,
+            "en" => Language::English,
+            "system" => Language::System,
+            _ => return None,
+        })),
+        "scheme" if cfg!(debug_assertions) && matches!(arg.trim(), "light" | "dark" | "system") => {
+            Some(Command::Scheme(arg.trim().into()))
         }
         _ => None,
     }
@@ -133,6 +159,16 @@ mod tests {
             debug(Command::Loc(-6.2088, 106.8456))
         );
         assert_eq!(parse_command("jump +5"), debug(Command::Jump("+5".into())));
+        assert_eq!(
+            parse_command("guard off"),
+            debug(Command::Guard(GuardStatus::Off))
+        );
+        assert_eq!(parse_command("guard maybe"), None);
+        assert_eq!(
+            parse_command("lang en"),
+            debug(Command::Lang(Language::English))
+        );
+        assert_eq!(parse_command("scheme blue"), None);
         assert_eq!(parse_command("loc 200,0"), None);
         assert_eq!(parse_command("delete everything"), None);
     }
