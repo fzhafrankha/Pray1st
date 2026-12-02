@@ -62,6 +62,7 @@ LOG=$DATA/logs/pray1st.log
 5. Task 5: tidak ada `terminate`/`forceTerminate`; semua blok objc dibungkus `catch_unwind`; tidak ada izin TCC diminta; daftar sistem dari `desktop.toml`, bukan literal.
 6. Task 6: "Keluar" benar-benar nonaktif saat `Locked`; title tray tidak membaca store tiap detik selain `snapshot`.
 7. Task 7: `post` di luar mutex dan di thread latar; notifikasi basi dibuang; tidak ada notifikasi kunci saat uzur.
+   Task 7b: perintah PAUSE (bukan toggle), sekali per `PrayerKey`, tidak pernah resume; di luar mutex; tidak ada jeda saat uzur/jamak/basi.
 8. Task 8: tidak ada koordinat > 2 desimal di log; IP tidak menimpa OS/manual; core hanya bertambah (dua fungsi + test).
 9. Task 9: Pengaturan menolak perubahan saat `Locked` lewat core, bukan hanya UI; enumerasi aplikasi di thread latar.
 10. Task 10: berkas LaunchAgent sesuai test; autostart ditolak untuk build `target/`; mematikan autostart ditolak saat `Locked`.
@@ -203,12 +204,12 @@ DRulesFree       Di luar waktu kunci, aplikasi tetap bebas. | Outside lock times
 DOn              Aktif | On
 DOff             Nonaktif | Off
 DRulesSaved      Perubahan aturan tersimpan di perangkat ini. | Rule changes are saved on this device.
-DSystemBody      Desktop, menu sistem, layar login, Kontak, dan Pray1st tidak pernah dikunci. | The desktop, system menus, the login screen, Contacts and Pray1st are never locked.
+DSystemBody      Desktop, menu sistem, Pengaturan Sistem, layar login, Kontak, dan Pray1st tidak pernah dikunci. | The desktop, system menus, System Settings, the login screen, Contacts and Pray1st are never locked.
 DSystemReach     Komunikasi penting tetap tersedia selama waktu sholat. | Essential communication stays available during prayer time.
 DPolicyTitle     Sesuai pilihanmu | As you chose
 DPolicyLocked    {} dijeda saat kunci aktif. | {} pause while the lock is on.
 DPolicyFree      {} tetap bisa digunakan. | {} stay usable.
-DPolicySettings  Pengaturan Sistem selalu dikunci saat waktu sholat untuk menjaga pengingat tetap berjalan. | System Settings is always locked at prayer time to keep the reminder running.
+DPolicySettings  Pengaturan Sistem tetap bisa dibuka saat waktu sholat. | System Settings stays available at prayer time.
 DPolicyOutside   Aturan hanya dapat diubah di luar waktu kunci. | Rules can only change outside lock times.
 DAnd             dan | and
 DMore            {} lainnya | {} more
@@ -269,6 +270,7 @@ crates/desktop/
   src/enforce/{mod,macos,windows,linux,fallback}.rs                      (Task 5, 12, 13)
   src/tray.rs           TrayView + tray-icon                             (Task 6)
   src/notify/{mod,macos,other}.rs                                        (Task 7)
+  src/media/{mod,macos,windows,linux,fallback}.rs   jeda media saat waktu sholat (Task 7b)
   src/location/{mod,macos,windows,linux,fallback}.rs                     (Task 8, 12, 13)
   src/apps/{mod,macos,windows,linux,fallback}.rs   daftar aplikasi terpasang (Task 9, 12, 13)
   src/autostart/{mod,macos,windows,linux,fallback}.rs                    (Task 10, 12, 13)
@@ -340,9 +342,9 @@ git commit -m "refactor(ui): pindahkan view model, i18n, dan token Slint ke crat
 
 **Keputusan:**
 - `desktop.toml` (awal; task lain menambah bagian): `[ui] tick_ms = 1000, lead_step_minutes = 5, history_days = 30, lock_soon_mins = 10`; `[schedule] retry_failed_after_mins = 15, refresh_interval_mins = 60`; `[apps.macos]`, `[apps.windows]`, `[apps.linux]` masing-masing `always_allowed` dan `never_allowed`:
-  - macOS always: `id.pray1st.desktop`, `net.whatsapp.WhatsApp`, `desktop.WhatsApp`, `com.apple.FaceTime`, `com.apple.AddressBook`, `com.apple.finder`, `com.apple.dock`, `com.apple.loginwindow`, `com.apple.systemuiserver`, `com.apple.controlcenter`, `com.apple.notificationcenterui`, `com.apple.Spotlight`, `com.apple.SecurityAgent`, `com.apple.CoreServicesUIAgent`, `com.apple.UserNotificationCenter`, `com.apple.VoiceOver`, `com.apple.ScreenSaver.Engine`; never: `com.apple.systempreferences`.
-  - Windows always: `pray1st-desktop.exe`, `whatsapp.exe`, `whatsapp.root.exe`, `explorer.exe`, `lockapp.exe`, `logonui.exe`, `searchhost.exe`, `searchapp.exe`, `startmenuexperiencehost.exe`, `shellexperiencehost.exe`, `textinputhost.exe`, `phoneexperiencehost.exe`, `narrator.exe`, `magnify.exe`, `osk.exe`; never: `systemsettings.exe`.
-  - Linux always: `pray1st-desktop`, `whatsapp-for-linux`, `whatsdesk`, `gnome-shell`, `plasmashell`, `org.gnome.nautilus`, `nautilus`, `dolphin`, `orca`, `onboard`; never: `gnome-control-center`, `systemsettings`.
+  - macOS always: `id.pray1st.desktop`, `net.whatsapp.WhatsApp`, `desktop.WhatsApp`, `com.apple.FaceTime`, `com.apple.AddressBook`, `com.apple.finder`, `com.apple.dock`, `com.apple.loginwindow`, `com.apple.systemuiserver`, `com.apple.controlcenter`, `com.apple.notificationcenterui`, `com.apple.Spotlight`, `com.apple.SecurityAgent`, `com.apple.CoreServicesUIAgent`, `com.apple.UserNotificationCenter`, `com.apple.VoiceOver`, `com.apple.ScreenSaver.Engine`, `com.apple.systempreferences`; never: kosong (keputusan pengguna 4).
+  - Windows always: `pray1st-desktop.exe`, `whatsapp.exe`, `whatsapp.root.exe`, `explorer.exe`, `lockapp.exe`, `logonui.exe`, `searchhost.exe`, `searchapp.exe`, `startmenuexperiencehost.exe`, `shellexperiencehost.exe`, `textinputhost.exe`, `phoneexperiencehost.exe`, `narrator.exe`, `magnify.exe`, `osk.exe`, `systemsettings.exe`; never: kosong.
+  - Linux always: `pray1st-desktop`, `whatsapp-for-linux`, `whatsdesk`, `gnome-shell`, `plasmashell`, `org.gnome.nautilus`, `nautilus`, `dolphin`, `orca`, `onboard`, `gnome-control-center`, `systemsettings`; never: kosong.
   Daftar OS yang sedang jalan menggantikan `core_cfg.apps.always_allowed` / `never_allowed` sebelum `Engine::new` (`camera_apps` dikosongkan).
 - `Info.plist`: `CFBundleIdentifier id.pray1st.desktop`, `CFBundleName Pray1st`, `CFBundleExecutable pray1st-desktop`, `CFBundleShortVersionString`/`CFBundleVersion` = versi crate (diisi skrip), `LSMinimumSystemVersion 13.0`, `LSUIElement true` (aplikasi tray tanpa ikon Dock), `NSLocationUsageDescription` dan `NSLocationWhenInUseUsageDescription` = `DLocUsage` (ID di `id.lproj`, EN di `en.lproj` dan di plist), `CFBundleDevelopmentRegion en`, `CFBundleLocalizations [en, id]`, `NSHighResolutionCapable true`.
 - `bundle.sh <debug|release>`: `cargo build -p pray1st-desktop [--release]`, susun `target/desktop/Pray1st.app/Contents/{MacOS,Resources}`, salin plist + lproj (+ ikon bila ada, Task 11), `codesign --force --sign "${PRAY1ST_SIGN_ID:--}" --timestamp=none target/desktop/Pray1st.app`. Debug selalu bundle (TCC lokasi/notifikasi dan `LSUIElement` butuh bundle).
@@ -369,7 +371,8 @@ git commit -m "refactor(ui): pindahkan view model, i18n, dan token Slint ke crat
 ```rust
 #[test] fn embedded_config_is_valid() { let c = DesktopConfig::embedded(); assert_eq!(c.ui.tick_ms, 1000);
     assert!(c.apps.macos.always_allowed.contains(&"id.pray1st.desktop".into()));
-    assert_eq!(c.apps.macos.never_allowed, ["com.apple.systempreferences"]); }
+    assert!(c.apps.macos.always_allowed.contains(&"com.apple.systempreferences".into()));
+    assert!(c.apps.macos.never_allowed.is_empty()); }
 #[test] fn config_rejects_zero_and_empty_lists() {
     let bad = include_str!("../config/desktop.toml").replace("tick_ms = 1000", "tick_ms = 0");
     assert!(DesktopConfig::from_toml_str(&bad).is_err()); }
@@ -592,7 +595,7 @@ Tabel `next_overlay` (baris = event, `can_detect_front = true`; `false` hanya me
     assert_eq!(f("com.apple.FaceTime", true), Front::Allowed);
     assert_eq!(f("com.example.menubar", false), Front::Allowed);
     assert_eq!(f("com.apple.TextEdit", true), Front::Locked);
-    assert_eq!(f("com.apple.systempreferences", true), Front::Locked);
+    assert_eq!(f("com.apple.systempreferences", true), Front::Allowed); // keputusan pengguna 4
 }
 #[test] fn store_error_locks_user_choice_only() {
     let err = || Err(StoreError::Corrupt("x".into()));
@@ -725,6 +728,47 @@ Tabel `next_overlay` (baris = event, `can_detect_front = true`; `false` hanya me
 
 ---
 
+### Task 7b: Jeda media saat waktu sholat masuk (keputusan pengguna 1)
+
+**Keputusan:** saat waktu sholat masuk dan sholat itu sedang dikunci (`LockPhase::Locked { prayer_start, .. }` dengan `prayer_start <= now < prayer_start + media.late_grace_secs`), semua pemutar media dijeda **sekali** untuk kunci itu; tidak pernah dilanjutkan otomatis. Karena aturannya mengikuti fase kunci, tidak ada jeda selama uzur, untuk sholat yang sudah tercatat jamak, atau saat bangun dari tidur lewat dari tenggat (`late_grace_secs`, sama alasannya dengan notifikasi basi). Panggilan OS di thread latar, di luar mutex Engine. Ditandai di memori per `PrayerKey` (`shortcut: mulai ulang proses di dalam tenggat bisa menjeda sekali lagi; simpan kunci terakhir di prefs bila ini mengganggu`).
+- macOS: `dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote")` + `dlsym("MRMediaRemoteSendCommand")`, panggil dengan `kMRPause = 1` (perintah pause, bukan `kMRTogglePlayPause = 2`) dan `NULL` options. Framework/simbol tidak ada atau mengembalikan false → log `media: pause unavailable`, tanpa cadangan (tidak menyuntik tombol media karena itu toggle). API privat: boleh di luar App Store; bisa berhenti bekerja di versi macOS berikutnya (dicatat di `docs/design/figma-desktop.md`).
+- Windows: `GlobalSystemMediaTransportControlsSessionManager::RequestAsync()?.get()` → `GetSessions()` → `TryPauseAsync()?.get()` per sesi (fitur `windows` `Media_Control`, `Foundation`, `Foundation_Collections`).
+- Linux: `zbus` blocking, bus sesi: `ListNames` → setiap nama berawalan `org.mpris.MediaPlayer2.` → `org.mpris.MediaPlayer2.Player.Pause` di `/org/mpris/MediaPlayer2`.
+
+**Files:**
+- Create: `crates/desktop/src/media/{mod.rs,macos.rs,windows.rs,linux.rs,fallback.rs}`
+- Modify: `config.rs` + `desktop.toml` (`[media] pause_at_prayer = true, late_grace_secs = 120`), `src/ui.rs` (tick), `Cargo.toml` (cabang `cfg` saja; tanpa crate baru untuk macOS)
+
+**Interfaces:**
+- Produces: `pub fn media_pause_due(phase: &LockPhase, now, grace: Duration, last: Option<PrayerKey>) -> Option<PrayerKey>`; `pub struct MediaPauser { last: Option<PrayerKey> }` + `MediaPauser::tick(&mut self, phase, now, cfg: &MediaConfig) -> bool` (true = panggil `pause_all` sekarang); `pub fn pause_all() -> usize` (jumlah pemutar/perintah yang berhasil; log `media: paused <n>`).
+
+- [ ] **Step 1: Test gagal**
+
+```rust
+#[test] fn media_pauses_once_at_prayer_time() {
+    let mut e = linked_engine(); let g = Duration::seconds(120);
+    let ph = |e: &mut Engine, h, m| e.snapshot(wib(1, h, m)).unwrap().phase;
+    assert_eq!(media_pause_due(&ph(&mut e, 11, 40), wib(1, 11, 40), g, None), None);      // kunci mulai, waktu belum masuk
+    let dz = media_pause_due(&ph(&mut e, 11, 45), wib(1, 11, 45), g, None).unwrap();
+    assert_eq!(dz.prayer, Prayer::Dzuhur);
+    assert_eq!(media_pause_due(&ph(&mut e, 11, 46), wib(1, 11, 46), g, Some(dz)), None);  // sekali saja
+    assert_eq!(media_pause_due(&ph(&mut e, 11, 48), wib(1, 11, 48), g, None), None);      // basi (bangun dari tidur)
+}
+#[test] fn media_not_paused_in_uzur_or_after_jamak() {
+    let g = Duration::seconds(120);
+    let mut e = linked_engine(); e.set_uzur(true, wib(1, 9, 0)).unwrap();
+    assert_eq!(media_pause_due(&e.snapshot(wib(1, 11, 45)).unwrap().phase, wib(1, 11, 45), g, None), None);
+    let mut e = linked_engine(); e.press_done(true, wib(1, 11, 50)).unwrap();
+    assert_eq!(media_pause_due(&e.snapshot(wib(1, 15, 10)).unwrap().phase, wib(1, 15, 10), g, None), None);
+}
+```
+
+- [ ] **Step 2–4:** FAIL → implementasi → PASS; `cargo check --target x86_64-pc-windows-gnu` untuk cabang Windows bila tersedia (Task 12).
+- [ ] **Step 5: Verifikasi Mac** — putar Music/Spotify/YouTube di Safari, `jump proof` (waktu masuk) → pemutaran berhenti dalam ≤ 2 dtk, log `media: paused`; putar lagi → tidak dijeda lagi untuk sholat yang sama; bila jeda tidak terjadi di macOS ini, catat versi macOS dan log `media: pause unavailable` (jangan mengganti dengan toggle).
+- [ ] **Step 6: Commit** `git add crates/desktop && git commit -m "feat(desktop): jeda media sekali saat waktu sholat masuk"`
+
+---
+
 ### Task 8: Lokasi — CoreLocation, cadangan IP, pilihan kab/kota manual (frame 03)
 
 **Keputusan:**
@@ -851,7 +895,7 @@ Tabel `next_overlay` (baris = event, `can_detect_front = true`; `false` hanya me
 ```
 
 - [ ] **Step 2–4:** FAIL → implementasi (Slint dari `get_design_context` `23:330`, `23:371`, `23:412`, `23:453`) → PASS.
-- [ ] **Step 5: Verifikasi Mac** — Riwayat setelah alur Task 4 (`$QA/t9-history.png` vs 10: kolom Tercatat berisi jam tombol, tanpa foto); Pengaturan `+` Dzuhur dua kali → Beranda "Kunci mulai 11:25…" (bila Dzuhur berikutnya), `jump lock` → semua kontrol nonaktif (`t9-settings-locked.png`); Aturan menampilkan aplikasi /Applications, "Pengaturan Sistem" = Terkunci, FaceTime/WhatsApp (bila ada) = Tetap boleh, cari "saf" → Safari; matikan TextEdit → `jump lock` → TextEdit tidak disembunyikan (log tanpa `hide com.apple.TextEdit`) (`t9-rules.png`); Uzur nyala di luar kunci → `jump lock` tidak menyembunyikan apa pun dan tray "Tidak dikunci …"; saat terkunci saklar uzur hanya bisa dimatikan (`t9-uzur.png`).
+- [ ] **Step 5: Verifikasi Mac** — Riwayat setelah alur Task 4 (`$QA/t9-history.png` vs 10: kolom Tercatat berisi jam tombol, tanpa foto); Pengaturan `+` Dzuhur dua kali → Beranda "Kunci mulai 11:25…" (bila Dzuhur berikutnya), `jump lock` → semua kontrol nonaktif (`t9-settings-locked.png`); Aturan menampilkan aplikasi /Applications, "Pengaturan Sistem" = Tetap boleh, FaceTime/WhatsApp (bila ada) = Tetap boleh, cari "saf" → Safari; matikan TextEdit → `jump lock` → TextEdit tidak disembunyikan (log tanpa `hide com.apple.TextEdit`) (`t9-rules.png`); Uzur nyala di luar kunci → `jump lock` tidak menyembunyikan apa pun dan tray "Tidak dikunci …"; saat terkunci saklar uzur hanya bisa dimatikan (`t9-uzur.png`).
 - [ ] **Step 6: Commit** `git add crates/ui crates/desktop && git commit -m "feat(desktop): riwayat, pengaturan, aturan aplikasi, dan mode uzur"`
 
 ---
@@ -861,7 +905,7 @@ Tabel `next_overlay` (baris = event, `can_detect_front = true`; `false` hanya me
 **Keputusan:**
 - `Welcome` tampil selama `prefs.welcomed == false`; "Mulai menyiapkan" → `welcomed = true` → `Setup`. `Setup` tampil saat start selama `prefs.setup_done == false`; "Buka jadwal sholat" (selalu aktif) → `setup_done = true` → Beranda/Location. Setelah itu izin yang kurang hanya tampil di kartu izin Pengaturan dan kartu penjaga.
 - Baris Setup (urut): `location` (`LocTitle`/`DLocShort`; tombol `LocButton` bila `Unknown` → dialog, `DOpenSystem` bila `Denied` → URL pengaturan; selesai bila `Authorized`), `notifications` (`NotifTitle`/`NotifBody`; `NotifButton` / `DOpenSystem` → `x-apple.systempreferences:com.apple.Notifications-Settings.extension`), `guard` (`DGuardRow`/`DGuardRowBody`; `Active`/`Limited` = selesai, `Off` → `DGuardRestart`), `autostart` (`DLoginRow`/`DLoginBody`; `DLoginButton`, atau teks `DLoginDevBuild` tanpa tombol bila bukan aplikasi terpasang). Kartu kanan: `DisclosureHeadline`, `DDisclosureBody`, `DDisclosureNoRead`, `DNoSpecialPerm` (macOS saja). Kaki: `DSetupTodo`/`DSetupDone`, `DSetupFooter`, tombol `ExtraDone`.
-- Autostart macOS: LaunchAgent `~/Library/LaunchAgents/id.pray1st.desktop.plist` — `Label id.pray1st.desktop`, `ProgramArguments [<exe>, --autostart]`, `RunAtLoad true`, `KeepAlive {SuccessfulExit false}`, `LimitLoadToSessionType Aqua`, `ProcessType Interactive`, `StandardErrorPath ~/Library/Logs/Pray1st/launchd.log`. Aktif: tulis berkas lalu `launchctl bootstrap gui/<uid> <plist>` (bila sudah termuat: `bootout` dulu). Instance yang dimulai launchd menunggu kunci berkas (Task 2) sehingga mengambil alih begitu yang utama mati; "Keluar" (kode 0) tidak dihidupkan lagi sampai login berikutnya. Hanya bila `current_exe` di dalam `*.app/Contents/MacOS/`. Mematikan autostart hanya di luar jendela kunci (`SettingsError::Locked`). Aktif otomatis pada peluncuran pertama aplikasi terpasang = **keputusan terbuka** (bawaan rencana: tidak otomatis, lewat baris Setup).
+- Autostart macOS: LaunchAgent `~/Library/LaunchAgents/id.pray1st.desktop.plist` — `Label id.pray1st.desktop`, `ProgramArguments [<exe>, --autostart]`, `RunAtLoad true`, `KeepAlive {SuccessfulExit false}`, `LimitLoadToSessionType Aqua`, `ProcessType Interactive`, `StandardErrorPath ~/Library/Logs/Pray1st/launchd.log`. Aktif: tulis berkas lalu `launchctl bootstrap gui/<uid> <plist>` (bila sudah termuat: `bootout` dulu). Instance yang dimulai launchd menunggu kunci berkas (Task 2) sehingga mengambil alih begitu yang utama mati; "Keluar" (kode 0) tidak dihidupkan lagi sampai login berikutnya. Hanya bila `current_exe` di dalam `*.app/Contents/MacOS/`. Mematikan autostart hanya di luar jendela kunci (`SettingsError::Locked`). Tidak aktif otomatis pada peluncuran pertama; hanya lewat tombol baris Setup (keputusan pengguna 3).
 
 **Files:**
 - Create: `crates/desktop/src/autostart/{mod.rs,macos.rs,fallback.rs}`, `ui/setup.slint` (`WelcomeScreen`, `SetupScreen`)
@@ -1030,16 +1074,16 @@ Bila mingw tidak diizinkan: `cargo check -p pray1st-desktop --target x86_64-pc-w
 - [ ] **Step 1: Tulis workflow, push cabang, tunggu** `gh run watch` → tiga job hijau; Windows/Linux = bukti kompilasi + tes host, bukan uji perilaku.
 - [ ] **Step 2: QA menyeluruh macOS** dengan build release terpasang di `/Applications`, data asli dikosongkan dulu atas izin pengguna (atau `PRAY1ST_DATA_DIR` QA): untuk tiap frame dipakai (`21:2`, `23:2`, `23:43`, `23:84`, `23:125`, `23:166`, `23:289`, `23:330`, `23:371`, `23:412`, `23:453`, `23:494`, `23:535`, isi notifikasi `23:576`) ambil `screencapture` dalam keadaan yang sama (perintah `jump`/`loc` di build debug), bandingkan berdampingan dengan `get_screenshot` frame, dan isi tabel di `docs/design/figma-desktop.md`: frame → layar → hasil (cocok/penyimpangan + alasan) → berkas QA. Ulang dalam English, 12 jam, mode gelap, jendela 960 × 640 (satu kolom), teks besar tidak berlaku (macOS tanpa skala teks sistem untuk Slint — dicatat).
 - [ ] **Step 3: Uji asap kunci nyata** (tanpa `jump`, waktu nyata): atur menit kunci sholat berikutnya agar kunci mulai ≤ 5 menit lagi; notifikasi `Soon` → kunci mulai → aplikasi tersembunyi + overlay; FaceTime/WhatsApp bisa; tunggu waktu masuk → "Saya sudah sholat" → riwayat Tepat waktu; tray benar sepanjang jalan; tidur–bangun sekali di tengah.
-- [ ] **Step 4: Tulis `docs/design/figma-desktop.md`**: tabel frame (dari bagian Catatan Figma + hasil QA), penyimpangan (tanpa foto; overlay tanpa navigasi; notifikasi tanpa hitung mundur hidup; "Simpan pengaturan" dihapus; rentang riwayat statis; merek Pray1st; izin macOS tidak butuh Aksesibilitas — beda dari spec §6.4/§8), status uji per OS (macOS teruji; Windows/Linux belum diuji + daftar uji), batasan jujur (aplikasi masih berjalan saat tersembunyi — audio terus; pengguna bisa menghapus LaunchAgent; Gatekeeper).
+- [ ] **Step 4: Tulis `docs/design/figma-desktop.md`**: tabel frame (dari bagian Catatan Figma + hasil QA), penyimpangan (tanpa foto; overlay tanpa navigasi; notifikasi tanpa hitung mundur hidup; "Simpan pengaturan" dihapus; rentang riwayat statis; merek Pray1st; izin macOS tidak butuh Aksesibilitas — beda dari spec §6.4/§8), status uji per OS (macOS teruji; Windows/Linux belum diuji + daftar uji), batasan jujur (aplikasi masih berjalan saat tersembunyi — media dijeda sekali saat waktu sholat masuk (Task 7b), tetapi pemutar yang tidak mendukung kontrol media OS tetap bunyi; pengguna bisa menghapus LaunchAgent; Gatekeeper).
 - [ ] **Step 5: Final** `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings`; `(cd apps/android && ./gradlew assembleDebug)` masih sukses.
 - [ ] **Step 6: Commit** `git add .github/workflows/desktop.yml docs/design/figma-desktop.md && git commit -m "ci(desktop): build dan tes tiga OS, catatan QA desktop vs Figma"`
 
 ---
 
-## Keputusan yang menunggu pengguna (bawaan rencana dipakai bila tidak dijawab)
+## Keputusan pengguna (dijawab 2026-12-02)
 
-1. **Sembunyikan, bukan tutup:** aplikasi terkunci disembunyikan/diminimalkan (tetap berjalan, audio mis. Spotify tetap bunyi) agar tidak ada data hilang. Alternatif: menutup aplikasi (bisa kehilangan pekerjaan yang belum disimpan). Bawaan: sembunyikan.
-2. **Pilihan kab/kota manual** (frame 03) dengan urutan OS > manual > IP. Bawaan: dibuat.
-3. **Jalan saat login otomatis** pada peluncuran pertama aplikasi terpasang, atau hanya lewat tombol di Siapkan pengingat. Bawaan: lewat tombol.
-4. **"Keluar" dari tray dinonaktifkan selama jendela kunci**, dan Pengaturan Sistem (macOS/Windows) selalu dikunci selama jendela kunci seperti "Setelan" di Android. Bawaan: ya untuk keduanya.
-5. **Pengaturan langsung tersimpan** (seperti Android) dan tombol "Simpan pengaturan" di frame 11 dihapus. Bawaan: langsung tersimpan.
+1. **Dikunci, bukan ditutup.** Pengguna: "misal di kunci apakah tidak bisa? danjuga music otomatis mati saat adzan tiba". Aplikasi terkunci tetap **berjalan** (pekerjaan yang belum disimpan aman), disembunyikan/diminimalkan dan ditutup jendela kunci yang selalu di atas, dan tidak bisa dipakai sampai "Saya sudah sholat" ditekan (atau jendela kunci berakhir). Tidak pernah menutup/membunuh aplikasi. **Baru:** pemutaran media dijeda otomatis saat waktu sholat masuk ("saat adzan tiba" = waktu sholat itu sendiri, bukan awal kunci) — Task 7b: macOS MediaRemote `MRMediaRemoteSendCommand(kMRPause)` dimuat dinamis (API privat, boleh di luar App Store), selalu PAUSE sungguhan (bukan toggle play/pause), tanpa cadangan bila framework/simbol tidak ada (dicatat); Windows `GlobalSystemMediaTransportControlsSessionManager` → `TryPauseAsync` per sesi; Linux MPRIS D-Bus `Pause` ke setiap `org.mpris.MediaPlayer2.*`. Sekali per waktu sholat; tidak pernah dilanjutkan otomatis.
+2. **Pilihan kab/kota manual: ya** (frame 03), urutan lokasi OS → kab/kota manual → IP (Task 8).
+3. **Jalan saat login hanya lewat tombol** di layar Siapkan pengingat; tidak aktif otomatis (Task 10).
+4. **"Keluar" di tray nonaktif selama jendela kunci: ya** (Task 6). **Pengaturan Sistem tidak dikunci** selama jendela kunci (pengguna tidak memilihnya): `com.apple.systempreferences` pindah ke `always_allowed` dan `never_allowed` kosong. Demi konsistensi rencana juga memperlakukan `systemsettings.exe` (Windows) dan `gnome-control-center`/`systemsettings` (Linux) sama — perlu dikonfirmasi pengguna (Task 2 `desktop.toml`, Task 5 test, Task 9 `DPolicySettings`/`DSystemBody`).
+5. **Pengaturan langsung tersimpan**; tombol "Simpan pengaturan" frame 11 dihapus (Task 9).
