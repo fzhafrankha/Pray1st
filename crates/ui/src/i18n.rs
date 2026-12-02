@@ -465,6 +465,7 @@ catalog! {
     DLoginRow => "Jalan saat login", "Start at login";
     DLoginBody => "Pray1st mulai sendiri setiap kamu masuk ke komputer dan hidup lagi bila tertutup.", "Pray1st starts whenever you log in and comes back if it is closed.";
     DLoginButton => "Aktifkan jalan saat login", "Turn on start at login";
+    DLoginOff => "Matikan jalan saat login", "Turn off start at login";
     DLoginDevBuild => "Jalan saat login hanya untuk aplikasi yang terpasang.", "Start at login only works for the installed app.";
     DDisclosureBody => "Penjaga hanya mengenali aplikasi yang sedang dibuka untuk menjeda aplikasi pilihanmu saat waktu sholat.", "The guard only notices which app is open, to pause your chosen apps at prayer time.";
     DDisclosureNoRead => "Tidak membaca isi layar, ketikan, atau pesanmu.", "It does not read your screen, typing or messages.";

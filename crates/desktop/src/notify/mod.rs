@@ -168,6 +168,15 @@ pub fn permission(done: Box<dyn FnOnce(PermState) + Send>) {
     os::permission(done);
 }
 
+/// The notification pane of the OS settings ("" where there is none to open).
+pub fn settings_url() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
+    } else {
+        ""
+    }
+}
+
 /// A click on a notification calls `f` on the main thread (macOS; elsewhere never).
 pub fn on_click(f: fn()) {
     os::on_click(f);

@@ -68,6 +68,10 @@ fn hide_try(app: Retained<NSRunningApplication>, attempt: u32) {
 
 impl Enforcer for MacEnforcer {
     fn start(&mut self, on_front: Box<dyn Fn(FrontApp)>) -> GuardStatus {
+        // "Restart the guard" after it already runs: no second set of observers.
+        if !self.observers.is_empty() {
+            return GuardStatus::Active;
+        }
         let on_front: Rc<dyn Fn(FrontApp)> = Rc::from(on_front);
         let center = NSWorkspace::sharedWorkspace().notificationCenter();
         let queue = NSOperationQueue::mainQueue();

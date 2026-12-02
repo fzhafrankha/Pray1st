@@ -89,6 +89,9 @@ pub enum Command {
     /// Debug builds only: open a screen by name (`home`, `history`, `settings`, `rules`,
     /// `uzur`, `welcome`, `setup`, `location`) for screenshots without clicking.
     Screen(String),
+    /// Debug builds only: the tray's "Quit" (refused during a lock), for the start-at-login
+    /// QA without clicking the menu bar.
+    Quit,
 }
 
 pub fn parse_command(line: &str) -> Option<Command> {
@@ -124,6 +127,7 @@ pub fn parse_command(line: &str) -> Option<Command> {
         "allow" if cfg!(debug_assertions) && !arg.trim().is_empty() && !arg.contains(' ') => {
             Some(Command::Allow(arg.trim().into()))
         }
+        "quit" if cfg!(debug_assertions) && arg.is_empty() => Some(Command::Quit),
         "screen"
             if cfg!(debug_assertions)
                 && matches!(
@@ -204,6 +208,7 @@ mod tests {
             debug(Command::Screen("rules".into()))
         );
         assert_eq!(parse_command("screen proof"), None);
+        assert_eq!(parse_command("quit"), debug(Command::Quit));
         assert_eq!(parse_command("loc 200,0"), None);
         assert_eq!(parse_command("delete everything"), None);
     }

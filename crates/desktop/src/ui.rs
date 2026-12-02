@@ -117,14 +117,14 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
         }
     });
     wire(&shell);
-    let weak = Rc::downgrade(&shell);
-    let guard = shell.enforcer.borrow_mut().start(Box::new(move |app| {
-        if let Some(s) = weak.upgrade() {
-            guarded("front", || on_front(&s, app));
-        }
-    }));
-    log::info!("enforce: guard {guard:?}");
-    shell.guard.set(guard);
+    start_guard(&shell);
+    // Welcome, then Setup, until each was finished once (frames 01, 02).
+    let prefs = Prefs::load(&prefs_path(app));
+    if !prefs.welcomed {
+        shell.main.set_screen(Screen::Welcome);
+    } else if !prefs.setup_done {
+        shell.main.set_screen(Screen::Setup);
+    }
     SHELL.with(|w| *w.borrow_mut() = Rc::downgrade(&shell));
     start_notifications();
     start_location(&shell);
@@ -140,6 +140,159 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
     let s = shell.clone();
     slint::Timer::single_shot(Duration::ZERO, move || guarded("tray", || start_tray(&s)));
     slint::run_event_loop_until_quit()
+}
+
+/// Starts watching the front app ("Restart the guard" calls it again).
+fn start_guard(shell: &Rc<Shell>) {
+    let weak = Rc::downgrade(shell);
+    let guard = shell.enforcer.borrow_mut().start(Box::new(move |app| {
+        if let Some(s) = weak.upgrade() {
+            guarded("front", || on_front(&s, app));
+        }
+    }));
+    log::info!("enforce: guard {guard:?}");
+    shell.guard.set(guard);
+}
+
+/// Opens a System Settings pane (or any URL) with `open`.
+fn open_url(url: &str) {
+    if url.is_empty() {
+        return;
+    }
+    if let Err(e) = std::process::Command::new("open").arg(url).spawn() {
+        log::warn!("open {url} failed: {e}");
+    }
+}
+
+fn perms(shell: &Shell) -> dview::Perms {
+    dview::Perms {
+        location: shell.os_loc.get(),
+        notifications: shell.notif.get(),
+        guard: shell.guard.get(),
+        autostart: crate::autostart::enabled(),
+        installed: std::env::current_exe().is_ok_and(|e| crate::autostart::is_installed_exe(&e)),
+    }
+}
+
+/// The start-at-login button: on, or off outside a lock (fail-closed on a store error).
+fn toggle_autostart(shell: &Shell) {
+    use crate::autostart;
+    let app = shell.app;
+    if autostart::enabled() {
+        let allowed = app
+            .engine()
+            .snapshot(app.now())
+            .map_err(|_| pray1st_core::SettingsError::Locked)
+            .and_then(|s| autostart::may_disable(&s.phase));
+        if let Err(e) = allowed {
+            log::info!("autostart off refused: {e}");
+            return;
+        }
+        log::info!("autostart off -> {:?}", autostart::disable());
+    } else {
+        let exe = match std::env::current_exe() {
+            Ok(e) if autostart::is_installed_exe(&e) => e,
+            _ => return log::info!("autostart refused: not an installed app"),
+        };
+        log::info!(
+            "autostart on {} -> {:?}",
+            exe.display(),
+            autostart::enable(&exe)
+        );
+    }
+    let path = prefs_path(app);
+    let mut p = Prefs::load(&path);
+    p.autostart = autostart::enabled();
+    if let Err(e) = p.save(&path) {
+        log::warn!("prefs not saved: {e}");
+    }
+    refresh(shell);
+}
+
+fn setup_action(shell: &Rc<Shell>, key: &str) {
+    log::info!("setup {key}");
+    match key {
+        "location" if shell.os_loc.get() == OsLocState::Unknown => location::request(),
+        "location" => open_url(location::settings_url()),
+        "notifications" if shell.notif.get() == PermState::Unknown => {
+            notify::request_permission(Box::new(|st| {
+                log::info!("notify: {}", perm_word(st));
+                note_notif(st);
+            }))
+        }
+        "notifications" => open_url(notify::settings_url()),
+        "guard" => start_guard(shell),
+        "autostart" => toggle_autostart(shell),
+        _ => {}
+    }
+    refresh(shell);
+}
+
+fn wire_setup(shell: &Rc<Shell>) {
+    let d = shell.main.global::<SetupData>();
+    let s = shell.clone();
+    d.on_action(move |key| guarded("setup", || setup_action(&s, &key)));
+    let s = shell.clone();
+    d.on_start(move || {
+        guarded("welcome", || {
+            log::info!("welcome: start setting up");
+            let path = prefs_path(s.app);
+            let mut p = Prefs::load(&path);
+            p.welcomed = true;
+            if let Err(e) = p.save(&path) {
+                log::warn!("prefs not saved: {e}");
+            }
+            go(&s, Screen::Setup);
+        })
+    });
+    let s = shell.clone();
+    d.on_finish(move || {
+        guarded("setup-done", || {
+            log::info!("setup: done");
+            let path = prefs_path(s.app);
+            let mut p = Prefs::load(&path);
+            p.setup_done = true;
+            if let Err(e) = p.save(&path) {
+                log::warn!("prefs not saved: {e}");
+            }
+            go(&s, Screen::Home);
+        })
+    });
+}
+
+fn set_setup(shell: &Shell, loc: Loc) {
+    let d = shell.main.global::<SetupData>();
+    let p = perms(shell);
+    let ui = |r: dview::SetupRow| SetupRowUi {
+        key: r.key.into(),
+        title: r.title.into(),
+        body: r.body.into(),
+        done: r.done,
+        button: r.button.unwrap_or_default().into(),
+    };
+    let mut rows: Vec<SetupRowUi> = dview::setup_rows(&p, loc).into_iter().map(ui).collect();
+    if let Some(login) = rows.pop() {
+        d.set_login(login);
+    }
+    set_model(|| d.get_rows(), |m| d.set_rows(m), rows);
+    d.set_all_done(dview::all_done(&p));
+    let lead = shell.app.core_cfg.lock.default_lead_minutes;
+    let points = [
+        (K::WelcomePoint1, loc.t(K::WelcomePoint1Body).to_string()),
+        (K::WelcomePoint2, loc.f(K::WelcomePoint2Body, &[&lead])),
+        (K::WelcomePoint3, loc.t(K::DWelcome3Body).to_string()),
+    ]
+    .into_iter()
+    .map(|(k, body)| {
+        let (number, title) = dview::welcome_point(k, loc);
+        PointUi {
+            number: number.into(),
+            title: title.into(),
+            body: body.into(),
+        }
+    })
+    .collect();
+    set_model(|| d.get_points(), |m| d.set_points(m), points);
 }
 
 thread_local! {
@@ -235,14 +388,11 @@ fn wire_location(shell: &Rc<Shell>) {
     d.on_allow(|| {
         guarded("loc-allow", || {
             location::request();
-            let url = location::settings_url();
             // Denied before: only System Settings can change it.
             if let Some(s) = SHELL.with(|w| w.borrow().upgrade())
                 && s.os_loc.get() == OsLocState::Denied
-                && !url.is_empty()
-                && let Err(e) = std::process::Command::new("open").arg(url).spawn()
             {
-                log::warn!("location: settings not opened: {e}");
+                open_url(location::settings_url());
             }
         })
     });
@@ -414,6 +564,7 @@ fn tray_action(shell: &Shell, action: TrayAction) {
         // "Quit" is greyed out during a lock; checked again here.
         TrayAction::Quit if locked => log::info!("quit refused: locked"),
         TrayAction::Quit => {
+            crate::autostart::mark_quit(&shell.app.data);
             if let Err(e) = slint::quit_event_loop() {
                 log::error!("quit failed: {e}");
             }
@@ -441,6 +592,7 @@ fn wire(shell: &Rc<Shell>) {
     });
     wire_location(shell);
     wire_settings(shell);
+    wire_setup(shell);
     let desk = w.global::<Desk>();
     let s = shell.clone();
     desk.on_manage_rules(move || guarded("manage-rules", || go(&s, Screen::Rules)));
@@ -452,9 +604,18 @@ fn wire(shell: &Rc<Shell>) {
     });
     let s = shell.clone();
     desk.on_prayed(move || guarded("prayed", || prayed(&s, false)));
-    // Wired by plan task 5 (guard) and 10 (start at login).
-    desk.on_restart_guard(|| log::info!("restart guard requested"));
-    desk.on_login_steps(|| log::info!("start at login requested"));
+    let s = shell.clone();
+    desk.on_restart_guard(move || guarded("restart-guard", || setup_action(&s, "guard")));
+    let s = shell.clone();
+    desk.on_login_steps(move || {
+        guarded("login-steps", || {
+            if crate::autostart::enabled() {
+                go(&s, Screen::Setup);
+            } else {
+                setup_action(&s, "autostart");
+            }
+        })
+    });
     let proof = w.global::<ProofData>();
     let s = shell.clone();
     proof.on_home(move || guarded("proof-home", || go(&s, Screen::Home)));
@@ -702,6 +863,9 @@ fn tick(shell: &Shell) {
     }
     app.refresh_if_due(app.now());
     ip_if_due(shell);
+    if n.is_multiple_of(5) && matches!(shell.main.get_screen(), Screen::Setup | Screen::Settings) {
+        recheck_notif();
+    }
     let now = app.now();
     let snap = match app.engine().snapshot(now) {
         Ok(s) => s,
@@ -815,6 +979,7 @@ fn run_command(shell: &Shell, line: &str) {
             go(shell, screen);
             show_main(shell);
         }
+        Some(Command::Quit) => tray_action(shell, TrayAction::Quit),
         None => log::warn!("unknown command: {line}"),
     }
 }
@@ -921,6 +1086,7 @@ fn refresh(shell: &Shell) {
     set_lock(shell, &snap, now, loc);
     match screen {
         Screen::History => set_history(shell, now, loc),
+        Screen::Welcome | Screen::Setup => set_setup(shell, loc),
         Screen::Settings | Screen::Rules | Screen::Uzur => set_settings(shell, &snap, &h, loc),
         _ => {}
     }
@@ -1076,9 +1242,7 @@ fn set_settings(shell: &Shell, snap: &Snapshot, h: &HomeView, loc: Loc) {
     set_model(|| d.get_languages(), |m| d.set_languages(m), langs);
     let lang = app.language();
     d.set_language(LANGUAGES.iter().position(|(l, _)| *l == lang).unwrap_or(0) as i32);
-    let ok = shell.os_loc.get() == OsLocState::Authorized
-        && shell.notif.get() == PermState::Granted
-        && shell.guard.get() != GuardStatus::Off;
+    let ok = dview::all_done(&perms(shell));
     d.set_perms_ok(ok);
     d.set_perms_title(
         if ok {
@@ -1330,6 +1494,30 @@ fn set_labels(t: &DTr<'_>, loc: Loc) {
     t.set_proof_unlocked(s(K::DProofUnlocked));
     t.set_return_title(s(K::DReturnTitle));
     t.set_return_body(s(K::DReturnBody));
+    t.set_welcome_overline(up(K::WelcomeOverline));
+    t.set_welcome_hero(s(K::WelcomeHero));
+    t.set_welcome_body(s(K::WelcomeBody));
+    t.set_welcome_start(s(K::WelcomeStart));
+    t.set_welcome_footnote(s(K::DWelcomeFootnote));
+    t.set_private_title(s(K::DPrivateTitle));
+    t.set_private_body(s(K::DPrivateBody));
+    t.set_done(s(K::Done));
+    t.set_setup_overline(up(K::DSetupOverline));
+    t.set_setup_header(s(K::DSetupHeader));
+    t.set_disclosure_headline(s(K::DisclosureHeadline));
+    t.set_disclosure_body(s(K::DDisclosureBody));
+    t.set_disclosure_no_read(s(K::DDisclosureNoRead));
+    t.set_keep_quiet_title(s(K::ExtraTitle));
+    t.set_setup_done(s(K::DSetupDone));
+    t.set_setup_todo(s(K::DSetupTodo));
+    t.set_setup_footer(s(K::DSetupFooter));
+    t.set_open_schedule(s(K::ExtraDone));
+    // Only macOS hides apps without Accessibility or Screen Recording.
+    t.set_no_special_perm(if cfg!(target_os = "macos") {
+        s(K::DNoSpecialPerm)
+    } else {
+        "".into()
+    });
     t.set_col_recorded(up(K::DColRecorded));
     t.set_range_title(s(K::DRangeTitle));
     t.set_history_local(s(K::HistoryLocal));

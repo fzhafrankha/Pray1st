@@ -10,6 +10,8 @@ use pray1st_ui::view::{
 };
 
 use crate::app::Receipt;
+use crate::location::OsLocState;
+use crate::notify::PermState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -426,6 +428,100 @@ pub fn policy_lines(rows: &[AppRow], loc: Loc) -> (String, String) {
     )
 }
 
+/// What the Setup screen (frame 02) and the Settings permission card show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Perms {
+    pub location: OsLocState,
+    pub notifications: PermState,
+    pub guard: GuardStatus,
+    pub autostart: bool,
+    /// Running from an installed app bundle (start at login is possible).
+    pub installed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetupRow {
+    pub key: &'static str,
+    pub title: String,
+    pub body: String,
+    pub done: bool,
+    pub button: Option<String>,
+}
+
+/// Location, notifications, guard, start at login (the camera row of the phone is gone).
+pub fn setup_rows(p: &Perms, loc: Loc) -> Vec<SetupRow> {
+    let t = |k: K| loc.t(k).to_string();
+    let row = |key, title, body, done: bool, button: Option<K>| SetupRow {
+        key,
+        title: t(title),
+        body: t(body),
+        done,
+        button: button.map(t),
+    };
+    let open_or = |unknown: bool, ask: K| Some(if unknown { ask } else { K::DOpenSystem });
+    vec![
+        row(
+            "location",
+            K::LocTitle,
+            K::DLocShort,
+            p.location == OsLocState::Authorized,
+            match p.location {
+                OsLocState::Authorized => None,
+                s => open_or(s == OsLocState::Unknown, K::LocButton),
+            },
+        ),
+        row(
+            "notifications",
+            K::NotifTitle,
+            K::NotifBody,
+            p.notifications == PermState::Granted,
+            match p.notifications {
+                PermState::Granted => None,
+                s => open_or(s == PermState::Unknown, K::NotifButton),
+            },
+        ),
+        row(
+            "guard",
+            K::DGuardRow,
+            K::DGuardRowBody,
+            p.guard != GuardStatus::Off,
+            (p.guard == GuardStatus::Off).then_some(K::DGuardRestart),
+        ),
+        row(
+            "autostart",
+            K::DLoginRow,
+            if p.installed {
+                K::DLoginBody
+            } else {
+                K::DLoginDevBuild
+            },
+            p.autostart,
+            match (p.installed, p.autostart) {
+                (false, _) => None,
+                (true, false) => Some(K::DLoginButton),
+                (true, true) => Some(K::DLoginOff),
+            },
+        ),
+    ]
+}
+
+/// The permissions the lock needs; start at login is optional (user decision 3).
+pub fn all_done(p: &Perms) -> bool {
+    p.location == OsLocState::Authorized
+        && p.notifications == PermState::Granted
+        && p.guard != GuardStatus::Off
+}
+
+/// `("01", "Ikuti jadwal di tempatmu")` from "01  /  Ikuti jadwal di tempatmu" (frame 01 shows
+/// the number above the title).
+pub fn welcome_point(k: K, loc: Loc) -> (String, String) {
+    let text = loc.t(k);
+    match text.split_once("  /  ") {
+        Some((n, title)) => (n.into(), title.into()),
+        None => (String::new(), text.into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -760,6 +856,62 @@ mod tests {
         assert_eq!(
             today_summary(&days[0], Loc::EN).last().unwrap().1,
             "Not yet time"
+        );
+    }
+    #[test]
+    fn setup_rows_buttons() {
+        let p = Perms {
+            location: OsLocState::Denied,
+            notifications: PermState::Unknown,
+            guard: GuardStatus::Active,
+            autostart: false,
+            installed: false,
+        };
+        let r = setup_rows(&p, Loc::ID);
+        assert_eq!(
+            r.iter().map(|r| r.key).collect::<Vec<_>>(),
+            ["location", "notifications", "guard", "autostart"]
+        );
+        assert_eq!(r[0].button.as_deref(), Some("Buka pengaturan sistem"));
+        assert_eq!(r[1].button.as_deref(), Some("Izinkan notifikasi"));
+        assert!(r[2].done && r[2].button.is_none());
+        assert_eq!(
+            (r[3].body.as_str(), r[3].button.is_none()),
+            (
+                "Jalan saat login hanya untuk aplikasi yang terpasang.",
+                true
+            )
+        );
+        assert!(!all_done(&p));
+        let on = Perms {
+            location: OsLocState::Authorized,
+            notifications: PermState::Granted,
+            guard: GuardStatus::Off,
+            autostart: true,
+            installed: true,
+        };
+        let r = setup_rows(&on, Loc::EN);
+        assert_eq!(r[0].button, None);
+        assert_eq!(r[2].button.as_deref(), Some("Restart the guard"));
+        assert_eq!(r[3].button.as_deref(), Some("Turn off start at login"));
+        assert_eq!(Loc::ID.t(K::DLoginOff), "Matikan jalan saat login");
+        assert!(!all_done(&on));
+        assert!(all_done(&Perms {
+            guard: GuardStatus::Limited,
+            autostart: false,
+            ..on
+        }));
+    }
+
+    #[test]
+    fn welcome_points_split_number_and_title() {
+        assert_eq!(
+            welcome_point(K::WelcomePoint1, Loc::ID),
+            ("01".into(), "Ikuti jadwal di tempatmu".into())
+        );
+        assert_eq!(
+            welcome_point(K::WelcomePoint3, Loc::EN),
+            ("03".into(), "Come back calmly".into())
         );
     }
 }

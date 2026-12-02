@@ -3,6 +3,7 @@
 //! modules; `ui.rs` is Slint glue.
 pub mod app;
 pub mod apps;
+pub mod autostart;
 pub mod config;
 pub mod dview;
 pub mod enforce;
@@ -42,12 +43,22 @@ pub fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Held (never dropped) for the life of the process: the single-instance lock.
     let _lock = match instance::try_lock(&data) {
-        Ok(Ok(f)) => f,
+        Ok(Ok(f)) => {
+            // A "Quit" before this start is history now.
+            autostart::take_quit_marker(&data);
+            f
+        }
         Ok(Err(f)) => match instance::second_instance_action(&args) {
             SecondAction::Wait => {
                 log::info!("autostart waits for the main instance");
                 if let Err(e) = f.lock() {
                     log::error!("instance lock failed: {e}");
+                    return;
+                }
+                // The user chose "Quit": stay quit until the next login (exit 0 is not
+                // restarted by launchd).
+                if autostart::take_quit_marker(&data) {
+                    log::info!("autostart: main instance was quit, not taking over");
                     return;
                 }
                 f
