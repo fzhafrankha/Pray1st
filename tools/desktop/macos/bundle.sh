@@ -2,7 +2,7 @@
 # Builds target/desktop/Pray1st.app from crates/desktop and signs it.
 #   debug:   host architecture, debug build.
 #   release: universal (arm64 + x86_64) release build, then dist/Pray1st-<version>-macos-universal
-#            .zip and .dmg.
+#            .zip and .dmg (installer window laid out by dmgbuild, tools/desktop/macos/dmg/).
 # Signing identity: $PRAY1ST_SIGN_ID, else "Pray1st Code Signing" when it is in the keychain
 # (tools/desktop/macos/make-sign-id.sh), else ad hoc ("-", e.g. CI). Not notarized: Gatekeeper
 # blocks a downloaded copy until right-click › Open (or `xattr -dr com.apple.quarantine`).
@@ -65,12 +65,15 @@ if [ "$MODE" = release ]; then
   NAME=Pray1st-$VERSION-macos-universal
   rm -f "dist/$NAME.zip" "dist/$NAME.dmg"
   ditto -c -k --keepParent "$APP" "dist/$NAME.zip"
-  STAGE=$OUT/dmg
-  rm -r -f "$STAGE" && mkdir -p "$STAGE"
-  cp -R "$APP" "$STAGE/"
-  ln -s /Applications "$STAGE/Applications"
-  hdiutil create -volname Pray1st -srcfolder "$STAGE" -ov -format UDZO "dist/$NAME.dmg" >/dev/null
-  rm -r -f "$STAGE"
+  # Installer window (Figma 26:97): dmgbuild writes the window layout into .DS_Store directly,
+  # no Finder scripting. Background: tools/desktop/macos/dmg/make-background.py.
+  DMG=tools/desktop/macos/dmg
+  VENV=$OUT/dmgbuild-venv
+  [ -x "$VENV/bin/dmgbuild" ] || { python3 -m venv "$VENV" && "$VENV/bin/pip" -q --disable-pip-version-check install dmgbuild==2.0.0; }
+  tiffutil -cathidpicheck "$DMG/background.png" "$DMG/background@2x.png" -out "$OUT/background.tiff" >/dev/null 2>&1
+  "$VENV/bin/dmgbuild" -s "$DMG/settings.py" -D app="$APP" -D background="$OUT/background.tiff" \
+    -D icon="$APP/Contents/Resources/AppIcon.icns" Pray1st "dist/$NAME.dmg" >/dev/null
+  rm -f "$OUT/background.tiff"
   ls -l dist/
 fi
 echo "$APP"
