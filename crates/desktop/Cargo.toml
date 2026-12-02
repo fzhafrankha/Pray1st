@@ -38,7 +38,7 @@ block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace", "NSWindow", "NSView", "NSScreen", "NSGraphics"] }
 objc2-core-location = { version = "0.3", default-features = false, features = ["std", "block2", "CLLocationManager", "CLLocationManagerDelegate", "CLLocation", "CLError"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSLocale", "NSDateFormatter", "NSString", "NSArray", "NSFormatter", "NSProcessInfo", "NSNotification", "NSOperation", "NSDictionary", "NSGeometry", "NSEnumerator", "NSBundle", "NSError"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSLocale", "NSDateFormatter", "NSString", "NSArray", "NSFormatter", "NSProcessInfo", "NSNotification", "NSOperation", "NSDictionary", "NSGeometry", "NSEnumerator", "NSBundle", "NSError", "NSURL"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotification", "UNNotificationSettings", "UNNotificationTrigger", "UNNotificationSound"] }
 raw-window-handle = "0.6"
 

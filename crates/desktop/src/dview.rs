@@ -408,6 +408,34 @@ pub fn join_names(names: &[&str], loc: Loc) -> String {
     format!("{}{comma} {and} {last}", shown.join(", "))
 }
 
+/// Lock window (plan task 5b): "Tetap bisa dibuka: WhatsApp dan FaceTime" and one `(id, name,
+/// "Buka <name>")` button per installed openable app; Contacts in the app's language, one
+/// WhatsApp button only.
+pub fn openable(apps: &[(String, String)], loc: Loc) -> (String, Vec<(String, String, String)>) {
+    let mut shown: Vec<(&str, &str)> = Vec::new();
+    for (id, name) in apps {
+        let name = match id.as_str() {
+            "com.apple.AddressBook" => loc.t(K::DChipContacts),
+            _ => name.as_str(),
+        };
+        if !shown.iter().any(|(_, n)| *n == name) {
+            shown.push((id, name));
+        }
+    }
+    if shown.is_empty() {
+        return (String::new(), Vec::new());
+    }
+    let names: Vec<&str> = shown.iter().map(|(_, n)| *n).collect();
+    let buttons = shown
+        .iter()
+        .map(|(id, n)| (id.to_string(), n.to_string(), loc.f(K::DOpenApp, &[n])))
+        .collect();
+    (
+        loc.f(K::DOpenableLine, &[&join_names(&names, loc)]),
+        buttons,
+    )
+}
+
 /// "Sesuai pilihanmu" (frame 12): which apps pause and which stay usable; "" when none.
 pub fn policy_lines(rows: &[AppRow], loc: Loc) -> (String, String) {
     let line = |state: AppState, k: K| {
@@ -790,6 +818,47 @@ mod tests {
         );
         assert_eq!(Loc::EN.t(K::DFocusTitle), "Focus stays protected");
     }
+    #[test]
+    fn openable_apps_line_and_buttons() {
+        let apps = |v: &[(&str, &str)]| -> Vec<(String, String)> {
+            v.iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect()
+        };
+        let all = apps(&[
+            ("net.whatsapp.WhatsApp", "WhatsApp"),
+            ("desktop.WhatsApp", "WhatsApp"),
+            ("com.apple.FaceTime", "FaceTime"),
+            ("com.apple.AddressBook", "Contacts"),
+        ]);
+        let (line, buttons) = openable(&all, Loc::ID);
+        assert_eq!(line, "Tetap bisa dibuka: WhatsApp, FaceTime, dan Kontak");
+        let ids: Vec<&str> = buttons.iter().map(|b| b.0.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "net.whatsapp.WhatsApp",
+                "com.apple.FaceTime",
+                "com.apple.AddressBook"
+            ]
+        );
+        assert_eq!(
+            (buttons[2].1.as_str(), buttons[2].2.as_str()),
+            ("Kontak", "Buka Kontak")
+        );
+        let (line, buttons) = openable(&all[2..3], Loc::EN);
+        assert_eq!(line, "Can still be opened: FaceTime");
+        assert_eq!(
+            buttons,
+            [(
+                "com.apple.FaceTime".to_string(),
+                "FaceTime".to_string(),
+                "Open FaceTime".to_string()
+            )]
+        );
+        assert_eq!(openable(&[], Loc::EN), (String::new(), Vec::new()));
+    }
+
     #[test]
     fn join_names_both_languages() {
         assert_eq!(join_names(&["Chrome"], Loc::ID), "Chrome");

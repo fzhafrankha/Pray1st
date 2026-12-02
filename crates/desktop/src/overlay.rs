@@ -73,6 +73,64 @@ pub fn place_overlay(window: &slint::Window) -> bool {
     placed.flatten().is_some()
 }
 
+/// While the lock window is up (plan task 5b): no Dock, no menu bar, no Cmd-Tab app switching,
+/// no Hide. Force Quit (Cmd-Opt-Esc), log out and shut down stay available. AppKit applies them
+/// only while Pray1st is the active app (another app in front brings its own), and refuses
+/// `DisableProcessSwitching` without `HideDock` (an exception). Pray1st is an agent app
+/// (`LSUIElement`), whose options the system ignores (seen on macOS 27: the menu bar and the
+/// Cmd-Tab switcher stayed), so it is a regular app while they are raised.
+#[cfg(target_os = "macos")]
+pub const KIOSK: objc2_app_kit::NSApplicationPresentationOptions = {
+    use objc2_app_kit::NSApplicationPresentationOptions as O;
+    O(O::HideDock.0
+        | O::HideMenuBar.0
+        | O::DisableProcessSwitching.0
+        | O::DisableHideApplication.0
+        | O::DisableAppleMenu.0)
+};
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    /// The options before the lock window raised them (`None` = not raised).
+    static BEFORE_KIOSK: std::cell::Cell<Option<objc2_app_kit::NSApplicationPresentationOptions>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Raises [`KIOSK`] (`on`) or restores the options from before. Main thread only.
+#[cfg(target_os = "macos")]
+pub fn set_kiosk(on: bool) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy as Policy};
+    let Some(mtm) = MainThreadMarker::new() else {
+        return log::warn!("kiosk: not on the main thread");
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    BEFORE_KIOSK.with(|before| match (on, before.get()) {
+        (true, None) => {
+            before.set(Some(app.presentationOptions()));
+            app.setActivationPolicy(Policy::Regular);
+            // Deprecated on macOS 14 in favour of `activate`, which does not exist on 13.
+            #[allow(deprecated)]
+            app.activateIgnoringOtherApps(true);
+            app.setPresentationOptions(KIOSK);
+            log::info!(
+                "kiosk on: system options {:#x}",
+                app.currentSystemPresentationOptions().0
+            );
+        }
+        (false, Some(prev)) => {
+            before.set(None);
+            app.setPresentationOptions(prev);
+            app.setActivationPolicy(Policy::Accessory);
+            log::info!("kiosk off");
+        }
+        _ => {}
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn set_kiosk(_on: bool) {}
+
 /// Other OSes (plan tasks 12/13): the primary monitor, through winit.
 #[cfg(not(target_os = "macos"))]
 pub fn place_overlay(window: &slint::Window) -> bool {
@@ -120,5 +178,19 @@ mod tests {
         assert_eq!(next_overlay(Shown, ProofAccepted, false), Hidden);
         assert_eq!(next_overlay(Shown, LockEnded, false), Hidden);
         assert_eq!(next_overlay(Hidden, LockEnded, true), Hidden);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn kiosk_options_are_a_valid_escape_keeping_combination() {
+        use objc2_app_kit::NSApplicationPresentationOptions as O;
+        // AppKit: process switching may only be disabled with the Dock hidden.
+        assert!(KIOSK.contains(O::DisableProcessSwitching) && KIOSK.contains(O::HideDock));
+        assert!(!KIOSK.contains(O::AutoHideDock));
+        // A hidden menu bar needs the hidden Dock.
+        assert!(KIOSK.contains(O::HideMenuBar));
+        // Never trapped: Force Quit, log out and shut down stay.
+        assert!(!KIOSK.contains(O::DisableForceQuit));
+        assert!(!KIOSK.contains(O::DisableSessionTermination));
     }
 }

@@ -48,7 +48,9 @@ jump_margin_secs = 30
 
 # Apps per OS. They replace core's Android lists before the Engine starts. `always_allowed`:
 # never locked (Pray1st, communication, the system shell, accessibility tools, System Settings —
-# user decision 4); `never_allowed`: always locked (none, user decision 4).
+# user decision 4); `never_allowed`: always locked (none, user decision 4); `openable`: the
+# always-allowed apps the lock window offers to open when installed (it hides the Dock and
+# blocks app switching, plan task 5b).
 [apps.macos]
 always_allowed = [
     "id.pray1st.desktop", "net.whatsapp.WhatsApp", "desktop.WhatsApp", "com.apple.FaceTime",
@@ -59,6 +61,7 @@ always_allowed = [
     "com.apple.systempreferences",
 ]
 never_allowed = []
+openable = ["net.whatsapp.WhatsApp", "desktop.WhatsApp", "com.apple.FaceTime", "com.apple.AddressBook"]
 
 [apps.windows]
 always_allowed = [

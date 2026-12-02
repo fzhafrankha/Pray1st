@@ -55,6 +55,38 @@ component JamakChoice inherits Rectangle {
     }
 }
 
+// An always-allowed app the lock window can open (plan task 5b).
+export struct OpenableApp {
+    id: string,
+    name: string,
+    // "Buka WhatsApp" for screen readers.
+    a11y: string,
+}
+
+// The home screen's app chip (Figma "Lock details"), here a button on the tonal panel.
+component OpenChip inherits Rectangle {
+    in property <string> text;
+    in property <string> a11y;
+    callback clicked();
+    height: Size.chip-row;
+    border-radius: 10px;
+    background: touch.pressed ? Theme.surface-pressed : Theme.surface;
+    border-width: Size.hairline;
+    border-color: Theme.progress-track;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.a11y;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        Text { text: root.text; font-size: Type.caption * 1rem; font-weight: Type.medium; color: Theme.primary; vertical-alignment: center; accessible-role: AccessibleRole.none; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 // Figma "Prayer focus" (hero panel).
 component FocusHero inherits Panel {
     in property <string> title;
@@ -151,12 +183,16 @@ export component LockWindow inherits Window {
     in property <bool> proof-enabled;
     in property <string> caption;
     in property <string> error;
+    // "Tetap bisa dibuka: …" ("" = no installed openable app) and its buttons.
+    in property <string> openable-line;
+    in property <[OpenableApp]> openable;
     in property <string> color-scheme;
     changed color-scheme => {
         Palette.color-scheme = root.color-scheme == "light" ? ColorScheme.light
             : root.color-scheme == "dark" ? ColorScheme.dark : ColorScheme.unknown;
     }
     callback prayed(bool);
+    callback open-app(string);
     property <length> side: max(Size.page-pad, (root.width - Size.lock-max-width) / 2);
     title: DTr.app-name;
     no-frame: true;
@@ -247,7 +283,19 @@ export component LockWindow inherits Window {
                     Text { text: DTr.reachable-title; font-size: Type.d-section * 1rem; font-weight: Type.semibold; color: Theme.foreground; wrap: word-wrap; }
                     Rectangle { height: 22px; }
                     Text { text: DTr.reachable-body; font-size: Type.body-lg * 1rem; color: Theme.muted-foreground; wrap: word-wrap; }
-                    Rectangle { height: 36px; }
+                    if root.openable-line != "": Rectangle { height: 22px; }
+                    if root.openable-line != "": Text { text: root.openable-line; font-size: Type.small * 1rem; font-weight: Type.medium; color: Theme.foreground; wrap: word-wrap; }
+                    if root.openable-line != "": Rectangle { height: 12px; }
+                    if root.openable-line != "": HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for app in root.openable: OpenChip {
+                            text: app.name;
+                            a11y: app.a11y;
+                            clicked => { root.open-app(app.id); }
+                        }
+                    }
+                    Rectangle { height: 28px; }
                     Text { text: DTr.settings-locked; font-size: Type.small * 1rem; font-weight: Type.medium; color: Theme.primary; wrap: word-wrap; }
                 }
             }

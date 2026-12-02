@@ -64,6 +64,9 @@ pub struct AppsByOs {
 pub struct OsApps {
     pub always_allowed: Vec<String>,
     pub never_allowed: Vec<String>,
+    /// Always-allowed apps the lock window offers to open, when installed (plan task 5b).
+    #[serde(default)]
+    pub openable: Vec<String>,
 }
 
 impl AppsByOs {
@@ -128,6 +131,15 @@ impl DesktopConfig {
                     "apps.{os}.always_allowed tidak boleh kosong"
                 )));
             }
+            if let Some(id) = apps
+                .openable
+                .iter()
+                .find(|id| !apps.always_allowed.contains(id))
+            {
+                return Err(ConfigError::Invalid(format!(
+                    "apps.{os}.openable {id} harus ada di always_allowed"
+                )));
+            }
         }
         Ok(c)
     }
@@ -155,6 +167,15 @@ mod tests {
                 .contains(&"com.apple.systempreferences".into())
         );
         assert!(c.apps.macos.never_allowed.is_empty());
+        assert_eq!(
+            c.apps.macos.openable,
+            [
+                "net.whatsapp.WhatsApp",
+                "desktop.WhatsApp",
+                "com.apple.FaceTime",
+                "com.apple.AddressBook"
+            ]
+        );
     }
 
     #[test]
@@ -165,6 +186,11 @@ mod tests {
         let bad = src.replace("jump_margin_secs = 30", "jump_margin_secs = 0");
         assert!(DesktopConfig::from_toml_str(&bad).is_err());
         let bad = src.replace("late_grace_secs = 120", "late_grace_secs = 0");
+        assert!(DesktopConfig::from_toml_str(&bad).is_err());
+        let bad = src.replace(
+            "openable = [\"net.whatsapp.WhatsApp\"",
+            "openable = [\"com.apple.TextEdit\"",
+        );
         assert!(DesktopConfig::from_toml_str(&bad).is_err());
         let bad = src.replace("repause_secs = 3", "repause_secs = 0");
         assert!(DesktopConfig::from_toml_str(&bad).is_err());

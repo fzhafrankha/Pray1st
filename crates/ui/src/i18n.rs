@@ -446,6 +446,8 @@ catalog! {
     DChipWhatsApp => "WhatsApp", "WhatsApp";
     DChipPhone => "Telepon", "Phone";
     DChipContacts => "Kontak", "Contacts";
+    DOpenableLine => "Tetap bisa dibuka: {}", "Can still be opened: {}";
+    DOpenApp => "Buka {}", "Open {}";
     DManageRules => "Kelola aturan aplikasi", "Manage app rules";
     DOfflineSaved => "Jadwal hari ini tersimpan offline.", "Today’s schedule is saved offline.";
     DWelcomeTitle => "Selamat datang", "Welcome";

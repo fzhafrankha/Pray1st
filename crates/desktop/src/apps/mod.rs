@@ -61,6 +61,55 @@ pub fn installed() -> Vec<(String, String)> {
     out
 }
 
+/// `(bundle id, name)` of the apps in `ids` that are installed, in that order (lock window,
+/// plan task 5b). LaunchServices finds them wherever they are.
+#[cfg(target_os = "macos")]
+pub fn installed_of(ids: &[String]) -> Vec<(String, String)> {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::NSString;
+    let ws = NSWorkspace::sharedWorkspace();
+    ids.iter()
+        .filter_map(|id| {
+            let path = ws
+                .URLForApplicationWithBundleIdentifier(&NSString::from_str(id))?
+                .path()?
+                .to_string();
+            let info =
+                plist::Value::from_file(Path::new(&path).join("Contents/Info.plist")).ok()?;
+            app_from_info_plist(&info)
+        })
+        .collect()
+}
+
+/// Opens (launches or brings in front) the app `id`; `false` when it is not installed.
+#[cfg(target_os = "macos")]
+pub fn open(id: &str) -> bool {
+    use objc2_app_kit::{NSWorkspace, NSWorkspaceOpenConfiguration};
+    use objc2_foundation::NSString;
+    let ws = NSWorkspace::sharedWorkspace();
+    let Some(url) = ws.URLForApplicationWithBundleIdentifier(&NSString::from_str(id)) else {
+        return false;
+    };
+    ws.openApplicationAtURL_configuration_completionHandler(
+        &url,
+        &NSWorkspaceOpenConfiguration::configuration(),
+        None,
+    );
+    true
+}
+
+/// shortcut: other OSes offer no app buttons on the lock window until their backends (plan
+/// tasks 12, 13) can launch apps.
+#[cfg(not(target_os = "macos"))]
+pub fn installed_of(_ids: &[String]) -> Vec<(String, String)> {
+    Vec::new()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn open(_id: &str) -> bool {
+    false
+}
+
 /// shortcut: other OS lists come with their backends (plan tasks 12, 13).
 #[cfg(not(target_os = "macos"))]
 pub fn installed() -> Vec<(String, String)> {
@@ -102,5 +151,23 @@ mod tests {
         assert!(apps.iter().any(|(id, _)| id == "com.apple.TextEdit"));
         assert!(apps.iter().any(|(id, _)| id == "com.apple.ActivityMonitor"));
         assert!(!apps.iter().any(|(id, _)| id == "com.apple.dock"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn installed_of_keeps_order_and_skips_missing() {
+        let ids = [
+            "com.apple.FaceTime",
+            "com.example.not-installed",
+            "com.apple.AddressBook",
+        ];
+        let ids: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
+        assert_eq!(
+            installed_of(&ids),
+            [
+                ("com.apple.FaceTime".to_string(), "FaceTime".to_string()),
+                ("com.apple.AddressBook".to_string(), "Contacts".to_string())
+            ]
+        );
     }
 }

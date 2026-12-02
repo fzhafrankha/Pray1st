@@ -17,7 +17,7 @@ use crate::instance::{self, Command};
 use crate::location::{self, LocSource, OsLocState, ip_due, parse_geojs, rounded};
 use crate::media::MediaHold;
 use crate::notify::{self, Notifier, PermState};
-use crate::overlay::{Front, Overlay, OverlayEvent, next_overlay, place_overlay};
+use crate::overlay::{Front, Overlay, OverlayEvent, next_overlay, place_overlay, set_kiosk};
 use crate::prefs::Prefs;
 use crate::tray::{Tray, TrayAction, tray_view};
 
@@ -113,6 +113,7 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
             slint::CloseRequestResponse::KeepWindowShown
         } else {
             s.overlay.set(Overlay::Hidden);
+            set_kiosk(false);
             slint::CloseRequestResponse::HideWindow
         }
     });
@@ -625,6 +626,10 @@ fn wire(shell: &Rc<Shell>) {
     shell
         .lock
         .on_prayed(move |jamak| guarded("lock-prayed", || prayed(&s, jamak)));
+    let s = shell.clone();
+    shell
+        .lock
+        .on_open_app(move |id| guarded("open-app", || open_allowed(&s, &id)));
 }
 
 fn go(shell: &Shell, screen: Screen) {
@@ -801,6 +806,9 @@ fn on_front(shell: &Shell, app: FrontApp) {
     }
     // An allowed app launched in the background does not lower the lock window.
     if kind == Front::Locked || in_front {
+        if kind == Front::Allowed && shell.overlay.get() == Overlay::Shown {
+            log::info!("front: {} allowed", app.id);
+        }
         overlay_event(shell, OverlayEvent::Front(kind));
     }
 }
@@ -817,6 +825,7 @@ fn overlay_event(shell: &Shell, ev: OverlayEvent) {
     match after {
         Overlay::Shown => show_lock(shell),
         Overlay::Hidden => {
+            set_kiosk(false);
             let _ = shell.lock.hide();
         }
     }
@@ -825,6 +834,7 @@ fn overlay_event(shell: &Shell, ev: OverlayEvent) {
 /// The lock window over the whole main screen, in front, on every Space.
 fn show_lock(shell: &Shell) {
     refresh(shell);
+    set_openable(shell);
     if let Err(e) = shell.lock.show() {
         return log::error!("lock window show failed: {e}");
     }
@@ -832,6 +842,45 @@ fn show_lock(shell: &Shell) {
     if !place_overlay(shell.lock.window()) {
         log::warn!("lock window: not placed");
     }
+    set_kiosk(true);
+}
+
+/// "Tetap bisa dibuka" on the lock window: the installed `openable` apps (plan task 5b).
+fn set_openable(shell: &Shell) {
+    let app = shell.app;
+    let installed = crate::apps::installed_of(&app.cfg.apps.current().openable);
+    let (line, buttons) = dview::openable(&installed, app.loc());
+    shell.lock.set_openable_line(line.into());
+    let rows: Vec<OpenableApp> = buttons
+        .into_iter()
+        .map(|(id, name, a11y)| OpenableApp {
+            id: id.into(),
+            name: name.into(),
+            a11y: a11y.into(),
+        })
+        .collect();
+    shell
+        .lock
+        .set_openable(slint::ModelRc::new(slint::VecModel::from(rows)));
+}
+
+/// An "Open …" button on the lock window: the app comes in front (the Dock is hidden and app
+/// switching blocked); its activation then lowers the lock window like any allowed app.
+fn open_allowed(shell: &Shell, id: &str) {
+    let allowed = shell
+        .app
+        .cfg
+        .apps
+        .current()
+        .openable
+        .iter()
+        .any(|a| a == id);
+    if !allowed {
+        return log::warn!("open refused: {id} is not openable");
+    }
+    // Chosen by the user, so not mistaken for macOS activating the next app after a hide.
+    shell.pushed.set(None);
+    log::info!("open {id} -> {}", crate::apps::open(id));
 }
 
 /// Brings Pray1st (an agent app without a Dock icon) in front of the active app.
