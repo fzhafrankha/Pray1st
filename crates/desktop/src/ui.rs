@@ -14,6 +14,7 @@ use crate::app::{App, Receipt};
 use crate::dview::{self, GuardStatus, RowBadge as Rb, StepState as Ss};
 use crate::enforce::{self, Enforcer, FrontApp, Transition, front_kind, transition};
 use crate::instance::{self, Command};
+use crate::media::MediaPauser;
 use crate::notify::{self, Notifier, PermState};
 use crate::overlay::{Front, Overlay, OverlayEvent, next_overlay, place_overlay};
 use crate::tray::{Tray, TrayAction, tray_view};
@@ -45,6 +46,7 @@ struct Shell {
     /// Created once the event loop runs.
     tray: RefCell<Option<Tray>>,
     notifier: RefCell<Notifier>,
+    media: RefCell<MediaPauser>,
 }
 
 pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
@@ -62,6 +64,7 @@ pub fn run(app: &'static App) -> Result<(), slint::PlatformError> {
         pushed: Cell::new(None),
         tray: RefCell::new(None),
         notifier: RefCell::new(Notifier::default()),
+        media: RefCell::new(MediaPauser::default()),
     });
     // Closing the main window only hides it; the process keeps running (tray, later tasks).
     shell
@@ -368,6 +371,21 @@ fn tick(shell: &Shell) {
     for n in notices {
         log::info!("notify: {:?}", n.kind);
         notify::post(n);
+    }
+    if shell
+        .media
+        .borrow_mut()
+        .tick(&snap.phase, now, &app.cfg.media)
+    {
+        // Off the main thread and outside the Engine mutex.
+        let spawned = std::thread::Builder::new().name("media".into()).spawn(|| {
+            if std::panic::catch_unwind(crate::media::pause_all).is_err() {
+                log::error!("media: pause panicked");
+            }
+        });
+        if let Err(e) = spawned {
+            log::error!("media: no thread: {e}");
+        }
     }
     let phase = snap.phase;
     let key = match phase {

@@ -7,6 +7,7 @@ pub struct DesktopConfig {
     pub ui: UiConfig,
     pub schedule: RefreshConfig,
     pub notify: NotifyConfig,
+    pub media: MediaConfig,
     pub debug: DebugConfig,
     pub apps: AppsByOs,
 }
@@ -29,6 +30,12 @@ pub struct RefreshConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct NotifyConfig {
     pub before_lock_mins: i64,
+    pub late_grace_secs: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct MediaConfig {
+    pub pause_at_prayer: bool,
     pub late_grace_secs: i64,
 }
 
@@ -88,6 +95,7 @@ impl DesktopConfig {
             ),
             ("notify.before_lock_mins", c.notify.before_lock_mins),
             ("notify.late_grace_secs", c.notify.late_grace_secs),
+            ("media.late_grace_secs", c.media.late_grace_secs),
             ("debug.jump_margin_secs", c.debug.jump_margin_secs),
         ];
         if let Some((name, _)) = numbers.iter().find(|(_, v)| *v <= 0) {
